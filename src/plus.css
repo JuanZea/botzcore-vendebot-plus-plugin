@@ -1,0 +1,274 @@
+@import 'tailwindcss';
+
+/*
+ * El aspecto de botzcore (@botzcore/ui), el mismo de su página y de sus piezas: sus colores, con su tema claro u oscuro
+ * (light-dark(), por el `color-scheme` que la página hereda a esta sombra), y lo que sus piezas comparten (botones de
+ * herramienta, consejos, menús, ajustes). Lo de la página misma (su fondo, sus barras) no toca nada aquí dentro.
+ */
+@import '@botzcore/ui/look.css';
+@import '@botzcore/ui/parts.css';
+@import '@botzcore/ui/button.css';
+
+/* Lo que es solo de Vendebot: el acento de lo que vende y el de las alertas, sacados de los de botzcore. */
+@theme inline {
+	--color-accent: var(--color-good);
+	--color-accent-soft: color-mix(in oklab, var(--color-good) 13%, transparent);
+	--color-warn: var(--color-warning);
+	--color-warn-soft: color-mix(in oklab, var(--color-warning) 14%, transparent);
+}
+
+/*
+ * El tamaño base de Vendebot es 14px (el `rem` de botzcore es 16px): src/ui.ts reescribe cada `rem` de esta hoja
+ * como `--plus-rem`, para que se vea con las medidas con que se diseñó.
+ */
+.plus {
+	--plus-rem: 14px;
+	--side: 15rem;
+	--plus-bar: 3.25rem;
+
+	/* El papel: una pieza apoyada en la superficie, con su canto iluminado arriba y su sombra corta. */
+	--paper:
+		inset 0 0 0 1px var(--color-line),
+		inset 0 1px 0 var(--sheen),
+		0 1px 2px rgb(0 0 0 / 0.04),
+		0 8px 24px -16px rgb(0 0 0 / 0.25);
+	--paper-raised:
+		inset 0 0 0 1px var(--color-line-strong),
+		inset 0 1px 0 var(--sheen),
+		0 2px 4px rgb(0 0 0 / 0.08),
+		0 14px 28px -12px rgb(0 0 0 / 0.4);
+	--pressed:
+		inset 0 0 0 1px var(--color-line),
+		inset 0 1px 2px rgb(0 0 0 / 0.08);
+
+	/* El símbolo hundido en la superficie. */
+	--mark-color: light-dark(#1f1f23, #000);
+	--mark-opacity: calc(0.075 + 0.225 * var(--dark, 0));
+	--mark-edge: light-dark(rgb(255 255 255 / 0.75), rgb(255 255 255 / 0.09));
+
+	color: var(--color-ink);
+	font-size: 1rem;
+	line-height: 1.5;
+	-webkit-font-smoothing: antialiased;
+}
+
+@layer components {
+	.card {
+		background: var(--surface);
+		border-radius: var(--radius);
+		box-shadow: var(--paper);
+	}
+
+	.cutout {
+		border-radius: var(--radius);
+		border: 1.5px dashed var(--color-line-strong);
+		background: color-mix(in oklab, var(--color-ink) 2.5%, transparent);
+	}
+
+	.btn {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.4rem;
+		height: 2rem;
+		padding-inline: 0.75rem;
+		border-radius: var(--round-md);
+		background: var(--color-card);
+		box-shadow:
+			inset 0 0 0 1px var(--color-line),
+			inset 0 1px 0 var(--sheen),
+			0 1px 2px rgb(0 0 0 / 0.06);
+		font-weight: 500;
+		white-space: nowrap;
+		cursor: pointer;
+		transition:
+			box-shadow 160ms var(--ease-fluid),
+			transform 160ms var(--ease-fluid),
+			background-color 160ms var(--ease-fluid);
+
+		&:hover {
+			box-shadow:
+				inset 0 0 0 1px var(--color-line-strong),
+				inset 0 1px 0 var(--sheen),
+				0 2px 6px -1px rgb(0 0 0 / 0.12);
+		}
+
+		&:active {
+			transform: translateY(0.5px);
+			box-shadow: var(--pressed);
+		}
+	}
+
+	.btn-primary {
+		background: var(--color-ink);
+		color: var(--color-card);
+		box-shadow:
+			inset 0 1px 0 rgb(255 255 255 / 0.18),
+			0 1px 2px rgb(0 0 0 / 0.2),
+			0 6px 14px -8px rgb(0 0 0 / 0.5);
+
+		&:hover {
+			background: color-mix(in oklab, var(--color-ink) 88%, var(--color-card));
+			box-shadow:
+				inset 0 1px 0 rgb(255 255 255 / 0.18),
+				0 2px 4px rgb(0 0 0 / 0.2),
+				0 10px 18px -8px rgb(0 0 0 / 0.5);
+		}
+	}
+
+	/* Para lo que no se deshace. */
+	.btn-danger {
+		background: var(--color-problem);
+		color: #fff;
+
+		&:hover {
+			background: color-mix(in oklab, var(--color-problem) 88%, black);
+		}
+	}
+
+	.btn-ghost {
+		background: transparent;
+		box-shadow: none;
+
+		&:hover {
+			background: color-mix(in oklab, var(--color-ink) 5%, transparent);
+			box-shadow: none;
+		}
+	}
+
+	.icon-btn {
+		display: inline-grid;
+		place-items: center;
+		width: 2rem;
+		height: 2rem;
+		border-radius: var(--round-md);
+		color: var(--color-muted);
+		cursor: pointer;
+		transition:
+			background-color 160ms var(--ease-fluid),
+			color 160ms var(--ease-fluid);
+
+		&:hover {
+			background: color-mix(in oklab, var(--color-ink) 6%, transparent);
+			color: var(--color-ink);
+		}
+	}
+
+	.chip {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.3rem;
+		height: 1.375rem;
+		padding-inline: 0.5rem;
+		border-radius: 999px;
+		font-size: 0.75rem;
+		font-weight: 500;
+		background: var(--color-line);
+		color: var(--color-muted);
+	}
+
+	.chip-ok {
+		background: var(--color-accent-soft);
+		color: var(--color-accent);
+	}
+
+	.chip-warn {
+		background: var(--color-warn-soft);
+		color: var(--color-warn);
+	}
+
+	/*
+	 * Un campo de Plus: solo donde se escribe o se elige. Las piezas de botzcore llaman `field` a cajas suyas (la de
+	 * escribir del chat, las de sus ajustes), que no son esto y no deben tomar su alto ni su fondo.
+	 */
+	:is(input, select, textarea).field {
+		height: 2rem;
+		padding-inline: 0.625rem;
+		border-radius: var(--round-md);
+		background: color-mix(in oklab, var(--color-ink) 4%, transparent);
+		box-shadow: var(--pressed);
+		outline: none;
+		transition:
+			box-shadow 160ms var(--ease-fluid),
+			background-color 160ms var(--ease-fluid);
+
+		&::placeholder {
+			color: var(--color-muted);
+		}
+
+		&:focus {
+			background: var(--color-card);
+			box-shadow:
+				inset 0 0 0 1px var(--color-line-strong),
+				inset 0 1px 2px rgb(0 0 0 / 0.08);
+		}
+	}
+
+	.track {
+		overflow: hidden;
+		border-radius: 999px;
+		background: color-mix(in oklab, var(--color-ink) 7%, transparent);
+		box-shadow: inset 0 1px 1px rgb(0 0 0 / 0.08);
+	}
+}
+
+.pressed-mark {
+	color: var(--mark-color);
+	opacity: var(--mark-opacity);
+	filter: drop-shadow(0 1.5px 0 var(--mark-edge));
+}
+
+/* El lienzo de flujos con los colores de botzcore: la superficie rugosa es su fondo. */
+.svelte-flow {
+	--xy-background-color: transparent;
+	--xy-node-background-color: var(--color-card);
+	--xy-node-color: var(--color-ink);
+	--xy-edge-stroke: var(--color-line-strong);
+	--xy-controls-button-background-color: var(--color-card);
+	--xy-controls-button-color: var(--color-ink);
+	--xy-controls-button-border-color: var(--color-line);
+	--xy-minimap-background-color: var(--surface);
+	--xy-minimap-mask-background-color: color-mix(in oklab, var(--color-page) 55%, transparent);
+	--xy-minimap-mask-stroke-color: var(--color-line-strong);
+	--xy-minimap-node-background-color: var(--color-line-strong);
+	--xy-background-pattern-dots-color: var(--color-line-strong);
+}
+
+.svelte-flow__node-step {
+	background: var(--color-card);
+	border-radius: var(--radius);
+	box-shadow: var(--paper);
+	transition: box-shadow 200ms var(--ease-fluid);
+
+	&:hover {
+		box-shadow: var(--paper-raised);
+	}
+
+	&.selected {
+		box-shadow:
+			0 0 0 2px var(--color-accent),
+			var(--paper-raised);
+	}
+}
+
+.svelte-flow__handle {
+	width: 8px;
+	height: 8px;
+	background: var(--color-card);
+	border: 1.5px solid var(--color-line-strong);
+}
+
+.svelte-flow__edge-label {
+	background: var(--color-card);
+	color: var(--color-muted);
+	font-size: 0.75rem;
+	padding: 0 0.3rem;
+	border-radius: 4px;
+	box-shadow: var(--paper);
+}
+
+.svelte-flow__controls,
+.svelte-flow__minimap {
+	border-radius: var(--round-md);
+	overflow: hidden;
+	box-shadow: var(--paper);
+}
