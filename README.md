@@ -12,13 +12,16 @@ Se hace y se publica con el CLI de botzcore (`@botzcore/cli`) y el mismo workflo
 ## Cómo funciona
 
 - **De quien lo muestra solo recibe lo que botzcore le da a todo plugin** (su kit: `kept`, `machines`, `tell`,
-  `open`…), una caja y qué enseñar de sí. Con eso arranca en cualquier vista que Vendebot le dé: su propia dirección
-  (`/plus/…`) o una caja dentro de Ajustes → «Plugins».
+  `open`…), una caja y qué enseñar de sí. Con eso arranca en cualquier vista que Vendebot le dé.
+- **Con dirección propia (`/plugin/plus/…`) se ve entero** (`src/App.svelte`): su lateral, su barra y sus secciones.
+  **Dentro de una caja** (Ajustes → «Plugins») no cabe ni se trabaja ahí, así que enseña un vistazo
+  (`src/Vistazo.svelte`): el negocio en que se está, cuántos bots y conversaciones tiene, y el botón «Abrir», que
+  lleva a su página entera; debajo, sus secciones, cada una con su enlace directo.
 - **Todo lo demás lo trae él** (`src/shell`, que antes era de Vendebot):
   - `heart.svelte.ts` habla con los motores de la persona con lo que botzcore da a sus apps (`/door/client.js`): sus
     bots y conversaciones, sus máquinas y cuentas, sus negocios (`/door/environments`) y sus plugins.
   - `route.svelte.ts` lleva dónde está. Con dirección propia la sigue (cada sección tiene la suya, y atrás y adelante
-    funcionan); dentro de una caja, la sección cambia aquí dentro.
+    funcionan); dentro de una caja no hay secciones, y sabe la dirección de su página entera (`whole`).
   - `placing.svelte.ts` coloca los demás plugins de la persona (Catálogo, Navegador, WhatsApp…) y les da, además del
     kit de botzcore, lo que es solo de Vendebot (`plugin.ts`: sus bots, enseñarles algo, sus conversaciones).
   - `inbox.svelte.ts` y `selling.ts` atienden las conversaciones que un plugin trae de un canal, con la guía de venta.

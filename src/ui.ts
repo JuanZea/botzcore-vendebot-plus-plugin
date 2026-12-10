@@ -1,6 +1,7 @@
 import { mount, unmount } from 'svelte';
 import plus from './plus.css?inline';
 import App from './App.svelte';
+import Vistazo from './Vistazo.svelte';
 import { made } from './shell/go.svelte.ts';
 import type { BotzcoreKit } from './shell/plugin.ts';
 import { route } from './shell/route.svelte.ts';
@@ -53,7 +54,9 @@ const parts: { page(into: HTMLElement, kit: BotzcoreKit, path: string): () => vo
 		root.append(target, atop);
 		into.append(host);
 		(globalThis as { __vendebotPlusAtop?: HTMLElement }).__vendebotPlusAtop = atop;
-		const app = mount(App, { target, props: { go: made(kit), path: route.path, root } });
+		// Con dirección propia, entero; en una caja de quien lo muestra (sus ajustes), un vistazo y por dónde abrirlo entero.
+		const go = made(kit);
+		const app = route.own ? mount(App, { target, props: { go, path: route.path, root } }) : mount(Vistazo, { target, props: { go, whole: (to?: string) => route.whole(to) } });
 		return () => {
 			void unmount(app);
 			host.remove();

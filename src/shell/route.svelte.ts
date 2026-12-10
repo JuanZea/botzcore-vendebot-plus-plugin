@@ -4,9 +4,9 @@ import type { BotzcoreKit } from './plugin.ts';
 // mismo, porque lo que botzcore le da a un plugin (su kit) solo deja pedir ir a un sitio suyo (`open`), y no avisa
 // de cuándo cambia la dirección.
 //
-// Donde quien lo muestra le da una dirección propia (su vista, `/plus/…`), la sigue: cada sección tiene la suya, se
-// puede abrir en otra pestaña, y atrás y adelante funcionan. Donde no (dentro de una caja, sin dirección), la
-// sección cambia aquí dentro y nada más.
+// Donde quien lo muestra le da una dirección propia (su página, `/plugin/plus/…`), la sigue: cada sección tiene la
+// suya, se puede abrir en otra pestaña, y atrás y adelante funcionan. Donde no (dentro de una caja, sin dirección),
+// no se ve entero sino de un vistazo (Vistazo.svelte), y de aquí sale la dirección de su página entera (`whole`).
 
 const clean = (path = '') => path.replace(/^\/+|\/+$/g, '');
 
@@ -35,6 +35,21 @@ class Route {
 			const now = decodeURI(location.pathname).replace(/\/+$/, '');
 			if (now === base || now.startsWith(`${base}/`)) this.path = clean(now.slice(base.length));
 		});
+	}
+
+	/** Si tiene dirección propia: si no, está en una caja dentro de otra cosa (los ajustes de quien lo muestra). */
+	get own(): boolean {
+		return this.#base !== undefined;
+	}
+
+	/**
+	 * La dirección de una sección en su página entera, esté donde esté ahora: la que botzcore y sus apps le dan a cada
+	 * plugin, `/plugin/<id>/…`. Para salir de la caja hacia ella.
+	 */
+	whole(to = ''): string {
+		const path = clean(to);
+		const first = this.#base ?? `/plugin/${this.#kit?.plugin.id ?? ''}`;
+		return path ? `${first}/${path}` : first;
 	}
 
 	/** La dirección de su primera página: a donde se vuelve al cargar la página de nuevo. */
