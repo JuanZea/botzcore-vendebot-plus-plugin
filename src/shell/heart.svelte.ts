@@ -240,7 +240,10 @@ class Heart {
 			this.#out = true;
 			return;
 		}
-		const client = (await import(/* @vite-ignore */ new URL('/door/client.js', location.origin).href)) as Client;
+		// What talks to an engine is botzcore's: an app of its hands it out at its door (`/door/client.js`, as vendebot's
+		// worker does), and botzcore itself at its own address (`/client.js`), where a plugin has a page too.
+		const from = (path: string) => import(/* @vite-ignore */ new URL(path, location.origin).href) as Promise<Client>;
+		const client = await from('/door/client.js').catch(() => from('/client.js'));
 		// What each line knows, kept where Svelte hears it change; and what it tells, heard here for what is said by session.
 		const line = (where: Where) => {
 			// A bot made here with no look is given its own, kept with it, as botzcore does: the same face wherever it is drawn.
