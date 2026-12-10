@@ -3,9 +3,9 @@ import { existsSync, watch } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 // Para trabajar en él: Vite lo compila cada vez que cambia algo (built/ui.js), el CLI de botzcore lo empaqueta como
-// se publica (`botzcore plugin pack`: dist/, con su plugin.json) y aquí se sirve dist/ en este equipo. Vendebot lo
-// carga de ahí con VITE_PLUGINS=http://localhost:<puerto>/ (su `bun run local` ya lo trae); tras cada cambio basta
-// recargarlo.
+// se publica (`botzcore plugin pack`: dist/, con su plugin.json) y aquí se sirve dist/ en este equipo. Ese enlace
+// (http://localhost:<puerto>) se añade una vez en Vendebot, en Ajustes → «Plugins», y se enciende: la nube local de
+// botzcore acepta http solo para la propia máquina, y vuelve a leer el enlace cada medio minuto.
 //
 // No se usa `botzcore plugin dev`: vigila la carpeta entera y en Windows no reconoce su propio dist/ (lo compara con
 // «/» y aquí las rutas llevan «\»), así que se empaqueta a sí mismo sin parar.

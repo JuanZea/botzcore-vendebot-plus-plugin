@@ -8,8 +8,8 @@
 	"scripts": {
 		"dev": "bun scripts/dev.ts",
 		"build": "vite build",
-		"check": "svelte-check --tsconfig ./tsconfig.json && vite build && botzcore plugin check",
-		"pack": "vite build && botzcore plugin pack"
+		"check": "svelte-check --tsconfig ./tsconfig.json && vite build --bypass-lock && botzcore plugin check",
+		"pack": "vite build --bypass-lock && botzcore plugin pack"
 	},
 	"devDependencies": {
 		"@ark-ui/svelte": "^5.25.2",

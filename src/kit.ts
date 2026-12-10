@@ -1,11 +1,9 @@
-// The contract between vendebot and a plugin's part for the page: what a plugin gives the app, and what the app gives
-// it. All a plugin has of vendebot is this. Written the same in each plugin's repository (botzcore-vendebot-plus-plugin,
-// src/kit.ts): what is said here is not to change under them, and where it must, `speaks` goes up.
+// What the pieces of Vendebot Plus use of vendebot: its person's bots and what is said with them, their machines, their
+// businesses, their plugins, where the page is. It was the contract between vendebot and the plugin that drew it, when
+// vendebot gave all of this; now Plus is a plugin of botzcore's like any other and makes it itself (src/shell,
+// go.svelte.ts), of what botzcore gives every plugin. Kept in one piece so that every part of Plus asks for the same.
 
-/**
- * The contract, as this app speaks it. A plugin's module says which it was written for (its own `speaks`, beside its
- * default): one written for a later one is left out.
- */
+/** As it was when it was a contract: kept for what reads it. */
 export const speaks = 1;
 
 export type Theme = 'light' | 'dark';
@@ -341,22 +339,6 @@ export type Machine = {
 	/** Whose it is, by the address they come in with. */
 	account: string | null;
 };
-
-/**
- * One part of a plugin for the page: given a box that is its own to draw in as it likes, and the kit. `path` is what
- * the address says. What it gives back undoes what it did.
- */
-export type Part = (into: HTMLElement, kit: Kit, path: string) => void | (() => void);
-
-/** What a plugin has for the page, which its module gives as its default: for now, the whole page. */
-export type Parts = { page?: Part };
-
-/**
- * What a plugin says of itself, beside its part for the page (plugin.json): as botzcore's CLI publishes any plugin
- * (`botzcore plugin pack`), of which this is what vendebot reads. `ui` is what tells its part for the page apart,
- * its SHA-256. Its `speaks` there is botzcore's contract with its plugins, and none of vendebot's.
- */
-export type Manifest = { id: string; name: string; description: string; version: string; ui: string };
 
 /** The person's businesses: who they are, which one the browser is in (none: their own), those they made and those of others they are in. */
 export type Places = { account: string; here?: string; own: { id: string; name: string }[]; joined: { id: string; name: string; owner: string }[] };

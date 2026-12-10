@@ -1,11 +1,16 @@
 import { mount, unmount } from 'svelte';
 import plus from './plus.css?inline';
 import App from './App.svelte';
-import type { Parts } from './kit.ts';
+import { made } from './shell/go.svelte.ts';
+import type { BotzcoreKit } from './shell/plugin.ts';
+import { route } from './shell/route.svelte.ts';
 
-// Lo que Vendebot Plus le da a Vendebot (kit.ts): su página entera. Se pinta en una raíz en sombra propia, para que
-// sus estilos no toquen los de Vendebot ni los de Vendebot los suyos. Los colores y el tema sí llegan de la página,
-// los de botzcore (@botzcore/ui), porque las variables de CSS cruzan la sombra.
+// Vendebot Plus es un plugin de botzcore para la app Vendebot, como cualquier otro: su parte de página (`page`) recibe
+// una caja, lo que botzcore le da a todo plugin (su kit) y qué enseñar de sí (`path`). Con eso basta: todo lo demás
+// lo trae él (src/shell): hablar con los motores de la persona, sus bots y conversaciones, sus negocios, sus otros
+// plugins. Se pinta en una raíz en sombra propia, para que sus estilos no toquen los de la página ni los de la página
+// los suyos. Los colores y el tema sí llegan de la página, los de botzcore (@botzcore/ui), porque las variables de
+// CSS cruzan la sombra.
 
 /**
  * Cada `rem` de la hoja, en el tamaño base con que se diseñó Vendebot Plus (--plus-rem, 14px), y no en el de la
@@ -33,8 +38,10 @@ function styles(): CSSStyleSheet {
 	return sheet;
 }
 
-const parts: Parts = {
+const parts: { page(into: HTMLElement, kit: BotzcoreKit, path: string): () => void } = {
 	page(into, kit, path) {
+		// Dónde está: lo lleva él mismo desde aquí (route.svelte.ts). Lo demás vive con la página, no con cada pintada.
+		route.begin(kit, path);
 		// La sombra va en un elemento propio dentro de la caja que da Vendebot, que es suya.
 		const host = document.createElement('div');
 		const root = host.attachShadow({ mode: 'open' });
@@ -46,7 +53,7 @@ const parts: Parts = {
 		root.append(target, atop);
 		into.append(host);
 		(globalThis as { __vendebotPlusAtop?: HTMLElement }).__vendebotPlusAtop = atop;
-		const app = mount(App, { target, props: { go: kit, path, root } });
+		const app = mount(App, { target, props: { go: made(kit), path: route.path, root } });
 		return () => {
 			void unmount(app);
 			host.remove();
@@ -56,6 +63,3 @@ const parts: Parts = {
 };
 
 export default parts;
-
-/** Para qué versión del contrato de Vendebot está escrito (kit.ts): Vendebot deja fuera al que habla uno posterior al suyo. */
-export { speaks } from './kit.ts';

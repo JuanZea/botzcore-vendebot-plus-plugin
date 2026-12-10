@@ -1,38 +1,45 @@
 # botzcore-vendebot-plus-plugin
 
-Vendebot Plus: la interfaz de Vendebot (inicio, conversaciones, bots, catálogo, ajustes y el resto de secciones) como
-plugin de [Vendebot](https://github.com/JuanZea/botzcore-vendebot). Vendebot lo carga y le da su página entera. Es
-provisional: cuando haya tiempo, esto pasa a Vendebot oficial.
+Vendebot Plus: la interfaz de Vendebot (inicio, conversaciones, bots, catálogo, ajustes y el resto de secciones). Es
+un plugin de botzcore para la app [Vendebot](https://github.com/JuanZea/botzcore-vendebot) (`apps: ["vendebot"]`), como
+cualquier otro: se añade por su enlace, se enciende, y Vendebot le da dónde pintarse. Es provisional: cuando haya
+tiempo, esto pasa a Vendebot oficial.
 
-Se hace y se publica como cualquier plugin de botzcore, con su CLI (`@botzcore/cli`) y el mismo workflow que
+Se hace y se publica con el CLI de botzcore (`@botzcore/cli`) y el mismo workflow que
 [botzcore-cloudflare-plugin](https://github.com/JuanZea/botzcore-cloudflare-plugin). Su enlace es
 `https://github.com/JuanZea/botzcore-vendebot-plus-plugin/releases/latest/download`.
 
 ## Cómo funciona
 
-- **Lo publicado** es una carpeta plana, como la de cualquier plugin de botzcore: `plugin.json` (qué es, para qué app
-  y el SHA-256 de cada parte), `ui.js` (su parte de página) e `icon.svg`.
+- **De quien lo muestra solo recibe lo que botzcore le da a todo plugin** (su kit: `kept`, `machines`, `tell`,
+  `open`…), una caja y qué enseñar de sí. Con eso arranca en cualquier vista que Vendebot le dé: su propia dirección
+  (`/plus/…`) o una caja dentro de Ajustes → «Plugins».
+- **Todo lo demás lo trae él** (`src/shell`, que antes era de Vendebot):
+  - `heart.svelte.ts` habla con los motores de la persona con lo que botzcore da a sus apps (`/door/client.js`): sus
+    bots y conversaciones, sus máquinas y cuentas, sus negocios (`/door/environments`) y sus plugins.
+  - `route.svelte.ts` lleva dónde está. Con dirección propia la sigue (cada sección tiene la suya, y atrás y adelante
+    funcionan); dentro de una caja, la sección cambia aquí dentro.
+  - `placing.svelte.ts` coloca los demás plugins de la persona (Catálogo, Navegador, WhatsApp…) y les da, además del
+    kit de botzcore, lo que es solo de Vendebot (`plugin.ts`: sus bots, enseñarles algo, sus conversaciones).
+  - `inbox.svelte.ts` y `selling.ts` atienden las conversaciones que un plugin trae de un canal, con la guía de venta.
+  - `data.svelte.ts` dice dónde están sus datos y sus copias.
+  - `go.svelte.ts` junta todo eso en lo que usan las piezas de Plus (`src/kit.ts`).
+- **Lo publicado** es una carpeta plana, como la de cualquier plugin de botzcore: `plugin.json`, `ui.js` e `icon.svg`.
 - **Su parte de página está escrita con Svelte y Tailwind**, que el CLI de botzcore no compila. La compila Vite
   (`src/ui.ts` → `built/ui.js`, un solo módulo con sus estilos dentro) y el `ui.ts` de la raíz, que es lo que el CLI
   empaqueta, solo entrega lo ya compilado.
-- **Vendebot lo busca donde le dice `VITE_PLUGINS`** (la dirección de la carpeta publicada): lee su `plugin.json` e
-  importa `ui.js` por su huella. El módulo exporta `{ page }`, que es lo que pide el contrato de Vendebot
-  (`src/kit.ts`, copia de `src/plugins/kit.ts` de Vendebot), y `speaks`, la versión de ese contrato para la que está
-  escrito. El `speaks` de `plugin.json` es el de botzcore con sus plugins, que pone el CLI.
-  - `page(into, kit, path)` pinta Vendebot Plus en la caja `into`. `path` es la sección que dice la dirección (`''`,
-    `bots`, `ajustes`…).
-  - `kit.href` y `kit.open` llevan a otra sección: Vendebot cambia la dirección sin volver a montarlo.
-  - `kit.theme` es el tema de botzcore, el mismo en botzcore y en sus apps.
-- **Se pinta en una raíz en sombra propia**, así que su Tailwind no toca a Vendebot. Los colores y el tema sí vienen
-  de la página (`@botzcore/ui`): las variables de CSS cruzan la sombra. Se diseñó con letra base de 14px, y la página
-  usa 16px, así que `src/ui.ts` reescribe cada `rem` de su hoja como `--plus-rem`.
-- **No se enciende por cuenta**: quien compila Vendebot decide qué interfaz carga. Nada va firmado.
+- **Se pinta en una raíz en sombra propia**, así que su Tailwind no toca a la página. Los colores y el tema sí vienen
+  de ella (`@botzcore/ui`): las variables de CSS cruzan la sombra. Se diseñó con letra base de 14px, y la página usa
+  16px, así que `src/ui.ts` reescribe cada `rem` de su hoja como `--plus-rem`.
+- **Lo que Vendebot tiene que pasar a botzcore** para que todo funcione (su worker): `/door/client.js`, `/door/engines`,
+  `/door/line/…`, `/door/plugins…`, `/plugins/…` y, para los negocios, `/door/environments` y `/door/in`. Sin estos dos
+  últimos, Plus funciona con el entorno personal y no enseña el cambio de negocio.
 
 ## Órdenes
 
 | Orden | Qué hace |
 |---|---|
-| `bun run dev` | Lo compila en cada cambio y lo sirve como se publica en `http://localhost:47220` (con `PORT=` se cambia el puerto). Vendebot en este equipo lo carga de ahí (`bun run local` allí); tras cada cambio basta recargarlo |
+| `bun run dev` | Lo compila en cada cambio y lo sirve como se publica en `http://localhost:47220` (con `PORT=` se cambia el puerto). Ese enlace se añade una vez en Vendebot (Ajustes → «Plugins») y se enciende; botzcore lo vuelve a leer cada medio minuto |
 | `bun run check` | Los tipos, su `plugin.json` y que se construye |
 | `bun run pack` | Lo deja en `dist/` como se publica |
 
