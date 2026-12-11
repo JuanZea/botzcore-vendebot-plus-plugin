@@ -145,7 +145,7 @@ interface Engines {
 export type Environments = { account: string; in?: string; own: { id: string; name: string }[]; joined: { id: string; name: string; owner: string; ownerName: string }[] };
 
 /** A plugin, as botzcore lists it for vendebot (botzcore: cloud/protocol.ts, `Plugged`). */
-export type Listed = { id: string; name: string; description: string; version: string; ui?: string; at: string; official: boolean; on: boolean };
+export type Listed = { id: string; name: string; description: string; version: string; ui?: string; at: string; official: boolean; on: boolean; suggested?: boolean; added?: boolean };
 
 /** What only the app can do for a plugin's part (botzcore: app/src/client/plugins.ts, `Placing`). */
 export type Placing = Pick<BotzcoreKit, 'open' | 'close' | 'go' | 'changed'>;

@@ -10,7 +10,7 @@
 	// dicen los ajustes de botzcore. Los lista y los guarda botzcore, y cada persona enciende los suyos.
 	const go = getGo();
 	const plugging = getPlugging();
-	// Qué plugins se tienen es de la cuenta: dentro de un negocio se usan los de su dueño.
+	// Cada negocio tiene sus plugins, y los cambia su dueño: quien está de invitado los usa como estén.
 	const placing = getPlacing();
 
 	let problem = $state('');
@@ -33,7 +33,7 @@
 
 	function turn(plugin: Plugged, on: boolean) {
 		// Encender uno de terceros pide leer antes su aviso.
-		if (on && !plugin.official) return void (trusting = plugin.id);
+		if (on && !plugin.official && !plugin.suggested) return void (trusting = plugin.id);
 		void doing(plugin.id, () => go.plugins.turn(plugin.id, on));
 	}
 
@@ -47,7 +47,7 @@
 
 <section class="settings-part">
 	<h3 class="settings-heading">Plugins</h3>
-	<p class="settings-description">Un plugin le añade algo a Vendebot sin ser parte de él. Cada uno se enciende por separado, y solo para ti.</p>
+	<p class="settings-description">Un plugin le añade algo a Vendebot sin ser parte de él. Cada uno se enciende por separado, y cada negocio tiene los suyos.</p>
 	{#if plugging.list.length}
 		<ul class="settings-rows">
 			{#each plugging.list as plugin (plugin.id)}
@@ -55,13 +55,18 @@
 					<span class="settings-row-icon"><Puzzle size={16} strokeWidth={1.75} /></span>
 					<div class="settings-row-what">
 						<p class="settings-row-name">{plugin.name}</p>
-						<p class="settings-row-aside">{plugin.description} · {plugin.version}{plugin.official ? '' : ' · de terceros'}</p>
+						<p class="settings-row-aside">{plugin.description} · {plugin.version}{plugin.official ? '' : plugin.suggested ? ' · sugerido' : ' · de terceros'}</p>
 					</div>
-					{#if placing.home && !plugin.official && !plugin.on}
+					{#if placing.owned && !plugin.official && !plugin.on && plugin.added !== false}
 						<button type="button" class="settings-button" disabled={busy === plugin.id} onclick={() => (removing = plugin.id)}>Quitar</button>
 					{/if}
-					<!-- Encendido también mientras se lee el aviso de uno de terceros: cancelarlo lo devuelve. -->
-					<Switch bind:checked={() => plugin.on || trusting === plugin.id, (on) => turn(plugin, on)} disabled={busy === plugin.id || !placing.home} label="Encender {plugin.name}" />
+					{#if plugin.added === false}
+						<!-- Uno de los que botzcore lista, que aquí aún no se añadió: añadirlo lo descarga y lo deja listo, apagado. -->
+						<button type="button" class="settings-button" disabled={busy === plugin.id || !placing.owned} onclick={() => doing(plugin.id, () => go.plugins.add(plugin.at))}>{busy === plugin.id ? 'Añadiendo…' : 'Añadir'}</button>
+					{:else}
+						<!-- Encendido también mientras se lee el aviso de uno de terceros: cancelarlo lo devuelve. -->
+						<Switch bind:checked={() => plugin.on || trusting === plugin.id, (on) => turn(plugin, on)} disabled={busy === plugin.id || !placing.owned} label="Encender {plugin.name}" />
+					{/if}
 					{#if trusting === plugin.id}
 						<div class="asking">
 							<p>No es de botzcore. Encendido, puede ver y cambiar tus bots: enciéndelo solo si confías en quien lo hizo.</p>
@@ -86,14 +91,14 @@
 
 <section class="settings-part">
 	<h3 class="settings-heading">Añadir uno</h3>
-	{#if placing.home}
+	{#if placing.owned}
 		<p class="settings-description">Pega el enlace donde lo publicó quien lo hizo: el de su repositorio de GitHub, o el de la carpeta con su plugin.json.</p>
 		<form class="adding" onsubmit={add}>
 			<input class="link" type="url" bind:value={link} placeholder="https://github.com/alguien/su-plugin" maxlength="500" aria-label="Enlace de un plugin" disabled={busy === 'add'} />
 			<button type="submit" class="settings-button primary" disabled={busy === 'add' || !link.trim()}>{busy === 'add' ? 'Añadiendo…' : 'Añadir'}</button>
 		</form>
 	{:else}
-		<p class="settings-description">En «{placing.name}» se usan los plugins de su dueño. Se añaden y se encienden desde el espacio personal.</p>
+		<p class="settings-description">Los plugins de «{placing.name}» los añade y los enciende quien creó el negocio.</p>
 	{/if}
 </section>
 

@@ -2,6 +2,6 @@
 	"id": "plus",
 	"name": "Vendebot Plus",
 	"description": "La interfaz de Vendebot: bots que venden, conversaciones, catálogo y ajustes.",
-	"version": "0.3.0",
+	"version": "0.3.1",
 	"apps": ["vendebot"]
 }

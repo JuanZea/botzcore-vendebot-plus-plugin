@@ -93,7 +93,7 @@ export function made(kit: BotzcoreKit): Kit {
 				// Lo que cada plugin hace mientras Vendebot está abierto empieza con él.
 				attend();
 				return $effect.root(() => {
-					$effect(() => heard(heart.plugins.map(({ id, name, description, version, official, on, places }) => ({ id, name, description, version, official, on, places }))));
+					$effect(() => heard(heart.plugins.map(({ id, name, description, version, official, on, places, at, suggested, added }) => ({ id, name, description, version, official, on, places, at, suggested, added }))));
 				});
 			},
 			turn: (id, on) => heart.turn(id, on),

@@ -16,7 +16,7 @@
 	const go = getGo();
 	const seeing = getSeeing();
 	const plugging = getPlugging();
-	// Qué plugins se tienen es de la cuenta: dentro de un negocio se usan los de su dueño, y se cambian desde el personal.
+	// Cada negocio tiene sus plugins, y los cambia su dueño: quien está de invitado los usa como estén.
 	const placing = getPlacing();
 
 	let problem = $state('');
@@ -39,7 +39,7 @@
 
 	function turn(plugin: Plugged, on: boolean) {
 		// Encender uno de terceros pide leer antes su aviso.
-		if (on && !plugin.official) return void (trusting = plugin.id);
+		if (on && !plugin.official && !plugin.suggested) return void (trusting = plugin.id);
 		void doing(plugin.id, () => go.plugins.turn(plugin.id, on));
 	}
 
@@ -67,15 +67,20 @@
 						<div class="min-w-0 flex-1">
 							<p class="flex items-center gap-2 font-medium">
 								<span class="truncate">{plugin.name}</span>
-								{#if !plugin.official}<span class="chip">De terceros</span>{/if}
+								{#if !plugin.official}<span class="chip">{plugin.suggested ? 'Sugerido' : 'De terceros'}</span>{/if}
 							</p>
 							<p class="truncate text-xs text-muted">{plugin.description}</p>
 						</div>
-						{#if placing.home && !plugin.official && !plugin.on}
+						{#if placing.owned && !plugin.official && !plugin.on && plugin.added !== false}
 							<button class="icon-btn" onclick={() => (removing = plugin.id)} aria-label="Quitar {plugin.name}" title="Quitar"><Trash class="size-4" /></button>
 						{/if}
-						<!-- Encendido también mientras se lee el aviso de uno de terceros: cancelarlo lo devuelve. -->
-						<Switch bind:checked={() => plugin.on || trusting === plugin.id, (on) => turn(plugin, on)} disabled={busy === plugin.id || !placing.home} label="Encender {plugin.name}" />
+						{#if plugin.added === false}
+							<!-- Uno de los que botzcore lista, que aquí aún no se añadió: añadirlo lo descarga y lo deja listo, apagado. -->
+							<button class="btn" disabled={busy === plugin.id || !placing.owned} onclick={() => doing(plugin.id, () => go.plugins.add(plugin.at))}>{busy === plugin.id ? 'Añadiendo…' : 'Añadir'}</button>
+						{:else}
+							<!-- Encendido también mientras se lee el aviso de uno de terceros: cancelarlo lo devuelve. -->
+							<Switch bind:checked={() => plugin.on || trusting === plugin.id, (on) => turn(plugin, on)} disabled={busy === plugin.id || !placing.owned} label="Encender {plugin.name}" />
+						{/if}
 					</div>
 					{#if trusting === plugin.id}
 						<div class="flex flex-wrap items-center gap-2 rounded-[var(--radius)] bg-warn-soft p-3">
@@ -96,8 +101,8 @@
 			{/each}
 		</ul>
 
-		{#if !placing.home}
-			<p class="text-sm text-muted">En «{placing.name}» se usan los plugins de su dueño. Se añaden y se encienden desde el espacio personal.</p>
+		{#if !placing.owned}
+			<p class="text-sm text-muted">Los plugins de «{placing.name}» los añade y los enciende quien creó el negocio.</p>
 		{:else}
 		<form class="card flex flex-col gap-2 p-4" onsubmit={add}>
 			<label class="font-medium" for="plugin-link">Añadir por enlace</label>

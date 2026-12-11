@@ -23,6 +23,12 @@ export class Placing {
 		return !this.known?.here;
 	}
 
+	/** Si donde está es suyo: el personal, o un negocio que creó. Lo que es de un negocio lo cambia su dueño. */
+	get owned() {
+		const known = this.known;
+		return !known?.here || known.own.some(({ id }) => id === known.here);
+	}
+
 	/** Cómo se llama donde está. */
 	get name() {
 		return this.here?.name ?? 'Personal';

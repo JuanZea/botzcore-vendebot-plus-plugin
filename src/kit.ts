@@ -355,6 +355,12 @@ export type Plugged = {
 	/** Whether it is one of botzcore's own; else someone else's, which they added by its link. */
 	official: boolean;
 	on: boolean;
+	/** Where it is published: what it is added by. */
+	at: string;
+	/** One botzcore suggests: trusted as its own are. */
+	suggested?: boolean;
+	/** Whether it was added here, which has it fetched and ready to be turned on: false for one botzcore lists that was not yet. */
+	added?: boolean;
 	/** Where it has something to draw, once it is on. */
 	places: Place[];
 };
