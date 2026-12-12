@@ -27,6 +27,7 @@
 		/** La que está abierta en el centro. */
 		open: string | undefined;
 		answering: boolean;
+		compact?: boolean;
 		onpick: (session: string) => void;
 		onbegin: () => void;
 		onsettings: () => void;
@@ -34,7 +35,7 @@
 		/** Que lo que se ve en él pide más sitio, o ya no. */
 		onwide?: (wide: boolean) => void;
 	};
-	let { bot, talks, open, answering, onpick, onbegin, onsettings, onclose, onwide }: Props = $props();
+	let { bot, talks, open, answering, compact = false, onpick, onbegin, onsettings, onclose, onwide }: Props = $props();
 	const go = getGo();
 	// Los plugins encendidos que tienen algo para un bot: cada uno, una pestaña más.
 	const plugging = getPlugging();
@@ -90,15 +91,15 @@
 	<Tabs.List class="tabs">
 		<Tabs.Trigger value="activity" class="tab">Actividad</Tabs.Trigger>
 		<Tabs.Trigger value="answers" class="tab">Ajustes</Tabs.Trigger>
-		{#each plugging.at('bot') as plugin (plugin.id)}<Tabs.Trigger value={`plugin-${plugin.id}`} class="tab">{plugin.name}</Tabs.Trigger>{/each}
+		{#each plugging.at('bot') as plugin (plugin.id)}<Tabs.Trigger value={`plugin-${plugin.id}`} class="tab" title={plugin.name}>{plugin.name}</Tabs.Trigger>{/each}
 	</Tabs.List>
 {/snippet}
 
 <aside class="panel" bind:this={panel}>
 	<!-- Solo se pinta la pestaña que se ve: lo de un plugin no corre mientras no se mira. -->
 	<Tabs.Root value={tab} onValueChange={(to) => (tab = to.value)} lazyMount unmountOnExit class="flex min-h-0 flex-1 flex-col">
-		{#if wide}
-			<!-- Ancho, lo que se ve manda: el bot, sus pestañas y cerrar caben en una sola línea, y el resto es de la página. -->
+		{#if wide || compact}
+			<!-- La cabecera compacta deja más espacio para el contenido del panel. -->
 			<div class="strip">
 				<button class="who" onclick={onsettings} title="Editar {bot.name}">
 					<BotFace {bot} size={22} mood={answering ? 'talking' : 'idle'} />
@@ -112,10 +113,10 @@
 				<button class="icon-btn" onclick={onsettings} aria-label="Ajustes de {bot.name}" title="Ajustes del bot"><Settings class="size-4" /></button>
 				<button class="icon-btn" onclick={onclose} aria-label="Cerrar el panel" title="Cerrar"><X class="size-4" /></button>
 			</div>
-			<button class="mx-auto flex flex-col items-center gap-2 px-4 pt-1 pb-4" onclick={onsettings} title="Editar {bot.name}">
+			<button class="mx-auto flex max-w-full shrink-0 flex-col items-center gap-2 px-4 pt-1 pb-4" onclick={onsettings} title="Editar {bot.name}">
 				<!-- Actúa lo que se mira o se elige en sus ajustes (Tuning); si no, lo que hace. -->
 				<BotFace {bot} size={84} mood={reaction ?? (answering ? 'talking' : 'idle')} />
-				<span class="text-lg font-semibold tracking-tight">{bot.name}</span>
+				<span class="max-w-full wrap-anywhere text-lg font-semibold tracking-tight">{bot.name}</span>
 			</button>
 			{@render sections()}
 		{/if}
@@ -137,13 +138,13 @@
 							<span class="block truncate text-xs text-muted">{#if t.via}<Via via={t.via} />{' · '}{t.via.name}{' · '}{:else if t.name}{t.name}{' · '}{/if}{when(lastAt(t))}</span>
 						</button>
 						{#if ending === t.session}
-							<div class="flex items-center justify-end gap-2 px-2 py-1.5">
+							<div class="flex flex-wrap items-center justify-end gap-2 px-2 py-1.5">
 								<span class="mr-auto min-w-0 text-xs text-muted">¿Terminarla?</span>
 								<button class="btn" onclick={() => (ending = undefined)}>No</button>
 								<button class="btn btn-danger" onclick={() => end(t.session)}>Terminar</button>
 							</div>
 						{:else if t.replying === undefined}
-							<button class="icon-btn absolute top-1.5 right-1.5 opacity-0 group-hover:opacity-100 focus:opacity-100" onclick={() => (ending = t.session)} aria-label="Terminar conversación" title="Terminar (va a la papelera 30 días)"><Trash class="size-3.5" /></button>
+							<button class="icon-btn absolute top-1.5 right-1.5 pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 focus:opacity-100" onclick={() => (ending = t.session)} aria-label="Terminar conversación" title="Terminar (va a la papelera 30 días)"><Trash class="size-3.5" /></button>
 						{/if}
 					</li>
 				{/each}
@@ -329,6 +330,33 @@
 	/* Con algo que hacerle a su derecha (su papelera): lo dicho se corta antes. */
 	.tile.acted {
 		padding-right: 2.25rem;
+	}
+
+	@media (width < 64rem), (pointer: coarse) {
+		.tile.acted {
+			min-height: 54px;
+			padding-right: 54px;
+		}
+
+		.panel :global(.tab) {
+			min-height: 44px;
+		}
+	}
+
+	@media (width < 72rem) {
+		.strip {
+			grid-template-columns: minmax(0, 1fr) auto;
+		}
+
+		.strip :global(.tabs) {
+			grid-area: 2 / 1 / auto / -1;
+		}
+
+		.strip :global(.tab) {
+			max-width: min(18rem, 70vw);
+			overflow: hidden;
+			text-overflow: ellipsis;
+		}
 	}
 
 	button.tile:hover,

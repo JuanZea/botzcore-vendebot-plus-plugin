@@ -185,6 +185,7 @@
 		align-items: flex-start;
 		gap: 0.125rem;
 		max-width: min(36rem, 85%);
+		overflow-wrap: anywhere;
 	}
 
 	.line[data-ours='true'] {
@@ -328,6 +329,25 @@
 	.box {
 		flex: none;
 		padding: 0.5rem 0.75rem 0.75rem;
+	}
+
+	@media (width < 44rem) {
+		.lines {
+			padding: 0.75rem;
+		}
+
+		.offer {
+			max-height: 50%;
+			padding: 0.5rem;
+		}
+
+		.acts {
+			gap: 0.25rem;
+		}
+
+		.acts .btn {
+			padding-inline: 0.375rem;
+		}
 	}
 
 	.wrong {

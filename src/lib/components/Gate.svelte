@@ -9,8 +9,8 @@
 	const go = getGo();
 </script>
 
-<div class="plus grid h-dvh place-items-center p-6">
-	<div class="flex w-full max-w-xs flex-col items-center gap-5 text-center">
+<div class="plus plus-screen grid place-items-center overflow-y-auto">
+	<div class="flex w-full max-w-xs flex-col items-center gap-5 p-4 text-center">
 		<span class="grid size-16 place-items-center rounded-[calc(var(--radius)_+_0.25rem)] bg-ink text-card shadow-[inset_0_1px_0_rgb(255_255_255/0.18),0_10px_24px_-10px_rgb(0_0_0/0.6)]">
 			<Mark class="size-10" />
 		</span>

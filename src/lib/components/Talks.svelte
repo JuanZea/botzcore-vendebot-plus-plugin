@@ -12,6 +12,8 @@
 	import Chat from '#lib/components/Chat.svelte';
 	import BotPanel from '#lib/components/BotPanel.svelte';
 	import PanelRight from '@lucide/svelte/icons/panel-right';
+	import { tick } from 'svelte';
+	import { MediaQuery } from 'svelte/reactivity';
 	import { Actions } from '#lib/actions.svelte.ts';
 	import BotSettings from '../../botzcore/bots/BotSettings.svelte';
 	import { getGo } from '#lib/go.ts';
@@ -56,10 +58,25 @@
 	// A la derecha, el panel del bot de la conversación abierta, como en su espacio: abierto salvo que se cerrara.
 	const remembered = 'vendebot-plus-bot-panel';
 	let panel = $state(localStorage.getItem(remembered) !== 'closed');
+	let details = $state(false);
+	let detailsButton = $state<HTMLButtonElement>();
+	const split = new MediaQuery('(width >= 64rem)');
+	const room = new MediaQuery('(width >= 72rem)');
+	const covering = $derived(!room.current && details && Boolean(current || split.current));
+	const showPanel = $derived(room.current ? panel : covering);
 	$effect(() => localStorage.setItem(remembered, panel ? 'open' : 'closed'));
+	async function closeDetails() {
+		if (room.current) panel = false;
+		else details = false;
+		await tick();
+		detailsButton?.focus();
+	}
 	// Un plugin pide enseñar lo suyo del bot de la conversación abierta: se abre el panel, que irá a su pestaña.
 	$effect(() => {
-		if (showing.fresh(showing.asked, openBot?.id)) panel = true;
+		if (showing.fresh(showing.asked, openBot?.id)) {
+			if (room.current) panel = true;
+			else details = true;
+		}
 	});
 	// Junto a la conversación de un cliente va su perfil; el bot que le atiende, solo si se pide, y hasta que se cambia de conversación.
 	let tending = $state(false);
@@ -73,12 +90,17 @@
 	let editing = $state(false);
 	const actions = new Actions(go);
 
+	function pick(talk: Pick<Talk, 'bot' | 'session'>) {
+		selected = keyOf(talk);
+		details = false;
+	}
+
 	async function begin(id: string) {
 		choosing = false;
 		problem = '';
 		try {
 			const session = await go.talks.begin(id);
-			selected = keyOf({ bot: id, session });
+			pick({ bot: id, session });
 		} catch (wrong) {
 			problem = wrong instanceof Error ? wrong.message : 'No se pudo empezar la conversación.';
 		}
@@ -102,22 +124,22 @@
 	}
 </script>
 
-<div class={["talks grid h-full min-h-0 gap-3 md:grid-cols-[19rem_1fr]", panel && openBot && "paneled", panel && wide && "wide"]}>
+<div class="talks relative grid h-full min-h-0 gap-3" class:paneled={showPanel && !!openBot} class:wide={showPanel && wide}>
 	<!-- Lista -->
-	<aside class={['card min-h-0 flex-col', current ? 'hidden md:flex' : 'flex']}>
+	<aside class={['card min-h-0 min-w-0 flex-col', current ? 'hidden lg:flex' : 'flex']} hidden={covering}>
 		<div class="flex gap-2 p-3">
-			<div class="relative flex-1">
+			<div class="relative min-w-0 flex-1">
 				<Search class="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted" />
-				<input class="field w-full pl-8" placeholder="Buscar conversación" bind:value={query} />
+				<input class="field w-full pl-8" aria-label="Buscar conversación" placeholder="Buscar conversación" bind:value={query} />
 			</div>
 			<button class="btn btn-primary" onclick={start} aria-expanded={choosing} title="Nueva conversación"><Plus class="size-4" /><span class="sr-only">Nueva conversación</span></button>
 		</div>
 		{#if choosing}
-			<ul class="mx-3 mb-3 flex flex-col rounded-[var(--radius)] border border-line py-1">
+			<ul class="mx-3 mb-3 flex max-h-[35%] shrink-0 flex-col overflow-y-auto rounded-[var(--radius)] border border-line py-1">
 				<li class="px-3 pt-1 pb-1 text-xs text-muted">¿Con qué bot?</li>
 				{#each seeing.seen.bots as b (b.id)}
 					<li>
-						<button class="flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-[color-mix(in_oklab,var(--color-ink)_4%,transparent)]" onclick={() => begin(b.id)}>
+						<button class="flex min-h-[44px] w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-[color-mix(in_oklab,var(--color-ink)_4%,transparent)] lg:min-h-0" onclick={() => begin(b.id)}>
 							<BotFace bot={b} size={22} />
 							<span class="truncate">{b.name}</span>
 						</button>
@@ -133,32 +155,32 @@
 				{@const ends = ending !== keyOf(c) && c.replying === undefined}
 				<li class="group relative">
 					<button
-						onclick={() => (selected = keyOf(c))}
-						class={['flex w-full items-center gap-3 px-3 py-2.5 text-left', open && keyOf(open) === keyOf(c) ? 'bg-[color-mix(in_oklab,var(--color-ink)_6%,transparent)]' : 'hover:bg-[color-mix(in_oklab,var(--color-ink)_3%,transparent)]']}
+						onclick={() => pick(c)}
+						class={['flex w-full items-center gap-3 px-3 py-2.5 text-left', ends && 'talk-row-actions', open && keyOf(open) === keyOf(c) ? 'bg-[color-mix(in_oklab,var(--color-ink)_6%,transparent)]' : 'hover:bg-[color-mix(in_oklab,var(--color-ink)_3%,transparent)]']}
 					>
 						<!-- La de un canal es de un cliente: su foto y su nombre; quién le atiende va debajo. -->
 						{#if c.via}<Customer via={c.via} size={34} />{:else if b}<BotFace bot={b} size={34} mood={c.replying !== undefined ? 'talking' : 'idle'} />{/if}
 						<div class="min-w-0 flex-1">
 							<div class="flex justify-between gap-2">
 								<span class="truncate font-medium">{c.via || bot ? titleOf(c) : nameOf(c.bot)}</span>
-								<span class={['shrink-0 text-xs text-muted', ends && 'group-focus-within:invisible group-hover:invisible']}>{when(lastAt(c))}</span>
+								<span class={['shrink-0 text-xs text-muted', ends && 'pointer-fine:group-focus-within:invisible pointer-fine:group-hover:invisible']}>{when(lastAt(c))}</span>
 							</div>
 							{#if !bot || c.via}<p class="truncate text-xs text-muted">{#if c.via}<Via via={c.via} />{#if !bot}{' · '}{/if}{/if}{#if !bot}{c.via ? nameOf(c.bot) : titleOf(c)}{/if}</p>{/if}
 							<p class={['truncate', c.replying !== undefined ? 'text-accent' : 'text-muted']}>{preview(c)}</p>
 						</div>
 					</button>
 					{#if ending === keyOf(c)}
-						<div class="flex items-center justify-end gap-2 px-3 pb-2.5">
+						<div class="flex flex-wrap items-center justify-end gap-2 px-3 pb-2.5">
 							<span class="mr-auto min-w-0 text-xs text-pretty text-muted">¿Terminarla? botzcore la guarda 30 días.</span>
 							<button class="btn" onclick={() => (ending = undefined)}>No</button>
 							<button class="btn btn-danger" onclick={() => end(c)}>Terminar</button>
 						</div>
 					{:else if c.replying === undefined}
-						<button class="icon-btn absolute top-1 right-1.5 opacity-0 group-hover:opacity-100 focus:opacity-100" onclick={() => (ending = keyOf(c))} aria-label="Terminar conversación" title="Terminar conversación"><Trash class="size-3.5" /></button>
+						<button class="icon-btn absolute top-1 right-1.5 pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 focus:opacity-100" onclick={() => (ending = keyOf(c))} aria-label="Terminar conversación" title="Terminar conversación"><Trash class="size-3.5" /></button>
 					{/if}
 				</li>
 			{:else}
-				<li class="px-4 py-10 text-center text-muted">
+				<li class="wrap-anywhere px-4 py-10 text-center text-muted">
 					{#if query.trim()}Nada coincide con «{query.trim()}».{:else}Aún no hay conversaciones.{/if}
 				</li>
 			{/each}
@@ -166,17 +188,17 @@
 	</aside>
 
 	<!-- Conversación -->
-	<section class={['card relative min-h-0 flex-col overflow-hidden', current ? 'flex' : 'hidden md:flex']}>
+	<section class={['card relative min-h-0 min-w-0 flex-col overflow-hidden', current ? 'flex' : 'hidden lg:flex']} hidden={covering}>
 		{#if open && openBot}
-			<header class="flex items-center gap-3 border-b border-line px-4 py-2">
-				<button class="icon-btn -ml-2 md:hidden" onclick={() => (selected = undefined)} aria-label="Volver a la lista"><ArrowLeft class="size-4" /></button>
+			<header class="flex items-center gap-1.5 border-b border-line px-2 py-1.5 lg:gap-3 lg:px-4 lg:py-2">
+				<button class="icon-btn lg:hidden" onclick={() => ((selected = undefined), (details = false))} aria-label="Volver a la lista"><ArrowLeft class="size-4" /></button>
 				{#if open.via}<Customer via={open.via} size={30} />{:else}<BotFace bot={openBot} size={30} />{/if}
 				<div class="min-w-0 flex-1">
 					<p class="truncate font-medium">{open.via ? titleOf(open) : openBot.name}</p>
 					<p class="truncate text-xs text-muted">{#if open.via}<Via via={open.via} />{open.via.handle ? ` · ${open.via.handle}` : ''}{' · atiende '}{openBot.name}{:else}{titleOf(open)}{/if}</p>
 				</div>
-				{#if open.replying !== undefined}<span class="chip chip-ok">Respondiendo</span>{/if}
-				{#if !panel}<button class="icon-btn" onclick={() => (panel = true)} aria-label="Abrir el panel del bot" title="Panel del bot"><PanelRight class="size-4" /></button>{/if}
+				{#if open.replying !== undefined}<span class="chip chip-ok hidden xl:inline-flex">Respondiendo</span>{/if}
+				{#if !showPanel}<button class="icon-btn" bind:this={detailsButton} onclick={() => (room.current ? (panel = true) : (details = true))} aria-label="Ver detalles" title="Ver detalles"><PanelRight class="size-4" /></button>{/if}
 			</header>
 			<div class="min-h-0 flex-1">
 				{#key keyOf(open)}<Chat talk={open} bot={openBot} />{/key}
@@ -191,21 +213,22 @@
 	</section>
 
 	<!-- A la derecha, el panel del bot de la conversación abierta: su cara, la rueda de sus ajustes y lo que hace. -->
-	{#if panel && openBot && open}
+	{#if showPanel && openBot && open}
 		<div class="side">
 			<!-- La de un canal es de un cliente: a su lado va su perfil, y de ahí se pasa al bot que le atiende. -->
 			{#if open.via && !tending}
-				<CustomerPanel talk={open} bot={openBot} onbot={() => (tending = true)} onclose={() => (panel = false)} />
+				<CustomerPanel talk={open} bot={openBot} onbot={() => (tending = true)} onclose={closeDetails} />
 			{:else}
 			<BotPanel
 				bot={openBot}
 				talks={seeing.talks(openBot.id)}
 				open={open.session}
 				answering={seeing.talks(openBot.id).some((talk) => talk.replying !== undefined)}
-				onpick={(session) => (selected = keyOf({ bot: openBot.id, session }))}
+				compact={covering}
+				onpick={(session) => pick({ bot: openBot.id, session })}
 				onbegin={() => void begin(openBot.id)}
 				onsettings={() => (editing = true)}
-				onclose={() => (panel = false)}
+				onclose={closeDetails}
 				onwide={(asked) => (wide = asked)}
 			/>
 			{/if}
@@ -218,6 +241,22 @@
 {/if}
 
 <style>
+	.talks {
+		grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+	}
+
+	@media (width >= 64rem) {
+		.talks {
+			grid-template-columns: 19rem minmax(0, 1fr);
+		}
+	}
+
+	@media (pointer: coarse) {
+		.talk-row-actions {
+			padding-right: 56px;
+		}
+	}
+
 	.talks.paneled {
 		--panel-side: 22.5rem;
 		--chat-least: 0rem;
@@ -239,20 +278,12 @@
 		}
 	}
 
-	/* Sin sitio para los tres, el panel se pone encima de la conversación. */
+	/* Los detalles toman el espacio de trabajo cuando no caben las tres columnas. */
 	@media (width < 72rem) {
-		.talks {
-			position: relative;
-		}
-
 		.side {
 			position: absolute;
-			top: 0;
-			right: 0;
-			bottom: 0;
+			inset: 0;
 			z-index: 20;
-			width: min(var(--panel-side, 22.5rem), calc(100% - 2rem));
-			box-shadow: 0 24px 56px -24px rgb(0 0 0 / 0.5);
 		}
 	}
 </style>

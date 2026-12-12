@@ -164,7 +164,7 @@
 <style>
 	.chat {
 		display: grid;
-		grid-template-rows: 1fr auto;
+		grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
 		height: 100%;
 		min-height: 0;
 	}
@@ -191,7 +191,7 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: 0.75rem;
-		height: 1.75rem;
+		min-height: 1.75rem;
 		padding: 0.25rem 0.5rem 0;
 	}
 
@@ -228,5 +228,6 @@
 		font-size: 0.875rem;
 		line-height: 1.4;
 		text-wrap: pretty;
+		overflow-wrap: anywhere;
 	}
 </style>

@@ -67,12 +67,12 @@
 				<ol class="flex flex-col">
 					{#each steps as step (step.label)}
 						<li>
-							<Link to={step.to} class={['flex items-center gap-3 rounded-[var(--round-md)] px-2 py-1.5 transition-colors hover:bg-[color-mix(in_oklab,var(--color-ink)_4%,transparent)]', step.done && 'text-muted']}>
+							<Link to={step.to} class={['flex min-h-[44px] items-center gap-2 rounded-[var(--round-md)] px-2 py-1.5 transition-colors hover:bg-[color-mix(in_oklab,var(--color-ink)_4%,transparent)] lg:min-h-0 lg:gap-3', step.done && 'text-muted']}>
 								<span class={['grid size-5 shrink-0 place-items-center rounded-full', step.done ? 'bg-accent text-card' : 'shadow-[inset_0_0_0_1.5px_var(--color-line-strong)]']}>
 									{#if step.done}<Check class="size-3.5" strokeWidth={3} />{/if}
 								</span>
 								<span class={['flex-1', step.done && 'line-through decoration-[var(--color-line-strong)]']}>{step.label}</span>
-								{#if step === next}<span class="btn btn-primary h-7">Hacerlo <ArrowRight class="size-3.5" /></span>{/if}
+								{#if step === next}<span class="btn btn-primary h-7 shrink-0">Hacerlo <ArrowRight class="size-3.5" /></span>{/if}
 							</Link>
 						</li>
 					{/each}
@@ -81,18 +81,18 @@
 		{/if}
 
 		<!-- Lo de hoy, en cifras. -->
-		<dl class="card grid grid-cols-2 divide-line sm:grid-cols-4 sm:divide-x">
+		<dl class="card grid grid-cols-2 sm:grid-cols-4">
 			{#each figures as figure (figure.label)}
-				<div class="flex flex-col gap-0.5 px-4 py-3">
+				<div class="flex flex-col gap-0.5 border-line px-4 py-3 even:border-l nth-[n+3]:border-t sm:not-first:border-l sm:nth-[n+3]:border-t-0">
 					<dt class="text-xs text-muted">{figure.label}</dt>
 					<dd class="text-xl font-semibold tracking-tight tabular-nums">{figure.value.toLocaleString('es-CO')}</dd>
 				</div>
 			{/each}
 		</dl>
 
-		<div class="grid gap-5 lg:grid-cols-2">
-			<section class="card flex flex-col">
-				<header class="flex items-center justify-between px-4 pt-3 pb-2">
+		<div class="grid grid-cols-1 gap-5 lg:grid-cols-2">
+			<section class="card flex min-w-0 flex-col">
+				<header class="flex flex-wrap items-center justify-between gap-x-2 px-4 pt-3 pb-2">
 					<h3 class="font-semibold">Conversaciones recientes</h3>
 					<Link to="conversaciones" class="text-xs text-muted hover:text-ink">Ver todas</Link>
 				</header>
@@ -118,8 +118,8 @@
 				</ul>
 			</section>
 
-			<section class="card flex flex-col">
-				<header class="flex items-center justify-between px-4 pt-3 pb-2">
+			<section class="card flex min-w-0 flex-col">
+				<header class="flex flex-wrap items-center justify-between gap-x-2 px-4 pt-3 pb-2">
 					<h3 class="font-semibold">Tus bots</h3>
 					<Link to="bots" class="text-xs text-muted hover:text-ink">Ver todos</Link>
 				</header>

@@ -2,6 +2,7 @@
 	import Via from '#lib/components/Via.svelte';
 	import { shown } from '../lib/shown.svelte.ts';
 	import { tick } from 'svelte';
+	import { MediaQuery } from 'svelte/reactivity';
 	import PanelRight from '@lucide/svelte/icons/panel-right';
 	import Plus from '@lucide/svelte/icons/plus';
 	import Link from '#lib/components/Link.svelte';
@@ -43,10 +44,28 @@
 	// El panel: abierto, salvo que se cerrara; se recuerda.
 	const remembered = 'vendebot-plus-bot-panel';
 	let panel = $state(localStorage.getItem(remembered) !== 'closed');
+	let details = $state(false);
+	let detailsButton = $state<HTMLButtonElement>();
+	const room = new MediaQuery('(width >= 72rem)');
+	const covering = $derived(!room.current && details && !!bot);
+	const showPanel = $derived(room.current ? panel : covering);
 	$effect(() => localStorage.setItem(remembered, panel ? 'open' : 'closed'));
+	$effect(() => {
+		void id;
+		details = false;
+	});
+	async function closeDetails() {
+		if (room.current) panel = false;
+		else details = false;
+		await tick();
+		detailsButton?.focus();
+	}
 	// Un plugin pide enseñar lo suyo de este bot: se abre el panel, que irá a su pestaña.
 	$effect(() => {
-		if (shown.fresh(shown.asked, bot?.id)) panel = true;
+		if (shown.fresh(shown.asked, bot?.id)) {
+			if (room.current) panel = true;
+			else details = true;
+		}
 	});
 
 	// Lo que se ve en el panel pide más sitio (el navegador del bot): se le da, a costa de la conversación.
@@ -60,6 +79,7 @@
 		problem = '';
 		try {
 			selected = await go.talks.begin(id);
+			details = false;
 		} catch (wrong) {
 			problem = wrong instanceof Error ? wrong.message : 'No se pudo empezar la conversación.';
 		}
@@ -81,13 +101,15 @@
 </script>
 
 <div class="space">
-	<Dock bots={seeing.seen.bots} bot={id} bind:open={docked} title="Bots" create="Nuevo bot" onswitch={(other) => go.open(`bots/${other}`)} onedit={settings} oncreate={create} />
+	<div class="contents" hidden={covering}>
+		<Dock bots={seeing.seen.bots} bot={id} bind:open={docked} title="Bots" create="Nuevo bot" onswitch={(other) => go.open(`bots/${other}`)} onedit={settings} oncreate={create} />
+	</div>
 
 	{#if bot}
 		<BotSettings bind:open={() => editing, (on) => go.open(`bots/${id}${on ? '/ajustes' : ''}`)} {bot} bots={actions} />
 	{/if}
 
-	<div class="content" class:docked class:paneled={panel && !!bot} class:wide={panel && wide}>
+	<div class="content" class:docked class:paneled={showPanel && !!bot} class:wide={showPanel && wide}>
 		{#if !bot}
 			<div class="cutout m-2 flex min-h-56 flex-col items-center justify-center gap-3 text-muted">
 				<Mark class="pressed-mark size-20" />
@@ -96,15 +118,15 @@
 			</div>
 		{:else}
 			<!-- En el centro, la conversación abierta. -->
-			<section class="center card">
-				<header class="flex items-center gap-2 border-b border-line px-4 py-2">
+			<section class="center card" hidden={covering}>
+				<header class="bot-header flex items-center gap-1.5 border-b border-line px-2 py-1.5 lg:gap-2 lg:px-4 lg:py-2">
 					<BotFace {bot} size={26} mood={answering ? 'talking' : 'idle'} />
 					<div class="min-w-0 flex-1">
 						<p class="truncate font-medium">{bot.name}</p>
 						{#if open}<p class="truncate text-xs text-muted">{#if open.via}<Via via={open.via} />{' · '}{/if}{titleOf(open)}</p>{/if}
 					</div>
 					<button class="icon-btn" onclick={begin} aria-label="Nueva conversación" title="Nueva conversación"><Plus class="size-4" /></button>
-					{#if !panel}<button class="icon-btn" onclick={() => (panel = true)} aria-label="Abrir el panel del bot" title="Panel del bot"><PanelRight class="size-4" /></button>{/if}
+					{#if !showPanel}<button class="icon-btn" bind:this={detailsButton} onclick={() => (room.current ? (panel = true) : (details = true))} aria-label="Ver detalles" title="Ver detalles"><PanelRight class="size-4" /></button>{/if}
 				</header>
 				{#if problem}<p class="px-4 pt-2 text-xs text-problem" role="alert">{problem}</p>{/if}
 				<div class="min-h-0 flex-1">
@@ -113,7 +135,7 @@
 					{:else}
 						<div class="flex h-full flex-col items-center justify-center gap-3 p-6 text-center text-muted">
 							<BotFace {bot} size={72} />
-							<p>Empieza una conversación con {bot.name}.</p>
+							<p class="wrap-anywhere">Empieza una conversación con {bot.name}.</p>
 							<button class="btn btn-primary" onclick={begin}><Plus class="size-4" /> Nueva conversación</button>
 						</div>
 					{/if}
@@ -121,9 +143,9 @@
 			</section>
 
 			<!-- A la derecha, su panel. -->
-			{#if panel}
+			{#if showPanel}
 				<div class="side">
-					<BotPanel {bot} {talks} open={open?.session} {answering} onpick={(session) => (selected = session)} onbegin={begin} onsettings={settings} onclose={() => (panel = false)} onwide={(asked) => (wide = asked)} />
+					<BotPanel {bot} {talks} open={open?.session} {answering} compact={covering} onpick={(session) => ((selected = session), (details = false))} onbegin={begin} onsettings={settings} onclose={closeDetails} onwide={(asked) => (wide = asked)} />
 				</div>
 			{/if}
 		{/if}
@@ -143,6 +165,7 @@
 	/* Lo demás, junto a las caras del selector; y, donde hay sitio, junto a su panel abierto. */
 	.content {
 		display: grid;
+		grid-template-rows: minmax(0, 1fr);
 		grid-template-columns: minmax(0, 1fr);
 		gap: 0.75rem;
 		height: 100%;
@@ -174,6 +197,7 @@
 		display: flex;
 		flex-direction: column;
 		min-height: 0;
+		min-width: 0;
 		overflow: hidden;
 	}
 
@@ -183,7 +207,11 @@
 
 	@media (width < 54rem) {
 		.content {
-			padding-left: 3rem;
+			padding: 0.5rem;
+		}
+
+		.bot-header {
+			padding-left: calc(44px + 0.5rem);
 		}
 	}
 
@@ -198,9 +226,14 @@
 			top: 0.5rem;
 			right: 0.75rem;
 			bottom: 0.75rem;
+			left: calc(0.5rem + 2.25rem + 0.75rem + 0.75rem);
 			z-index: 20;
-			width: min(var(--panel-side), calc(100% - 4rem));
-			box-shadow: 0 24px 56px -24px rgb(0 0 0 / 0.5);
+		}
+	}
+
+	@media (width < 54rem) {
+		.side {
+			inset: 0.5rem;
 		}
 	}
 

@@ -52,6 +52,73 @@
 	-webkit-font-smoothing: antialiased;
 }
 
+/* La página anfitriona ya reserva --under por encima del plugin. */
+.plus-screen {
+	height: calc(100dvh - var(--under, 0px));
+	padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+	padding-bottom: env(safe-area-inset-bottom);
+}
+
+.plus-drawer {
+	inset: 0.5rem auto max(0.5rem, env(safe-area-inset-bottom)) max(0.5rem, env(safe-area-inset-left));
+	width: min(19rem, calc(100% - 2rem - env(safe-area-inset-left) - env(safe-area-inset-right)));
+}
+
+@media (width < 64rem), (pointer: coarse) {
+	.plus .icon-btn {
+		width: 44px;
+		height: 44px;
+	}
+
+	.plus :is(button, a).btn,
+	.plus :is(input, select).field {
+		min-height: 44px;
+	}
+
+	.plus :is(input, select, textarea).field,
+	.plus .settings-input {
+		font-size: 16px;
+	}
+}
+
+@media (width < 44rem) {
+	.plus-atop .settings-positioner {
+		padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+		grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+	}
+
+	.plus-atop .settings-positioner .settings {
+		border-radius: 0;
+	}
+
+	.plus-atop .settings-pane {
+		padding: 1rem;
+		overflow-wrap: anywhere;
+		scrollbar-gutter: auto;
+	}
+
+	.plus-atop .settings-row {
+		flex-wrap: wrap;
+	}
+
+	.plus-atop .settings-row-what {
+		flex: 1 1 9rem;
+	}
+
+	.plus-atop :is(.settings-row-name, .settings-row-aside) {
+		white-space: normal;
+	}
+
+	.plus-atop :is(.settings-button, .settings-tab) {
+		min-height: 44px;
+	}
+
+	.plus-atop :is(.settings-close, .settings-return) {
+		width: 44px;
+		height: 44px;
+	}
+}
+
 @layer components {
 	.card {
 		background: var(--surface);
@@ -140,6 +207,7 @@
 		place-items: center;
 		width: 2rem;
 		height: 2rem;
+		flex: none;
 		border-radius: var(--round-md);
 		color: var(--color-muted);
 		cursor: pointer;

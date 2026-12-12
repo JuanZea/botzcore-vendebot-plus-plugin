@@ -3,6 +3,8 @@
 	import Search from '@lucide/svelte/icons/search';
 	import Sun from '@lucide/svelte/icons/sun';
 	import Moon from '@lucide/svelte/icons/moon';
+	import X from '@lucide/svelte/icons/x';
+	import { tick } from 'svelte';
 	import BotFace from './BotFace.svelte';
 	import Link from './Link.svelte';
 	import { getGo } from '#lib/go.ts';
@@ -15,7 +17,12 @@
 
 	// La barra de arriba: buscar e ir (secciones, bots, lo dicho en las conversaciones), si los bots pueden responder
 	// ahora, el tema, y de quién es la cuenta. Todo lo que dice es de verdad.
-	let { onmenu, title }: { onmenu: () => void; title: string } = $props();
+	let { onmenu, menuOpen, menuButton = $bindable(), title }: {
+		onmenu: () => void;
+		menuOpen: boolean;
+		menuButton?: HTMLButtonElement;
+		title: string;
+	} = $props();
 	const go = getGo();
 	const seeing = getSeeing();
 	const placing = getPlacing();
@@ -44,6 +51,8 @@
 	let query = $state('');
 	let field = $state<HTMLInputElement>();
 	let focused = $state(false);
+	let searching = $state(false);
+	let searchButton = $state<HTMLButtonElement>();
 	let at = $state(0);
 	const found = $derived.by((): Found[] => {
 		const words = query.trim().toLowerCase();
@@ -68,24 +77,34 @@
 	function open(one: Found | undefined) {
 		if (!one) return;
 		go.open(one.to);
+		closeSearch();
+	}
+	function closeSearch() {
 		query = '';
+		focused = false;
 		field?.blur();
+		if (searching) {
+			searching = false;
+			searchButton?.focus();
+		}
+	}
+	async function showSearch() {
+		searching = true;
+		await tick();
+		field?.focus();
 	}
 	function keys(event: KeyboardEvent) {
 		if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
 			event.preventDefault();
 			if (found.length) at = (at + (event.key === 'ArrowDown' ? 1 : -1) + found.length) % found.length;
 		} else if (event.key === 'Enter') open(found[at]);
-		else if (event.key === 'Escape') {
-			query = '';
-			field?.blur();
-		}
+		else if (event.key === 'Escape') closeSearch();
 	}
 	// Ctrl K (o ⌘K) lleva al buscador desde cualquier parte.
 	function shortcut(event: KeyboardEvent) {
 		if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
 			event.preventDefault();
-			field?.focus();
+			void showSearch();
 		}
 	}
 
@@ -94,17 +113,17 @@
 
 <svelte:window onkeydown={shortcut} />
 
-<header class="flex h-[var(--plus-bar)] shrink-0 items-center gap-2 px-3 md:px-5">
-	<button class="icon-btn md:hidden" onclick={onmenu} aria-label="Abrir menú"><Menu class="size-5" /></button>
-	<h1 class="text-[0.95rem] font-semibold md:hidden">{title}</h1>
+<header class="flex min-h-[var(--plus-bar)] shrink-0 flex-wrap items-center gap-x-1 px-2 lg:gap-2 lg:px-5">
+	<button class="icon-btn lg:hidden" bind:this={menuButton} onclick={onmenu} aria-label="Abrir menú" aria-expanded={menuOpen} aria-controls={menuOpen ? 'plus-menu' : undefined}><Menu class="size-5" /></button>
+	<h1 class="min-w-0 flex-1 truncate text-[0.95rem] font-semibold lg:hidden" {title}>{title}</h1>
 
-	<div class="relative ml-auto hidden w-full max-w-sm sm:block md:ml-0">
+	<div id="plus-search" class={['relative order-last min-w-0 basis-full pb-2 lg:order-none lg:block lg:max-w-sm lg:flex-1 lg:pb-0', !searching && 'hidden']}>
 		<label class="relative flex items-center">
 			<Search class="pointer-events-none absolute left-2.5 size-4 text-muted" />
 			<input
 				bind:this={field}
 				bind:value={query}
-				class="field w-full pl-8"
+				class="field w-full pl-8 lg:pr-14"
 				placeholder="Buscar bots, conversaciones…"
 				role="combobox"
 				aria-label="Buscar"
@@ -113,35 +132,36 @@
 				aria-autocomplete="list"
 				onkeydown={keys}
 				onfocus={() => (focused = true)}
-				onblur={() => setTimeout(() => (focused = false), 120)}
+				onblur={() => (focused = false)}
 			/>
-			<kbd class="absolute right-2 rounded border border-line px-1 text-[0.65rem] text-muted">Ctrl K</kbd>
+			<kbd class="pointer-events-none absolute right-2 hidden rounded border border-line px-1 text-[0.65rem] text-muted lg:block">Ctrl K</kbd>
 		</label>
 		{#if focused && query.trim()}
 			<ul id="plus-found" class="found" role="listbox">
 				{#each found as one, index (one.key)}
 					<li role="option" aria-selected={index === at}>
-						<!-- svelte-ignore a11y_click_events_have_key_events -->
-						<!-- svelte-ignore a11y_no_static_element_interactions -->
-						<div class={['row', index === at && 'on']} onmousedown={(event) => (event.preventDefault(), open(one))} onmouseenter={() => (at = index)}>
+						<button type="button" tabindex="-1" class={['row', index === at && 'on']} onpointerdown={(event) => event.preventDefault()} onclick={() => open(one)} onmouseenter={() => (at = index)}>
 							{#if one.bot}<BotFace bot={one.bot} size={22} still />{:else}<Search class="size-4 text-muted" />{/if}
 							<span class="min-w-0 flex-1 truncate">{one.label}</span>
-							<span class="shrink-0 text-xs text-muted">{one.aside}</span>
-						</div>
+							<span class="max-w-[40%] shrink-0 truncate text-xs text-muted">{one.aside}</span>
+						</button>
 					</li>
 				{:else}
-					<li class="px-3 py-3 text-center text-muted">Nada coincide con «{query.trim()}».</li>
+					<li class="wrap-anywhere px-3 py-3 text-center text-muted">Nada coincide con «{query.trim()}».</li>
 				{/each}
 			</ul>
 		{/if}
 	</div>
 
-	<div class="ml-auto flex items-center gap-1">
+	<div class="ml-auto flex shrink-0 items-center lg:gap-1">
+		<button class="icon-btn lg:hidden" bind:this={searchButton} onclick={() => (searching ? closeSearch() : void showSearch())} aria-label={searching ? 'Cerrar búsqueda' : 'Buscar'} aria-expanded={searching} aria-controls="plus-search">
+			{#if searching}<X class="size-5" />{:else}<Search class="size-5" />{/if}
+		</button>
 		{#if status}
 			{#if status.to}
-				<Link to={status.to} class="chip chip-warn mr-1 hidden sm:inline-flex">{status.text}</Link>
+				<Link to={status.to} class="chip chip-warn mr-1 hidden lg:inline-flex">{status.text}</Link>
 			{:else}
-				<span class={['chip mr-1 hidden sm:inline-flex', status.good ? 'chip-ok' : 'chip-warn']}>
+				<span class={['chip mr-1 hidden lg:inline-flex', status.good ? 'chip-ok' : 'chip-warn']}>
 					{#if status.good}<span class="size-1.5 rounded-full bg-accent"></span>{/if}
 					{status.text}
 				</span>
@@ -151,8 +171,8 @@
 			{#if dark}<Sun class="size-4" />{:else}<Moon class="size-4" />{/if}
 		</button>
 		{#if account}
-			<a class="ml-1 grid size-8 place-items-center rounded-full bg-accent-soft text-xs font-semibold text-accent" href={go.botzcore('settings/account')} target="_blank" rel="noreferrer" title="{account} · tu cuenta en botzcore" aria-label="Tu cuenta en botzcore">
-				{account[0]?.toUpperCase()}
+			<a class="grid size-[44px] place-items-center rounded-full lg:ml-1 lg:size-8" href={go.botzcore('settings/account')} target="_blank" rel="noreferrer" title="{account} · tu cuenta en botzcore" aria-label="Tu cuenta en botzcore">
+				<span class="grid size-8 place-items-center rounded-full bg-accent-soft text-xs font-semibold text-accent">{account[0]?.toUpperCase()}</span>
 			</a>
 		{/if}
 	</div>
@@ -162,10 +182,13 @@
 	/* Lo encontrado, una hoja bajo el buscador. */
 	.found {
 		position: absolute;
-		top: calc(100% + 0.25rem);
+		top: 100%;
 		right: 0;
 		left: 0;
 		z-index: 30;
+		max-height: min(22rem, 50dvh);
+		overflow-y: auto;
+		overscroll-behavior: contain;
 		padding: 0.25rem;
 		border-radius: var(--radius);
 		background: var(--color-card);
@@ -174,14 +197,22 @@
 
 	.row {
 		display: flex;
+		width: 100%;
 		align-items: center;
 		gap: 0.625rem;
 		padding: 0.375rem 0.5rem;
 		border-radius: calc(var(--radius) - 0.25rem);
+		text-align: left;
 		cursor: pointer;
 	}
 
 	.row.on {
 		background: color-mix(in oklab, var(--color-ink) 6%, transparent);
+	}
+
+	@media (width < 64rem) {
+		.row {
+			min-height: 44px;
+		}
 	}
 </style>

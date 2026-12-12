@@ -28,7 +28,8 @@ export default defineConfig({
 	define: { 'process.env.NODE_ENV': JSON.stringify('production') },
 	plugins: [
 		atop(),
-		tailwindcss(),
+		// La optimización de Tailwind convierte light-dark() en variables de :root, que no llegan a una raíz en sombra.
+		tailwindcss({ optimize: false }),
 		svelte({
 			compilerOptions: {
 				css: 'injected',
@@ -38,6 +39,7 @@ export default defineConfig({
 	],
 	build: {
 		target: 'es2023',
+		cssTarget: ['chrome131', 'safari18', 'firefox120'],
 		outDir: 'built',
 		emptyOutDir: true,
 		lib: { entry: 'src/ui.ts', formats: ['es'], fileName: () => 'ui.js' },

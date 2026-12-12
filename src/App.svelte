@@ -1,5 +1,8 @@
 <script lang="ts">
 	import { EnvironmentProvider } from '@ark-ui/svelte';
+	import X from '@lucide/svelte/icons/x';
+	import { tick } from 'svelte';
+	import { MediaQuery } from 'svelte/reactivity';
 	import Gate from '#lib/components/Gate.svelte';
 	import Sidebar from '#lib/components/Sidebar.svelte';
 	import Topbar from '#lib/components/Topbar.svelte';
@@ -42,6 +45,27 @@
 
 	// En el móvil la navegación es un cajón que se abre desde la barra.
 	let open = $state(false);
+	let menuButton = $state<HTMLButtonElement>();
+	let closeButton = $state<HTMLButtonElement>();
+	const desktop = new MediaQuery('(width >= 64rem)');
+
+	async function openMenu() {
+		open = true;
+		await tick();
+		closeButton?.focus();
+	}
+
+	async function closeMenu(restoreFocus = true) {
+		open = false;
+		await tick();
+		if (restoreFocus) menuButton?.focus();
+	}
+
+	$effect(() => {
+		void path;
+		void desktop.current;
+		open = false;
+	});
 	// Los ajustes son una ventana sobre la página en que se estaba: la dirección ajustes/… la abre, y bajo ella sigue lo de antes.
 	const settings = $derived(sectionOf(path) === 'ajustes');
 	let behind = $state('');
@@ -58,6 +82,10 @@
 	const plugin = $derived(section in pages ? undefined : plugging.paged(section));
 </script>
 
+<svelte:window onkeydown={(event) => {
+	if (open && event.key === 'Escape' && !event.defaultPrevented) void closeMenu();
+}} />
+
 <!-- Las piezas de botzcore (Ark UI bajo ellas) viven en la sombra de Plus: así lo saben, para sus menús y consejos. -->
 <EnvironmentProvider value={() => root}>
 
@@ -65,23 +93,27 @@
 {#if seeing.seen.standing === 'out' || seeing.seen.standing === 'starting'}
 	<Gate waiting={seeing.seen.standing === 'starting'} />
 {:else}
-<div class="plus relative flex h-dvh">
+<div class="plus plus-screen relative flex">
 	<!-- Lateral fijo en escritorio -->
-	<div class="hidden w-[var(--side)] shrink-0 md:block">
+	<div class="hidden w-[var(--side)] shrink-0 lg:block">
 		<Sidebar {path} />
 	</div>
 
 	<!-- Cajón en móvil: una hoja que se levanta sobre la página -->
-	{#if open}
-		<button class="fixed inset-0 z-40 bg-[var(--scrim)] md:hidden" aria-label="Cerrar menú" onclick={() => (open = false)}></button>
-		<div class="fixed inset-y-2 left-2 z-50 w-[var(--side)] rounded-[var(--radius)] bg-page shadow-[var(--paper-raised)] md:hidden">
-			<Sidebar {path} onnavigate={() => (open = false)} />
+	{#if open && !desktop.current}
+		<button class="absolute inset-0 z-40 bg-[var(--scrim)] lg:hidden" tabindex="-1" aria-label="Cerrar menú al tocar afuera" onclick={() => void closeMenu()}></button>
+		<div id="plus-menu" class="plus-drawer absolute z-50 flex flex-col rounded-[var(--radius)] bg-page shadow-[var(--paper-raised)] lg:hidden" role="dialog" aria-modal="true" aria-label="Menú de Vendebot">
+			<Sidebar {path} onnavigate={() => void closeMenu(false)}>
+				{#snippet end()}
+					<button class="icon-btn" bind:this={closeButton} aria-label="Cerrar menú" onclick={() => void closeMenu()}><X class="size-5" /></button>
+				{/snippet}
+			</Sidebar>
 		</div>
 	{/if}
 
-	<div class="flex min-w-0 flex-1 flex-col">
-		<Topbar onmenu={() => (open = true)} title={item?.label ?? plugin?.name ?? 'VendeBot'} />
-		<main class="min-h-0 flex-1 overflow-y-auto">
+	<div class="flex min-w-0 flex-1 flex-col" inert={open && !desktop.current}>
+		<Topbar onmenu={openMenu} menuOpen={open} bind:menuButton title={item?.label ?? plugin?.name ?? 'VendeBot'} />
+		<main class="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-y-contain">
 			{#if Page}
 				<!-- Bots, con la dirección: bots/<id> son los ajustes de uno. -->
 				{#if Page === Bots}<Bots path={view} />{:else}<Page />{/if}

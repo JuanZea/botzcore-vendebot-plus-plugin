@@ -52,11 +52,11 @@
 		<span class="grid size-11 shrink-0 place-items-center rounded-[var(--radius)] bg-ink text-card shadow-[inset_0_1px_0_rgb(255_255_255/0.18),0_6px_14px_-8px_rgb(0_0_0/0.5)]">
 			<Mark class="size-7" />
 		</span>
-		<div class="min-w-40 flex-1">
+		<div class="min-w-0 flex-[1_1_10rem]">
 			<p class="truncate font-semibold">{standing === 'open' && !placing.home ? placing.name : 'Vendebot Plus'}</p>
-			<p class="text-muted" aria-live="polite">{going}</p>
+			<p class="wrap-anywhere text-muted" aria-live="polite">{going}</p>
 		</div>
-		<div class="flex items-center gap-2">
+		<div class="flex flex-wrap items-center gap-2">
 			{#if standing === 'unasked'}
 				<!-- El navegador no deja a una página hablar con este equipo hasta que la persona lo permite: lo pregunta al pulsar. -->
 				<button class="btn" onclick={() => go.bots.allow()}>Conectar</button>
@@ -75,8 +75,9 @@
 							class="group flex min-h-11 items-center gap-3 rounded-[var(--round-md)] px-2 py-2 transition-colors hover:bg-[color-mix(in_oklab,var(--color-ink)_4%,transparent)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink"
 						>
 							<row.icon class="size-4 shrink-0 text-muted" strokeWidth={1.75} />
-							<span class="shrink-0 font-medium">{row.label}</span>
-							<span class="flex min-w-0 flex-1 items-center justify-end gap-2 text-muted">
+							<span class="min-w-0 flex-1 wrap-anywhere font-medium">{row.label}</span>
+							{#if row.faces || row.hint}
+							<span class="flex min-w-0 max-w-[50%] items-center justify-end gap-2 text-muted">
 								{#if row.faces}
 									<span class="flex -space-x-1.5">
 										{#each bots.slice(0, 4) as bot (bot.id)}
@@ -88,6 +89,7 @@
 									<span class="truncate">{row.hint}</span>
 								{/if}
 							</span>
+							{/if}
 							<ChevronRight class="size-4 shrink-0 text-muted transition-transform group-hover:translate-x-0.5" strokeWidth={1.75} />
 						</a>
 					</li>

@@ -498,6 +498,20 @@
 	 * that wide at every width on the way, which is more than a phone keeps up with.
 	 */
 	@media (width < 54rem) {
+		.dock {
+			--top: calc(44px + 1rem);
+		}
+
+		.toggle {
+			--size: 44px;
+			top: 0.875rem;
+		}
+
+		.bot,
+		.head :global(button) {
+			min-height: 44px;
+		}
+
 		.panel {
 			width: var(--panel);
 			transition-property: opacity, transform;

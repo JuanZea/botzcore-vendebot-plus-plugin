@@ -2,10 +2,11 @@
 	import Link from './Link.svelte';
 	import Business from './Business.svelte';
 	import Puzzle from '@lucide/svelte/icons/puzzle';
+	import type { Snippet } from 'svelte';
 	import { nav, isActive, allItems, type NavGroup } from '#lib/nav.ts';
 	import { getPlugging } from '#lib/plugged.svelte.ts';
 
-	let { path, onnavigate }: { path: string; onnavigate?: () => void } = $props();
+	let { path, onnavigate, end }: { path: string; onnavigate?: () => void; end?: Snippet } = $props();
 
 	// Un plugin encendido con página propia ocupa la sección que lleva su nombre (deja de estar «pronto»); los demás
 	// salen juntos, al final.
@@ -18,11 +19,14 @@
 	});
 </script>
 
-<aside class="flex h-full flex-col gap-4 p-3">
+<aside class="flex min-h-0 flex-1 flex-col gap-3 p-3 lg:h-full lg:gap-4">
 	<!-- Marca y negocio: en cuál se está, y el menú para ir a otro. -->
-	<Business />
+	<div class="flex shrink-0 items-center gap-1">
+		<div class="min-w-0 flex-1"><Business /></div>
+		{@render end?.()}
+	</div>
 
-	<nav class="flex flex-1 flex-col gap-4 overflow-y-auto">
+	<nav class="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-y-contain" aria-label="Secciones">
 		{#each groups as group, i (i)}
 			<div class="flex flex-col gap-0.5">
 				{#if group.title}
@@ -36,15 +40,15 @@
 						onclick={onnavigate}
 						aria-current={active ? 'page' : undefined}
 						class={[
-							'flex h-8 items-center gap-2.5 rounded-[var(--round-md)] px-2 transition-[background-color,color,box-shadow] duration-150',
+							'flex min-h-[44px] items-center gap-2.5 rounded-[var(--round-md)] px-2 transition-[background-color,color,box-shadow] duration-150 lg:min-h-8',
 							active
 								? 'bg-[var(--surface)] font-medium text-ink shadow-[var(--paper)]'
 								: 'text-muted hover:bg-[color-mix(in_oklab,var(--color-ink)_5%,transparent)] hover:text-ink'
 						]}
 					>
-						<item.icon class="size-4" />
-						<span>{item.label}</span>
-						{#if item.soon}<span class="ml-auto text-[0.65rem] text-muted">Pronto</span>{/if}
+						<item.icon class="size-4 shrink-0" />
+						<span class="min-w-0 wrap-anywhere">{item.label}</span>
+						{#if item.soon}<span class="ml-auto shrink-0 text-[0.65rem] text-muted">Pronto</span>{/if}
 					</Link>
 				{/each}
 			</div>

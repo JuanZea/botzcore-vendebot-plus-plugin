@@ -57,7 +57,12 @@
 	const focused = (node: HTMLInputElement) => node.focus();
 </script>
 
-<svelte:window onkeydown={(event) => event.key === 'Escape' && open && shut()} />
+<svelte:window onkeydown={(event) => {
+	if (event.key === 'Escape' && open) {
+		event.preventDefault();
+		shut();
+	}
+}} />
 
 <div class="relative">
 	<button class="btn btn-ghost h-11 w-full justify-start gap-2.5 px-2" onclick={() => (open ? shut() : (open = true))} aria-haspopup="menu" aria-expanded={open}>
@@ -95,7 +100,7 @@
 							{#if current}<Check class="size-4 shrink-0 text-accent" />{/if}
 						</button>
 						{#if id && own}
-							<button class="icon-btn opacity-0 group-hover:opacity-100 focus:opacity-100" onclick={() => ((renaming = id), (name = label), (making = false))} aria-label="Renombrar {label}" title="Renombrar"><Pencil class="size-3.5" /></button>
+								<button class="icon-btn pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 focus:opacity-100" onclick={() => ((renaming = id), (name = label), (making = false))} aria-label="Renombrar {label}" title="Renombrar"><Pencil class="size-3.5" /></button>
 						{/if}
 					</div>
 				{/if}
@@ -133,6 +138,9 @@
 		display: flex;
 		flex-direction: column;
 		width: max(100%, 16rem);
+		max-width: 100%;
+		max-height: min(55dvh, 24rem);
+		overflow-y: auto;
 		padding: 0.25rem;
 		border-radius: var(--radius);
 		background: var(--color-card);
@@ -150,6 +158,12 @@
 		text-align: left;
 		cursor: pointer;
 		transition: background-color 150ms var(--ease-fluid);
+	}
+
+	@media (width < 64rem), (pointer: coarse) {
+		.item {
+			min-height: 44px;
+		}
 	}
 
 	.item:hover:not(:disabled),

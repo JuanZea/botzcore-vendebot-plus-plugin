@@ -65,11 +65,11 @@
 					<div class="flex items-center gap-3">
 						<span class="grid size-10 shrink-0 place-items-center rounded-[var(--round-md)] bg-accent-soft text-accent"><Puzzle class="size-5" /></span>
 						<div class="min-w-0 flex-1">
-							<p class="flex items-center gap-2 font-medium">
-								<span class="truncate">{plugin.name}</span>
+							<p class="flex flex-wrap items-center gap-x-2 gap-y-1 font-medium">
+								<span class="min-w-0 wrap-anywhere">{plugin.name}</span>
 								{#if !plugin.official}<span class="chip">{plugin.suggested ? 'Sugerido' : 'De terceros'}</span>{/if}
 							</p>
-							<p class="truncate text-xs text-muted">{plugin.description}</p>
+							<p class="wrap-anywhere text-xs text-muted">{plugin.description}</p>
 						</div>
 						{#if placing.owned && !plugin.official && !plugin.on && plugin.added !== false}
 							<button class="icon-btn" onclick={() => (removing = plugin.id)} aria-label="Quitar {plugin.name}" title="Quitar"><Trash class="size-4" /></button>
@@ -84,13 +84,13 @@
 					</div>
 					{#if trusting === plugin.id}
 						<div class="flex flex-wrap items-center gap-2 rounded-[var(--radius)] bg-warn-soft p-3">
-							<p class="min-w-0 flex-1 text-sm">No es de botzcore. Encendido, puede ver y cambiar tus bots: enciéndelo solo si confías en quien lo hizo.</p>
+							<p class="min-w-0 basis-full text-sm sm:basis-auto sm:flex-1">No es de botzcore. Encendido, puede ver y cambiar tus bots: enciéndelo solo si confías en quien lo hizo.</p>
 							<button class="btn" onclick={() => (trusting = undefined)}>Cancelar</button>
 							<button class="btn btn-primary" disabled={busy === plugin.id} onclick={() => doing(plugin.id, () => go.plugins.turn(plugin.id, true))}>Encender</button>
 						</div>
 					{:else if removing === plugin.id}
 						<div class="flex flex-wrap items-center gap-2">
-							<p class="min-w-0 flex-1 text-sm">¿Quitar «{plugin.name}»? Se borra también lo que guardó.</p>
+							<p class="min-w-0 basis-full wrap-anywhere text-sm sm:basis-auto sm:flex-1">¿Quitar «{plugin.name}»? Se borra también lo que guardó.</p>
 							<button class="btn" onclick={() => (removing = undefined)}>Cancelar</button>
 							<button class="btn btn-danger" disabled={busy === plugin.id} onclick={() => doing(plugin.id, () => go.plugins.remove(plugin.id))}>Quitar</button>
 						</div>
@@ -102,7 +102,7 @@
 		</ul>
 
 		{#if !placing.owned}
-			<p class="text-sm text-muted">Los plugins de «{placing.name}» los añade y los enciende quien creó el negocio.</p>
+			<p class="wrap-anywhere text-sm text-muted">Los plugins de «{placing.name}» los añade y los enciende quien creó el negocio.</p>
 		{:else}
 		<form class="card flex flex-col gap-2 p-4" onsubmit={add}>
 			<label class="font-medium" for="plugin-link">Añadir por enlace</label>
