@@ -4,7 +4,6 @@
 	import Link from '#lib/components/Link.svelte';
 	import { dayOf, when } from '#lib/seen.svelte.ts';
 	import Customer from './Customer.svelte';
-	import Via from './Via.svelte';
 	import type { Bot, Talk } from '../../kit.ts';
 
 	// El perfil de un cliente, junto a su conversación: quién es (su foto y su nombre, como los trae el canal), por
@@ -27,7 +26,7 @@
 	<div class="who">
 		<Customer {via} size={84} />
 		<p class="name">{via.name}</p>
-		<p class="how"><Via {via} />{via.handle ? ` · ${via.handle}` : ''}</p>
+		<p class="how">{via.label}{via.handle ? ` · ${via.handle}` : ''}</p>
 	</div>
 
 	<dl class="facts">

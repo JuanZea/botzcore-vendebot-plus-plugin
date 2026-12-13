@@ -1,7 +1,7 @@
 <script lang="ts">
 	import Customer from './Customer.svelte';
 	import CustomerPanel from './CustomerPanel.svelte';
-	import Via from './Via.svelte';
+	import TalkActivity from './TalkActivity.svelte';
 	import { shown as showing } from '../shown.svelte.ts';
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 	import Plus from '@lucide/svelte/icons/plus';
@@ -39,12 +39,13 @@
 	const last = (talk: Talk) => talk.spoken.at(-1);
 	// La de un canal, por lo último que se cruzó con el cliente; y si su bot propone algo que aún no salió, eso.
 	const preview = (talk: Talk) => {
-		const via = talk.replying === undefined ? talk.via : undefined;
+		const via = talk.via;
 		if (via?.suggested) return `Por enviar: ${brief(via.suggested.text)}`;
 		const line = via?.thread.at(-1);
-		return line ? (line.from === 'customer' ? line.text : `Tú: ${brief(line.text)}`) : said(talk);
+		if (line) return line.from === 'customer' ? line.text : `Tú: ${brief(line.text)}`;
+		const message = last(talk);
+		return message ? `${message.by === 'person' ? 'Tú: ' : ''}${message.text}` : talk.read ? 'Sin mensajes todavía' : '…';
 	};
-	const said = (talk: Talk) => (talk.replying !== undefined ? 'Escribiendo…' : last(talk) ? `${last(talk)!.by === 'person' ? 'Tú: ' : ''}${last(talk)!.text}` : talk.read ? 'Sin mensajes todavía' : '…');
 	const shown = $derived.by(() => {
 		const words = query.trim().toLowerCase();
 		if (!words) return talks;
@@ -152,21 +153,41 @@
 			{#each shown as c (keyOf(c))}
 				{@const b = seeing.bot(c.bot)}
 				<!-- Si se puede terminar: entonces su papelera toma, al pasar por ella, el sitio de la hora. -->
-				{@const ends = ending !== keyOf(c) && c.replying === undefined}
+				{@const active = c.replying !== undefined}
+				{@const ends = ending !== keyOf(c) && !active}
 				<li class="group relative">
 					<button
 						onclick={() => pick(c)}
-						class={['flex w-full items-center gap-3 px-3 py-2.5 text-left', ends && 'talk-row-actions', open && keyOf(open) === keyOf(c) ? 'bg-[color-mix(in_oklab,var(--color-ink)_6%,transparent)]' : 'hover:bg-[color-mix(in_oklab,var(--color-ink)_3%,transparent)]']}
+						class="talk-row relative flex w-full items-center gap-3 px-3 py-2.5 text-left"
+						class:active
+						aria-current={open && keyOf(open) === keyOf(c) ? 'true' : undefined}
 					>
 						<!-- La de un canal es de un cliente: su foto y su nombre; quién le atiende va debajo. -->
-						{#if c.via}<Customer via={c.via} size={34} />{:else if b}<BotFace bot={b} size={34} mood={c.replying !== undefined ? 'talking' : 'idle'} />{/if}
-						<div class="min-w-0 flex-1">
+						{#if b && active}
+							<TalkActivity bot={b} writing={!!c.replying} place={c.via ? 'customer' : 'direct'} />
+						{/if}
+						{#if c.via}
+							<Customer via={c.via} size={34} />
+						{:else if b && !active}
+							<BotFace bot={b} size={34} />
+						{/if}
+						<div class="relative min-w-0 flex-1">
 							<div class="flex justify-between gap-2">
 								<span class="truncate font-medium">{c.via || bot ? titleOf(c) : nameOf(c.bot)}</span>
 								<span class={['shrink-0 text-xs text-muted', ends && 'pointer-fine:group-focus-within:invisible pointer-fine:group-hover:invisible']}>{when(lastAt(c))}</span>
 							</div>
-							{#if !bot || c.via}<p class="truncate text-xs text-muted">{#if c.via}<Via via={c.via} />{#if !bot}{' · '}{/if}{/if}{#if !bot}{c.via ? nameOf(c.bot) : titleOf(c)}{/if}</p>{/if}
-							<p class={['truncate', c.replying !== undefined ? 'text-accent' : 'text-muted']}>{preview(c)}</p>
+							<div class:with-face={active && c.via}>
+								{#if c.via}
+									<p class="truncate text-xs text-muted">{c.via.label}{bot ? '' : ` · ${nameOf(c.bot)}`}</p>
+								{:else if !bot}
+									<p class="truncate text-xs text-muted">{titleOf(c)}</p>
+								{/if}
+								{#if active}
+									<p class="truncate font-medium">{c.replying ? 'Escribiendo…' : 'Pensando…'}</p>
+								{:else}
+									<p class="truncate text-muted">{preview(c)}</p>
+								{/if}
+							</div>
 						</div>
 					</button>
 					{#if ending === keyOf(c)}
@@ -175,7 +196,7 @@
 							<button class="btn" onclick={() => (ending = undefined)}>No</button>
 							<button class="btn btn-danger" onclick={() => end(c)}>Terminar</button>
 						</div>
-					{:else if c.replying === undefined}
+					{:else if !active}
 						<button class="icon-btn absolute top-1 right-1.5 pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 focus:opacity-100" onclick={() => (ending = keyOf(c))} aria-label="Terminar conversación" title="Terminar conversación"><Trash class="size-3.5" /></button>
 					{/if}
 				</li>
@@ -195,7 +216,7 @@
 				{#if open.via}<Customer via={open.via} size={30} />{:else}<BotFace bot={openBot} size={30} />{/if}
 				<div class="min-w-0 flex-1">
 					<p class="truncate font-medium">{open.via ? titleOf(open) : openBot.name}</p>
-					<p class="truncate text-xs text-muted">{#if open.via}<Via via={open.via} />{open.via.handle ? ` · ${open.via.handle}` : ''}{' · atiende '}{openBot.name}{:else}{titleOf(open)}{/if}</p>
+					<p class="truncate text-xs text-muted">{#if open.via}{open.via.label}{open.via.handle ? ` · ${open.via.handle}` : ''}{' · atiende '}{openBot.name}{:else}{titleOf(open)}{/if}</p>
 				</div>
 				{#if open.replying !== undefined}<span class="chip chip-ok hidden xl:inline-flex">Respondiendo</span>{/if}
 				{#if !showPanel}<button class="icon-btn" bind:this={detailsButton} onclick={() => (room.current ? (panel = true) : (details = true))} aria-label="Ver detalles" title="Ver detalles"><PanelRight class="size-4" /></button>{/if}
@@ -245,6 +266,29 @@
 		grid-template: minmax(0, 1fr) / minmax(0, 1fr);
 	}
 
+	.talk-row:hover {
+		--row-fill: color-mix(in oklab, var(--color-ink) 3%, transparent);
+	}
+
+	.talk-row[aria-current] {
+		--row-fill: color-mix(in oklab, var(--color-ink) 6%, transparent);
+	}
+
+	.talk-row:not(.active) {
+		background: var(--row-fill, transparent);
+	}
+
+	.talk-row:focus-visible {
+		outline: 2px solid var(--color-ink);
+		outline-offset: -2px;
+	}
+
+	@media not (pointer: coarse) {
+		.with-face {
+			padding-right: 40px;
+		}
+	}
+
 	@media (width >= 64rem) {
 		.talks {
 			grid-template-columns: 19rem minmax(0, 1fr);
@@ -252,7 +296,7 @@
 	}
 
 	@media (pointer: coarse) {
-		.talk-row-actions {
+		.talk-row {
 			padding-right: 56px;
 		}
 	}

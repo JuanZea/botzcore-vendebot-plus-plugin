@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Via from './Via.svelte';
+	import TalkActivity from './TalkActivity.svelte';
 	import { shown } from '../shown.svelte.ts';
 	import { Tabs } from '@ark-ui/svelte/tabs';
 	import Plus from '@lucide/svelte/icons/plus';
@@ -131,10 +132,15 @@
 					<li class="group relative">
 						<!-- Lo último que se dijo es lo que la distingue; su nombre, si lo tiene, y cuándo, debajo. -->
 						<!-- A su derecha queda el sitio de su papelera: lo dicho se corta antes de ella, y no debajo. -->
-						<button class={['tile acted w-full text-left', t.session === open && 'current']} onclick={() => onpick(t.session)}>
-							<span class={['block truncate text-sm', t.replying !== undefined ? 'text-accent' : said ? 'text-ink' : 'text-muted']}>
-								{t.replying !== undefined ? 'Escribiendo…' : said ? `${said.by === 'person' ? 'Tú: ' : ''}${said.text}` : 'Sin mensajes'}
-							</span>
+						<button class={['tile acted relative w-full text-left', t.session === open && 'current']} onclick={() => onpick(t.session)}>
+							{#if t.replying !== undefined}
+								<TalkActivity {bot} writing={!!t.replying} place="panel" />
+								<span class="block truncate text-sm font-medium">{t.replying ? 'Escribiendo…' : 'Pensando…'}</span>
+							{:else}
+								<span class={['block truncate text-sm', said ? 'text-ink' : 'text-muted']}>
+									{said ? `${said.by === 'person' ? 'Tú: ' : ''}${said.text}` : 'Sin mensajes'}
+								</span>
+							{/if}
 							<span class="block truncate text-xs text-muted">{#if t.via}<Via via={t.via} />{' · '}{t.via.name}{' · '}{:else if t.name}{t.name}{' · '}{/if}{when(lastAt(t))}</span>
 						</button>
 						{#if ending === t.session}
