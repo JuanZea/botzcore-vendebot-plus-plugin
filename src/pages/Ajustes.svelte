@@ -2,6 +2,7 @@
 	import { Tabs } from '@ark-ui/svelte/tabs';
 	import { Segments, SettingsDialog as Shell } from '@botzcore/ui';
 	import { appearance } from '@botzcore/ui/look';
+	import ChartColumn from '@lucide/svelte/icons/chart-column';
 	import Database from '@lucide/svelte/icons/database';
 	import Ellipsis from '@lucide/svelte/icons/ellipsis';
 	import Laptop from '@lucide/svelte/icons/laptop';
@@ -10,6 +11,7 @@
 	import Sparkles from '@lucide/svelte/icons/sparkles';
 	import User from '@lucide/svelte/icons/user';
 	import { getGo } from '#lib/go.ts';
+	import { getModels } from '#lib/models.svelte.ts';
 	import { getPlacing } from '#lib/places.svelte.ts';
 	import { getReady } from '#lib/ready.svelte.ts';
 	import { getSeeing } from '#lib/seen.svelte.ts';
@@ -17,22 +19,25 @@
 	import BodiesSection from '../botzcore/providers/BodiesSection.svelte';
 	import type { Asked, Found } from '../botzcore/providers/provided.ts';
 	import PluginsSection from '../botzcore/settings/PluginsSection.svelte';
+	import UsageSection from '../botzcore/usage/UsageSection.svelte';
 	import type { Device, Harness, Logged } from '../kit.ts';
 
 	// Los ajustes: una ventana sobre la página, con el mismo menú y el mismo contenido que los de botzcore y los de
 	// Vendebot sin Plus (su pieza, de @botzcore/ui, y sus secciones, traídas a ../botzcore). Abierta mientras la dirección
-	// es ajustes/…, en el apartado que diga (maquinas, proveedores, datos, plugins, apariencia, cuenta, mas).
+	// es ajustes/…, en el apartado que diga (maquinas, proveedores, consumo, datos, plugins, apariencia, cuenta, mas).
 	let { open: shown, section, onclose }: { open: boolean; section?: string; onclose: () => void } = $props();
 	const go = getGo();
 	const seeing = getSeeing();
 	const placing = getPlacing();
 	// Lo que cambie aquí de con qué responden, lo sabe el resto de Plus.
 	const ready = getReady();
+	const models = getModels();
 	const connected = $derived(seeing.open);
 
 	const sections = {
 		machines: { name: 'Máquinas', icon: Laptop },
 		providers: { name: 'Proveedores', icon: Sparkles },
+		usage: { name: 'Consumo', icon: ChartColumn },
 		data: { name: 'Datos', icon: Database },
 		plugins: { name: 'Plugins', icon: Puzzle },
 		look: { name: 'Apariencia', icon: Palette },
@@ -41,7 +46,7 @@
 	};
 	type Section = keyof typeof sections;
 	const first = 'machines' as Section;
-	const named = { maquinas: 'machines', proveedores: 'providers', datos: 'data', plugins: 'plugins', apariencia: 'look', cuenta: 'account', mas: 'more' } as const;
+	const named = { maquinas: 'machines', proveedores: 'providers', consumo: 'usage', datos: 'data', plugins: 'plugins', apariencia: 'look', cuenta: 'account', mas: 'more' } as const;
 	const asked = $derived(named[section as keyof typeof named]);
 	// El apartado a la vista, como lo dice la ventana.
 	let current = $state<Section>('machines');
@@ -73,18 +78,27 @@
 
 	// Proveedores: los cuerpos de la máquina que guarda sus datos, que es donde responden sus bots.
 	let found = $state<Found>();
+	const keeper = $derived(devices.find((one) => one.data));
+	const keeperId = $derived(keeper?.id);
 	const keep = (bodies: Exclude<Found, 'unasked' | undefined>) => (ready.bodies = found = bodies);
+	let readingBodies = 0;
 	async function bodied() {
+		const request = ++readingBodies;
 		try {
-			keep(await go.machine.bodies());
+			const bodies = await go.machine.bodies();
+			if (request === readingBodies) keep(bodies);
 		} catch {
-			found = 'unasked';
+			if (request === readingBodies) found = 'unasked';
 		}
 	}
 	$effect(() => {
-		if (shown && connected) void bodied();
+		void keeperId;
+		if (!shown || !connected) return;
+		found = undefined;
+		void bodied();
+		return () => { readingBodies++; };
 	});
-	const machine = $derived(devices.find((one) => one.data)?.name ?? devices[0]?.name ?? 'tu equipo');
+	const machine = $derived(keeper?.name ?? devices[0]?.name ?? 'tu equipo');
 	// Cómo terminó el último inicio de sesión de una cuenta, como lo dice su motor: lo oye la sección de cuentas.
 	let logged = $state.raw<Logged>();
 	$effect(() => go.machine.logged((ended) => (logged = ended)));
@@ -117,7 +131,14 @@
 		keep(after);
 		return after.find((one) => !before.has(one.id));
 	};
-	const remove = async (body: string) => void keep(await go.machine.disembody(body));
+	const remove = async (body: string) => {
+		keep(await go.machine.disembody(body));
+		models.forget(body);
+	};
+	function changed(body: string) {
+		models.forget(body);
+		void bodied();
+	}
 
 	// Apariencia: el tema, que es el de botzcore y el mismo en todas sus apps; y cuánto se redondean las esquinas, que
 	// se guarda en este navegador, como en Vendebot sin Plus.
@@ -227,8 +248,14 @@
 			<section class="settings-part">
 				<h3 class="settings-heading">Proveedores</h3>
 				<p class="settings-description">Las cuentas de Claude Code, Codex o Copilot con que responden tus bots en «{machine}».</p>
-				<BodiesSection engine={connected ? engine : undefined} {machine} found={connected ? found : 'unasked'} onmake={make} onremove={remove} onchanged={() => void bodied()} />
+				<BodiesSection engine={connected ? engine : undefined} {machine} found={connected ? found : 'unasked'} onmake={make} onremove={remove} onchanged={changed} />
 			</section>
+		</Tabs.Content>
+
+		<Tabs.Content value="usage" class="settings-pane">
+			{#if shown && current === 'usage'}
+				<UsageSection {connected} machine={keeperId} bodies={Array.isArray(found) ? found : undefined} />
+			{/if}
 		</Tabs.Content>
 
 		<Tabs.Content value="data" class="settings-pane">

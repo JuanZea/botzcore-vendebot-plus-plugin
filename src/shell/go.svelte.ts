@@ -54,7 +54,7 @@ export function made(kit: BotzcoreKit): Kit {
 			enter: () => location.assign(route.root),
 			allow: () => heart.allow(),
 			rename: (bot, name) => heart.rename(bot, name),
-			body: (bot, body) => heart.body(bot, body),
+			body: (bot, body, was, otherwise) => heart.body(bot, body, was, otherwise),
 			rules: (bot, rules) => heart.rule(bot, rules),
 			model: (bot, model) => heart.model(bot, model),
 			effort: (bot, effort) => heart.effort(bot, effort),
@@ -72,7 +72,9 @@ export function made(kit: BotzcoreKit): Kit {
 			},
 			binned: (bot) => heart.binned(bot),
 			restore: (bot, session) => heart.restore(bot, session),
-			purge: (bot, session) => heart.purge(bot, session)
+			purge: (bot, session) => heart.purge(bot, session),
+			cost: (bot, session) => heart.cost(bot, session),
+			context: (bot, session) => heart.context(bot, session)
 		},
 		account: { leave: () => leave() },
 		places: {
@@ -124,6 +126,8 @@ export function made(kit: BotzcoreKit): Kit {
 					});
 				}),
 			models: (body) => heart.models(body),
+			allowance: (body) => heart.allowance(body),
+			usage: (today) => heart.usage(today),
 			hidden: () => heart.hidden(),
 			hide: (hidden) => heart.hide(hidden)
 		},

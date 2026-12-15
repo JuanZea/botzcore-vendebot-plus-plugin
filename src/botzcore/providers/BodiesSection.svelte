@@ -5,6 +5,7 @@
 	import ClipboardPaste from '@lucide/svelte/icons/clipboard-paste';
 	import Copy from '@lucide/svelte/icons/copy';
 	import ExternalLink from '@lucide/svelte/icons/external-link';
+	import List from '@lucide/svelte/icons/list';
 	import Turning from '@lucide/svelte/icons/loader-circle';
 	import LogIn from '@lucide/svelte/icons/log-in';
 	import LogOut from '@lucide/svelte/icons/log-out';
@@ -14,6 +15,7 @@
 	import { untrack } from 'svelte';
 	import type { Body, Harness, Login } from '../../kit.ts';
 	import { harnessName, planName, type Asked, type Found } from './provided.ts';
+	import ModelList from './ModelList.svelte';
 
 	type Engine = Asked;
 	type Signed = Body['signed'];
@@ -36,10 +38,11 @@
 		/** Takes one off there. Rejects with why. */
 		onremove: (body: string) => Promise<void>;
 		/** Something may have changed of how they stand: they are asked after anew. */
-		onchanged: () => void;
+		onchanged: (body: string) => void;
 	};
 
 	let { engine, machine, onmake, onremove, onchanged, found }: Props = $props();
+	let modelAccount = $state<string>();
 
 	/** What each column of the buttons of a row may hold: see `room`. */
 	const columns = [
@@ -51,7 +54,8 @@
 		[
 			{ icon: Trash2, label: 'Eliminar' },
 			{ icon: Plus, label: 'Añadir' }
-		]
+		],
+		[{ icon: List, label: 'Modelos' }]
 	];
 
 	/** How many accounts are in sight at once: those past them are scrolled to. */
@@ -71,6 +75,7 @@
 	}
 
 	const bodies = $derived(found && found !== 'unasked' ? found : []);
+	const modelBody = $derived(bodies.find((body) => body.id === modelAccount && body.version !== null && body.signed !== 'out' && body.signed !== 'unknown'));
 
 	/**
 	 * How a body stands, in a few words for its badge, the tone of that badge, and what it means for the reader: never
@@ -270,7 +275,7 @@
 			}
 			code = '';
 			open = false;
-			onchanged();
+			onchanged(now.body.id);
 			return;
 		}
 		const refused = await now.engine.paste(now.body.id, code.trim());
@@ -298,7 +303,7 @@
 			const now = doing;
 			if (!logged || !now || now.keying || !now.login || logged.body !== now.body.id || logged.turn !== now.login.turn || !open) return;
 			open = false;
-			onchanged();
+			onchanged(now.body.id);
 			if (!logged.well && !now.stopped) fail(new Error(`No se pudo iniciar sesión en ${now.body.name}. Vuelve a intentarlo.`), '');
 		});
 	});
@@ -311,7 +316,7 @@
 		try {
 			const given = await asked.logout(body.id);
 			if ('refused' in given) throw new Error(given.refused);
-			onchanged();
+			onchanged(body.id);
 		} catch (error) {
 			fail(error, 'No se pudo cerrar la sesión.');
 		} finally {
@@ -447,6 +452,10 @@
 				<!-- Every button in every row, disabled where it cannot be: no gaps, so the columns read as columns. -->
 				<span class="body-acts">
 					<span class="act">
+						{@render room(3)}
+						<Button size="small" icon={List} label="Modelos" aria-label="Modelos de {body.name}" disabled={!engine || !signedIn || asking !== undefined} onclick={() => (modelAccount = body.id)} />
+					</span>
+					<span class="act">
 						{@render room(0)}
 						<Button size="small" icon={ArrowRightLeft} label="Cambiar" aria-label="Cambiar de cuenta en {body.name}" disabled={asking !== undefined || !signedIn} onclick={() => begin(body)} />
 					</span>
@@ -510,6 +519,10 @@
 {/snippet}
 
 <!-- Wide enough that each of its lines says itself in one. -->
+<Modal open={!!modelBody} title="Modelos" said={modelBody ? `${modelBody.name} · ${harnessName[modelBody.harness]}` : undefined} width="33rem" onclose={() => (modelAccount = undefined)}>
+	{#if modelBody}{#key modelBody.id}<ModelList body={modelBody} />{/key}{/if}
+</Modal>
+
 <Modal
 	open={shown}
 	width="38rem"

@@ -16,6 +16,7 @@
 	import { getPlugging } from '#lib/plugged.svelte.ts';
 	import { lastAt, when } from '#lib/seen.svelte.ts';
 	import type { Bot, Talk } from '../../kit.ts';
+	import BotUsage from '../../botzcore/usage/BotUsage.svelte';
 
 	// El panel de un bot, a la derecha de su conversación: su cara y su nombre, la rueda que abre sus ajustes (los de
 	// botzcore: perfil, aspecto, reglas, papelera y eliminarlo) y dos pestañas: lo que hace (sus conversaciones) y con
@@ -37,6 +38,7 @@
 	};
 	let { bot, talks, open, answering, compact = false, onpick, onbegin, onsettings, onclose, onwide }: Props = $props();
 	const go = getGo();
+	const activeTalk = $derived(talks.find((talk) => talk.session === open));
 	// Los plugins encendidos que tienen algo para un bot: cada uno, una pestaña más.
 	const plugging = getPlugging();
 
@@ -124,6 +126,7 @@
 		<!-- Lo que hace: sus conversaciones. -->
 		<Tabs.Content value="activity" class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 pt-3 pb-3">
 			<button class="btn w-full justify-center" onclick={onbegin}><Plus class="size-4" /> Nueva conversación</button>
+			<BotUsage {bot} talk={activeTalk} />
 			{#if problem}<p class="text-xs text-problem" role="alert">{problem}</p>{/if}
 			<ul class="flex flex-col gap-1">
 				{#each talks as t (t.session)}

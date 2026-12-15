@@ -1,3 +1,5 @@
+import type { Filled, Limit, Offered, Usage } from './shell/botzcore.d.ts';
+
 // What the pieces of Vendebot Plus use of vendebot: its person's bots and what is said with them, their machines, their
 // businesses, their plugins, where the page is. It was the contract between vendebot and the plugin that drew it, when
 // vendebot gave all of this; now Plus is a plugin of botzcore's like any other and makes it itself (src/shell,
@@ -41,7 +43,7 @@ export type Kit = {
 		/** Says who it is and how it sells, in the person's words: all of it, in the place of what it had. Up to `rulesLength` letters. */
 		rules(bot: string, rules: string): Promise<void>;
 		/** Which body it answers as from now on (Claude Code or Codex, with one account or another): none, and it is the first there is. */
-		body(bot: string, body: string | null): Promise<void>;
+		body(bot: string, body: string | null, was?: string, otherwise?: string): Promise<void>;
 		/** Which model it answers with, by the name its program knows it by. */
 		model(bot: string, model: string): Promise<void>;
 		/** How much it thinks before it answers: one of `efforts`. */
@@ -76,6 +78,9 @@ export type Kit = {
 		restore(bot: string, session: string): Promise<void>;
 		/** Has one in the bin gone for good. */
 		purge(bot: string, session: string): Promise<void>;
+		/** Costo registrado de las respuestas y contexto que informa el programa, siempre de esta conversación. */
+		cost(bot: string, session: string): Promise<number>;
+		context(bot: string, session: string): Promise<Filled>;
 	};
 	/** Whoever came in: at botzcore, which is where the session is, and good at each of its apps. */
 	account: {
@@ -147,7 +152,10 @@ export type Kit = {
 		/** Tells how a login of a body ended, each time one does. What it gives back stops it. */
 		logged(heard: (ended: Logged) => void): () => void;
 		/** The models the program of a body says it answers with: none, where it does not say. */
-		models(body: string): Promise<string[]>;
+		models(body: string): Promise<Offered[]>;
+		/** Lo que la cuenta lleva de sus límites y lo que el motor registra de las respuestas. */
+		allowance(body: string): Promise<Limit[]>;
+		usage(today: number): Promise<Usage>;
 		/** The models the person left out of where a bot's model is chosen, for all their bots (in botzcore too). */
 		hidden(): Promise<string[]>;
 		/** Leaves those out from now on, and no others. */
@@ -223,7 +231,7 @@ export type Data = {
 export type Standing = 'starting' | 'out' | 'unasked' | 'reaching' | 'open' | 'away';
 
 /** How much a bot thinks before and while it answers, least first. */
-export const efforts = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
+export const efforts = ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'] as const;
 export type Effort = (typeof efforts)[number];
 
 /** Up to how many letters a bot's rules may have. */

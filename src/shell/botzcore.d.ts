@@ -108,6 +108,14 @@ export type Ask = {
 	bot: string;
 	file: string;
 } | {
+	"ask": "context.look";
+	bot: string;
+	session?: string;
+} | {
+	"ask": "cost.look";
+	bot: string;
+	session?: string;
+} | {
 	"ask": "chat.stop";
 	bot: string;
 	session?: string;
@@ -193,6 +201,8 @@ export type Ask = {
 	"ask": "bot.body";
 	bot: string;
 	body: string | null;
+	was?: string;
+	otherwise?: string;
 } | {
 	"ask": "chosen.look";
 } | {
@@ -285,6 +295,11 @@ type Offered = {
 	 * What the program calls it to people, where it says (Codex: «GPT-6.2-Sol»). The app names Claude Code's itself.
 	 */
 	name: string | null;
+	/**
+	 * How much it can be told to think, least first, as the bot keeps it (`bots::EFFORTS`), where the program says
+	 * (Codex, by its catalog): none, where it does not, and it takes every level Claude Code does.
+	 */
+	efforts: Array<string>;
 };
 type Cause = "asked" | "move" | "restore" | "leftover";
 type Backup = {
@@ -610,6 +625,35 @@ type Chosen = {
 	 */
 	hidden: Array<string>;
 };
+type FilledPart = {
+	part: string;
+	tokens: number;
+};
+type Filled = {
+	/**
+	 * Which program answers in it: none, where the bot has none.
+	 */
+	harness?: Harness;
+	said?: string;
+	used?: number;
+	window?: number;
+	/**
+	 * What of `used` each part takes, named as Claude Code names its own: where they were counted.
+	 */
+	parts?: Array<FilledPart>;
+	/**
+	 * Nothing was said in it yet, or the program has nothing of it: what is told is what one would begin with.
+	 */
+	fresh: boolean;
+	/**
+	 * The program had the session and has it no longer: what is told is what one begun anew would start from.
+	 */
+	lost: boolean;
+	/**
+	 * The bot is answering in it: nothing is read meanwhile, and nothing more is told.
+	 */
+	busy: boolean;
+};
 type Limit = {
 	/**
 	 * What the program calls it: «Current week (all models)».
@@ -623,6 +667,12 @@ type Limit = {
 	 * When it starts again, in the program's words, where it says.
 	 */
 	resets: string | null;
+	/**
+	 * How many of what it counts are gone, and how many there are in all, where the program counts them (Copilot,
+	 * its credits of the month): none, of one it says only a share of.
+	 */
+	taken: number | null;
+	whole: number | null;
 };
 type Login = {
 	body: string;
@@ -768,6 +818,16 @@ export type Told = {
 	session: string;
 	spoken: Array<Spoken>;
 	replying: string | null;
+} | {
+	"tell": "context";
+	bot: string;
+	session: string;
+	context: Filled;
+} | {
+	"tell": "cost";
+	bot: string;
+	session: string;
+	cost: number;
 } | {
 	"tell": "said";
 	bot: string;
@@ -1143,6 +1203,18 @@ export declare class Engine {
 	} | {
 		given: Usage;
 	}>;
+	/** What the answers given in a session of a bot have cost so far, in US dollars, where they are paid for by what they take: asked of the engine that keeps their data. */
+	cost: (bot: string, session?: string) => Promise<{
+		refused: Refused;
+	} | {
+		given: number;
+	}>;
+	/** How full the context of a session of a bot is, as the program that answers in it says: asked of the engine that keeps their data, which asks the bot's machine. */
+	context: (bot: string, session?: string) => Promise<{
+		refused: Refused;
+	} | {
+		given: Filled;
+	}>;
 	/** The copies of its person's data there are on its machine (engine/src/backups). */
 	copies: () => Promise<{
 		refused: Refused;
@@ -1455,4 +1527,4 @@ export {
 	Store as KitStore,
 };
 
-export {};
+export type { Filled, Limit, Offered, Spent, Usage };

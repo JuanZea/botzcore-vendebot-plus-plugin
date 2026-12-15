@@ -1,5 +1,6 @@
 import { looksOwed } from '@botzcore/ui';
 import { SvelteMap } from 'svelte/reactivity';
+import type { Engine as ClientEngine, Offered } from './botzcore.d.ts';
 import type { BotzcoreKit, PluginParts } from './plugin.ts';
 import { route } from './route.svelte.ts';
 
@@ -86,7 +87,9 @@ type Known = { where: Where; link: Link; bots: Bot[]; listed: boolean; [more: st
 /** How much of something a machine has, and how much of it is taken, in bytes. */
 type Room = { used: number; all: number };
 
-interface Engine {
+type Readings = Pick<ClientEngine, 'models' | 'allowance' | 'usage' | 'cost' | 'context'>;
+
+interface Engine extends Partial<Readings> {
 	readonly link: Link;
 	/** Why the line is not open, as far as is known. */
 	readonly why?: string;
@@ -114,7 +117,6 @@ interface Engine {
 	logout(body: string): Promise<Given<Body[]>>;
 	/** The last login of a body there to end. */
 	readonly logged?: Logged;
-	models(body: string): Promise<Given<{ id: string; name: string | null }[]>>;
 	chosen(): Promise<Given<{ hidden: string[] }>>;
 	/** What each bot has in the bin, by its id, as last told: those asked after here (`bin.look`). */
 	readonly bins: Record<string, Binned[]>;
@@ -211,6 +213,7 @@ const key = (bot: string, session: string) => `${bot}/${session}`;
 
 class Heart {
 	#engines = $state.raw<Engines>();
+	readonly #reading = new WeakMap<Engine, Map<keyof Readings, Promise<unknown>>>();
 	#out = $state(false);
 	#started?: Promise<void>;
 	/** The conversations of their bots in vendebot, by bot and session, as the engine that keeps their data told. */
@@ -468,7 +471,7 @@ class Heart {
 	model = (bot: string, model: string) => this.#do({ ask: 'bot.model', bot, model });
 	effort = (bot: string, effort: string) => this.#do({ ask: 'bot.effort', bot, effort });
 	/** Has one answer as that body from now on: or as none of its choosing, which is the first there is where it answers. */
-	body = (bot: string, body: string | null) => this.#do({ ask: 'bot.body', bot, body });
+	body = (bot: string, body: string | null, was?: string, otherwise?: string) => this.#do({ ask: 'bot.body', bot, body, ...(was && { was }), ...(otherwise && { otherwise }) });
 	/** Takes it away, with all that was said with it. */
 	remove = (bot: string) => this.#do({ ask: 'bot.remove', bot });
 
@@ -546,11 +549,34 @@ class Heart {
 	get logged(): Logged | undefined {
 		return this.engine?.logged;
 	}
-	/** The models the program of a body says it answers with, by the names it knows them by: none, where it does not say. */
-	models = async (body: string): Promise<string[]> => {
-		const got = await this.#open().models(body);
-		return 'given' in got ? got.given.map((one) => one.id) : [];
-	};
+	// El cliente guarda una sola respuesta por tipo. Las consultas del mismo tipo se turnan para que una
+	// cuenta o conversación no reciba los datos de otra si las dos se piden al mismo tiempo.
+	async #read<T>(kind: keyof Readings, ask: (engine: Engine) => Promise<Given<T>> | undefined): Promise<T> {
+		const engine = this.#open();
+		let queued = this.#reading.get(engine);
+		if (!queued) this.#reading.set(engine, (queued = new Map()));
+		const pending = (queued.get(kind) ?? Promise.resolve()).catch(() => {}).then(async () => {
+			if (engine !== this.#open()) throw new Error(words('away'));
+			const got = ask(engine);
+			if (!got) throw new Error('Este cliente de botzcore aún no ofrece estos datos.');
+			const answer = await got;
+			if (engine !== this.#open()) throw new Error(words('away'));
+			if ('refused' in answer && answer.refused === 'broken') throw new Error('Este motor de botzcore no devolvió estos datos.');
+			return Heart.#given(answer);
+		});
+		queued.set(kind, pending);
+		try {
+			return await pending;
+		} finally {
+			if (queued.get(kind) === pending) queued.delete(kind);
+		}
+	}
+
+	models = (body: string): Promise<Offered[]> => this.#read('models', (engine) => engine.models?.(body));
+	allowance = (body: string) => this.#read('allowance', (engine) => engine.allowance?.(body));
+	usage = (today: number) => this.#read('usage', (engine) => engine.usage?.(today));
+	cost = (bot: string, session: string) => this.#read('cost', (engine) => engine.cost?.(bot, session));
+	context = (bot: string, session: string) => this.#read('context', (engine) => engine.context?.(bot, session));
 	/** The models their person left out of where a bot's model is chosen, for all their bots, as botzcore keeps them. */
 	hidden = async (): Promise<string[]> => Heart.#given(await this.#open().chosen()).hidden;
 	/** Leaves those out from now on, and no others. */

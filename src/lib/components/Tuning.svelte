@@ -1,12 +1,13 @@
 <script lang="ts">
-	import { tick } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import { Switch, type Mood } from '@botzcore/ui';
 	import Check from '@lucide/svelte/icons/check';
 	import LoaderCircle from '@lucide/svelte/icons/loader-circle';
 	import { getGo } from '#lib/go.ts';
 	import Link from '#lib/components/Link.svelte';
-	import { efforts, getModels, known, ofCodex, usual } from '#lib/models.svelte.ts';
+	import { effortIn, efforts, getModels, known, levelsFor, modelOf, owns, signedIn } from '#lib/models.svelte.ts';
 	import { getReady } from '#lib/ready.svelte.ts';
+	import { getSeeing } from '#lib/seen.svelte.ts';
 	import { harnessName } from '../../botzcore/providers/provided.ts';
 	import type { Body, Bot, Effort } from '../../kit.ts';
 
@@ -15,8 +16,7 @@
 	// cada control salta con el resorte de botzcore, y lo elegido se ve al instante y se guarda en botzcore (si no se
 	// guarda, vuelve). La memoria larga (1M) de un modelo es un interruptor, no otro modelo.
 	//
-	// Antes que eso, con qué responde: uno de los cuerpos de su máquina (Claude Code o Codex, con una cuenta u otra),
-	// donde hay más de uno. Codex responde con su propio modelo: de él solo se elige cuánto piensa.
+	// Antes que eso, con qué responde: una de las cuentas de su máquina, cuando hay más de una.
 	type Props = {
 		bot: Bot;
 		/** Lo que la cara del panel actúa ahora: nada, y vuelve a lo suyo. */
@@ -26,6 +26,7 @@
 	const go = getGo();
 	const models = getModels();
 	const ready = getReady();
+	const seeing = getSeeing();
 
 	// Los cuerpos de la máquina donde responde, y con cuál lo hace este bot: el que eligió, o el primero que haya.
 	const bodies = $derived(ready.bodies ?? []);
@@ -34,20 +35,28 @@
 		if (body === bot.body) body = undefined;
 	});
 	const answering = $derived(bodies.find((one) => one.id === (body ?? bot.body)) ?? bodies[0]);
-	const codex = $derived(answering?.harness === 'codex');
-	$effect(() => models.ask(answering?.id));
-	// Los modelos de Codex, donde responde con él: los que su programa dice tener.
-	const codexModels = $derived(codex ? models.codex(answering?.id) : []);
+	const harness = $derived(answering?.harness ?? 'claude');
+	const available = $derived(seeing.open && answering && signedIn(answering));
+	const catalog = $derived(available ? models.of(answering?.id) : []);
+	const result = $derived(available ? models.result(answering?.id) : undefined);
+	$effect(() => {
+		const account = seeing.open ? answering : undefined;
+		if (account) untrack(() => void models.ask(account));
+	});
 	// Cómo se llama cada uno aquí: por su programa, donde eso los distingue; si no, por el nombre que se le puso.
 	const apart = $derived(new Set(bodies.map((one) => one.harness)).size === bodies.length);
 	const called = (one: Body) => (apart ? harnessName[one.harness] : one.name);
-	const signedIn = (one: Body) => one.version !== null && ['subscription', 'api', 'other'].includes(one.signed);
 
 	// Lo elegido aquí, antes de que botzcore lo diga: se ve ya, y vuelve si no se guarda.
 	let model = $state<string>();
 	let effort = $state<Effort>();
 	const chosenModel = $derived(model ?? bot.model);
-	const chosenEffort = $derived(effort ?? (bot.effort as Effort));
+	const ownsModel = $derived(owns[harness](chosenModel));
+	const reported = $derived(catalog.find((one) => one.alias === chosenModel));
+	const levels = $derived(levelsFor(harness, catalog, chosenModel));
+	const chosenEffort = $derived(effortIn(levels, effort ?? bot.effort));
+	const offered = $derived(catalog.filter((one) => !models.hidden.includes(one.alias) || one.alias === chosenModel));
+	const program = $derived(harnessName[harness]);
 	$effect(() => {
 		if (model === bot.model) model = undefined;
 		if (effort === bot.effort) effort = undefined;
@@ -59,23 +68,22 @@
 
 	// Los tipos que hay, del más rápido al más capaz, cada uno con lo que es y si tiene memoria larga.
 	const kinds = $derived.by(() => {
-		const offered = new Set(models.of(answering?.id).filter((m) => !models.hidden.includes(m.alias) || m.alias === bot.model).map((m) => m.alias));
-		offered.add(bot.model);
+		const aliases = new Set(offered.map((m) => m.alias));
+		if (ownsModel) aliases.add(chosenModel);
 		const listed = [...known]
 			.reverse()
-			.filter((k) => offered.has(k.alias) || offered.has(`${k.alias}[1m]`))
-			.map((k) => ({ alias: k.alias, name: k.name, summary: k.summary, base: offered.has(k.alias), long: offered.has(`${k.alias}[1m]`) }));
-		// Uno que botzcore no conoce, tal como se llama.
-		if (!known.some((k) => k.alias === kindOf(bot.model))) listed.push({ alias: bot.model, name: bot.model, summary: '', base: true, long: false });
+			.filter((k) => aliases.has(k.alias) || aliases.has(`${k.alias}[1m]`))
+			.map((k) => ({ alias: k.alias, name: catalog.find((one) => one.alias === k.alias)?.name ?? k.name, summary: k.summary, base: aliases.has(k.alias), long: aliases.has(`${k.alias}[1m]`) }));
 		return listed;
 	});
 	const kind = $derived(kinds.find((k) => k.alias === kindOf(chosenModel)));
+	const segmented = $derived(harness === 'claude' && kind && (chosenModel === kind.alias || chosenModel === `${kind.alias}[1m]`) && offered.every(({ alias }) => known.some((one) => alias === one.alias || alias === `${one.alias}[1m]`)));
 
 	/** Cuánto puede cada tipo, de 0 (el más rápido) a 1 (el más capaz). */
 	const capable: Record<string, number> = { haiku: 0, sonnet: 0.45, opus: 0.75, fable: 1 };
 	const thoughtful = (id: string) => Math.max(0, efforts.findIndex((one) => one.id === id)) / (efforts.length - 1);
 	/** Dónde queda entre rápido (0) y a fondo (1): un poco más con memoria larga. */
-	const depth = (alias: string, level: string) => (codex ? thoughtful(level) : Math.min(1, 0.62 * ((capable[kindOf(alias)] ?? 0.5) + (isLong(alias) ? 0.05 : 0)) + 0.38 * thoughtful(level)));
+	const depth = (alias: string, level: string = '') => (harness !== 'claude' ? thoughtful(level) : Math.min(1, 0.62 * ((capable[kindOf(alias)] ?? 0.5) + (isLong(alias) ? 0.05 : 0)) + 0.38 * thoughtful(level)));
 	const moodAt = (at: number): Mood => (at < 0.34 ? 'blazing' : at < 0.67 ? 'thinking' : 'straining');
 	const wordAt = (at: number) => (at < 0.34 ? 'Rápido' : at < 0.67 ? 'Equilibrado' : 'A fondo');
 
@@ -95,11 +103,15 @@
 	let saved = $state<'body' | 'model' | 'effort'>();
 	let shaken = $state<'body' | 'model' | 'effort'>();
 	let problem = $state('');
+	let keeping = $state(false);
 	let settling: ReturnType<typeof setTimeout> | undefined;
+	$effect(() => () => clearTimeout(settling));
 
 	async function keep(part: 'body' | 'model' | 'effort', doing: () => Promise<void>, undo: () => void) {
 		problem = '';
 		clearTimeout(settling);
+		keeping = true;
+		saved = undefined;
 		try {
 			await doing();
 			saved = part;
@@ -116,26 +128,26 @@
 			shaken = part;
 			onmood('sad');
 			settling = setTimeout(() => onmood(undefined), 1400);
+		} finally {
+			keeping = false;
 		}
 	}
 
 	function pickBody(one: Body) {
-		if (one.id === answering?.id) return;
+		if (keeping || one.id === answering?.id) return;
+		const previous = answering?.id;
+		const catalog = models.of(one.id);
+		const next = catalog.filter(({ alias }) => !models.hidden.includes(alias));
+		// El motor restaura el modelo de una cuenta ya usada. Para una nueva, recibe una sola elección junto con la cuenta.
+		const usual = one.harness === 'claude' ? next.find(({ alias }) => alias === 'sonnet') : undefined;
+		const otherwise = catalog.some(({ alias }) => alias === bot.model) ? undefined : (usual ?? next[0])?.alias;
 		const was = body;
 		body = one.id;
-		void keep(
-			'body',
-			async () => {
-				await go.bots.body(bot.id, one.id);
-				// Un modelo de Codex no es de Claude Code: al volver a él, toma el suyo de siempre.
-				if (one.harness === 'claude' && ofCodex(bot.model)) await go.bots.model(bot.id, usual);
-			},
-			() => (body = was)
-		);
+		void keep('body', () => go.bots.body(bot.id, one.id, previous, otherwise), () => (body = was));
 	}
 
 	function pickModel(alias: string) {
-		if (alias === chosenModel) return;
+		if (keeping || !available || alias === chosenModel) return;
 		const was = model;
 		model = alias;
 		void keep('model', () => go.bots.model(bot.id, alias), () => (model = was));
@@ -146,7 +158,7 @@
 		pickModel(long ? `${k.alias}[1m]` : k.alias);
 	}
 	function pickEffort(id: Effort) {
-		if (id === chosenEffort) return;
+		if (keeping || id === chosenEffort || !levels.some((level) => level.id === id)) return;
 		const was = effort;
 		effort = id;
 		void keep('effort', () => go.bots.effort(bot.id, id), () => (effort = was));
@@ -171,6 +183,7 @@
 	$effect(() => {
 		void chosenModel;
 		void chosenEffort;
+		void levels.length;
 		void kinds.length;
 		void answering?.id;
 		void bodies.length;
@@ -188,9 +201,9 @@
 	/** Con las flechas, como un grupo de opciones: se mueve y se elige. */
 	function arrows<T>(event: KeyboardEvent, list: readonly T[], at: number, pick: (one: T) => void) {
 		const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
-		if (!step) return;
+		if (!step || !list.length || keeping) return;
 		event.preventDefault();
-		pick(list[(at + step + list.length) % list.length]);
+		pick(list[(at < 0 ? (step > 0 ? 0 : list.length - 1) : (at + step + list.length) % list.length)]);
 		const group = event.currentTarget as HTMLElement;
 		void tick().then(() => group.querySelector<HTMLElement>('[aria-checked="true"]')?.focus());
 	}
@@ -205,6 +218,7 @@
 
 <div class="tuning">
 	<!-- Dónde queda: una palabra, y un riel de rápido a fondo. Mirando una opción, adónde quedaría. -->
+	{#if levels.length}
 	<div class="meter" aria-live="polite">
 		<div class="track" aria-hidden="true">
 			<span class="fill" style:--at={now}></span>
@@ -213,6 +227,7 @@
 		</div>
 		<span class="word">{wordAt(looking ?? now)}</span>
 	</div>
+	{/if}
 
 	{#if bodies.length > 1}
 		<section>
@@ -229,37 +244,24 @@
 				<span class="thumb" style:--x="{bodyThumb.x}px" style:--w="{bodyThumb.w}px" aria-hidden="true"></span>
 				{#each bodies as one (one.id)}
 					{@const on = one === answering}
-					<button type="button" role="radio" aria-checked={on} tabindex={on ? 0 : -1} class={['segment', on && 'on']} title="{one.name} · {harnessName[one.harness]}" onclick={() => pickBody(one)}>{called(one)}</button>
+					<button type="button" role="radio" aria-checked={on} tabindex={on ? 0 : -1} class={['segment', on && 'on']} title="{one.name} · {harnessName[one.harness]}" disabled={keeping} onclick={() => pickBody(one)}>{called(one)}</button>
 				{/each}
 			</div>
 			{#if answering && !signedIn(answering)}
 				<p class="aside">Sin sesión iniciada. <Link to="ajustes/proveedores" class="underline">Iniciarla</Link></p>
 			{/if}
 		</section>
+	{:else if answering}
+		<section>
+			{@render head('Responde con', 'body')}
+			<p class="text-sm">{answering.name} · {program}</p>
+			{#if !signedIn(answering)}<p class="aside"><Link to="ajustes/proveedores" class="underline">Revisar la cuenta</Link></p>{/if}
+		</section>
 	{/if}
 
-	{#if codex}
-		{#if !models.told(answering?.id)}
-			<section>
-				{@render head('Modelo', 'model')}
-				<p class="pick asking" role="status"><LoaderCircle class="size-3.5 shrink-0" /> Preguntando a Codex por sus modelos…</p>
-			</section>
-		{:else if codexModels.length}
-			<section>
-				{@render head('Modelo', 'model')}
-				<!-- Muchos y de nombre largo: una lista que se despliega, y no casillas. «El habitual» es el que Codex tenga puesto. -->
-				<select class={['pick', shaken === 'model' && 'shake']} aria-label="Modelo de Codex" value={ofCodex(chosenModel) ? chosenModel : ''} onchange={(event) => pickModel(event.currentTarget.value || usual)}>
-					<option value="">El habitual de Codex</option>
-					{#each codexModels as one (one.alias)}<option value={one.alias}>{one.name}</option>{/each}
-					{#if ofCodex(chosenModel) && !codexModels.some((one) => one.alias === chosenModel)}<option value={chosenModel}>{chosenModel}</option>{/if}
-				</select>
-			</section>
-		{:else}
-			<p class="aside">Codex responde con su propio modelo.</p>
-		{/if}
-	{:else}
 	<section>
 		{@render head('Modelo', 'model')}
+		{#if segmented}
 		<!-- svelte-ignore a11y_interactive_supports_focus -->
 		<div
 			bind:this={kindList}
@@ -280,6 +282,7 @@
 					aria-checked={on}
 					tabindex={on ? 0 : -1}
 					class={['segment', on && 'on']}
+					disabled={keeping || !available}
 					title={k.summary}
 					onclick={() => pickKind(k)}
 					onmouseenter={() => look(isLong(chosenModel) && k.long ? `${k.alias}[1m]` : k.alias)}
@@ -290,27 +293,43 @@
 		{#if kind?.long && kind.base}
 			<!-- La memoria larga del tipo elegido, donde la tiene: recuerda más de la conversación. -->
 			<div class="long" title="Recuerda conversaciones mucho más largas (1M tokens)">
-				<Switch checked={isLong(chosenModel)} onchange={(on) => pickModel(on ? `${kind.alias}[1m]` : kind.alias)}>Memoria larga</Switch>
+				<Switch checked={isLong(chosenModel)} disabled={keeping || !available} onchange={(on) => pickModel(on ? `${kind.alias}[1m]` : kind.alias)}>Memoria larga</Switch>
 			</div>
 		{/if}
+		{:else if offered.length}
+			<select class={['pick', shaken === 'model' && 'shake']} aria-label="Modelo" disabled={keeping} value={chosenModel} onchange={(event) => pickModel(event.currentTarget.value)}>
+				{#if harness === 'codex'}<option value={ownsModel ? 'sonnet' : chosenModel}>El habitual de Codex</option>{/if}
+				{#if !reported && (harness !== 'codex' || ownsModel)}<option value={chosenModel} disabled>{ownsModel ? modelOf(chosenModel).name : `El habitual de ${program}`}</option>{/if}
+				{#each offered as one (one.alias)}<option value={one.alias}>{one.name}</option>{/each}
+			</select>
+		{:else}
+			<p class="text-sm">{ownsModel || !answering ? modelOf(chosenModel).name : `El habitual de ${program}`}</p>
+		{/if}
+		{#if available && !result}
+			<p class="aside asking" role="status"><LoaderCircle class="size-3.5 shrink-0" /> Consultando modelos…</p>
+		{:else if available && !catalog.length}
+			<p class="aside">{result?.failed ? 'No se pudo consultar la lista de modelos.' : 'La cuenta todavía no informa sus modelos.'}</p>
+		{:else if catalog.length && ownsModel && !reported}
+			<p class="aside">Modelo guardado. La cuenta ya no lo incluye en su lista.</p>
+		{/if}
 	</section>
-	{/if}
 
+	{#if levels.length}
 	<section>
 		{@render head('Esfuerzo', 'effort')}
 		<!-- svelte-ignore a11y_interactive_supports_focus -->
 		<div
 			bind:this={effortList}
 			class={['segments', shaken === 'effort' && 'shake']}
-			style:--n={efforts.length}
+			style:--n={levels.length}
 			role="radiogroup"
 			aria-label="Cuánto piensa antes de contestar"
-			onkeydown={(event) => arrows(event, efforts, efforts.findIndex((e) => e.id === chosenEffort), (e) => pickEffort(e.id))}
+			onkeydown={(event) => arrows(event, levels, levels.findIndex((e) => e.id === chosenEffort), (e) => pickEffort(e.id))}
 			onmouseleave={away}
 			onfocusout={away}
 		>
 			<span class="thumb" style:--x="{effortThumb.x}px" style:--w="{effortThumb.w}px" aria-hidden="true"></span>
-			{#each efforts as e (e.id)}
+			{#each levels as e (e.id)}
 				{@const on = e.id === chosenEffort}
 				<button
 					type="button"
@@ -318,6 +337,7 @@
 					aria-checked={on}
 					tabindex={on ? 0 : -1}
 					class={['segment', on && 'on']}
+					disabled={keeping}
 					onclick={() => pickEffort(e.id)}
 					onmouseenter={() => look(chosenModel, e.id)}
 					onfocus={() => look(chosenModel, e.id)}>{e.name}</button
@@ -325,6 +345,7 @@
 			{/each}
 		</div>
 	</section>
+	{/if}
 
 	{#if problem}<p class="problem" role="alert">{problem}</p>{/if}
 </div>
@@ -518,7 +539,7 @@
 	}
 
 	/* Mientras se le pregunta a su programa qué modelos tiene. */
-	.pick.asking {
+	.asking {
 		display: flex;
 		align-items: center;
 		gap: 0.5rem;
@@ -527,7 +548,7 @@
 		cursor: progress;
 	}
 
-	.pick.asking :global(svg) {
+	.asking :global(svg) {
 		animation: turning 0.9s linear infinite;
 	}
 
@@ -538,7 +559,7 @@
 	}
 
 	@media (prefers-reduced-motion: reduce) {
-		.pick.asking :global(svg) {
+		.asking :global(svg) {
 			animation: none;
 		}
 	}

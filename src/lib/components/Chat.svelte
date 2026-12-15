@@ -1,11 +1,11 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { Companion, Input, ModelEffort, Presence, Thread } from '@botzcore/ui';
+	import { Companion, Input, Presence, Thread } from '@botzcore/ui';
 	import LoaderCircle from '@lucide/svelte/icons/loader-circle';
 	import Inbox from '#lib/components/Inbox.svelte';
+	import ChatModel from '#lib/components/ChatModel.svelte';
 	import Link from '#lib/components/Link.svelte';
 	import { getGo } from '#lib/go.ts';
-	import { codexName, efforts, getModels, modelOf, ofCodex } from '#lib/models.svelte.ts';
 	import { getReady } from '#lib/ready.svelte.ts';
 	import { faceOf } from '#lib/seen.svelte.ts';
 	import type { Bot, Talk } from '../../kit.ts';
@@ -15,18 +15,10 @@
 	// botzcore (@botzcore/ui); lo dicho y la respuesta llegan del motor, por Vendebot.
 	let { talk, bot }: { talk: Talk; bot: Bot } = $props();
 	const go = getGo();
-	const models = getModels();
-	// Con qué cuerpo responde: el que eligió, o el primero que haya. Codex responde con su propio modelo, y de él solo
-	// se elige cuánto piensa.
+	// Con qué cuenta responde: la que eligió, o la primera que haya.
 	const ready = getReady();
 	const replier = $derived(ready.bodies?.find((one) => one.id === bot.body) ?? ready.bodies?.[0]);
 	const codex = $derived(replier?.harness === 'codex');
-	$effect(() => models.ask(replier?.id));
-	// Los de Codex, con el que tiene puesto aunque no esté entre ellos; sin ninguno suyo, responde con su habitual.
-	const codexModels = $derived.by(() => {
-		const listed = models.codex(replier?.id).map(({ alias, name }) => ({ id: alias, name }));
-		return listed.some((one) => one.id === bot.model) ? listed : [{ id: bot.model, name: ofCodex(bot.model) ? codexName(bot.model) : 'Codex' }, ...listed];
-	});
 
 	const face = $derived(faceOf(bot));
 	const presence = new Presence();
@@ -143,19 +135,7 @@
 			{:else}
 				<span class="truncate text-xs text-muted">Responde {bot.name}</span>
 			{/if}
-			<ModelEffort
-				model={bot.model}
-				models={codex ? codexModels : models.of(replier?.id).map(({ alias, name }) => ({ id: alias, name }))}
-				nameOf={(alias) => (codex ? (ofCodex(alias) ? codexName(alias) : 'Codex') : modelOf(alias).name)}
-				hidden={codex ? [] : models.hidden}
-				effort={bot.effort}
-				{efforts}
-				label={codex ? 'Modelo y esfuerzo: Codex' : 'Modelo y esfuerzo: Claude Code'}
-				absentNote="Claude Code no lo ofrece en este equipo"
-				onmodel={(model) => go.bots.model(bot.id, model)}
-				oneffort={(effort) => go.bots.effort(bot.id, effort as (typeof efforts)[number]['id'])}
-				onhide={codex ? undefined : (hidden) => models.hide(hidden)}
-			/>
+			{#key replier?.id}<ChatModel {bot} account={replier} />{/key}
 		</div>
 	</footer>
 </div>
