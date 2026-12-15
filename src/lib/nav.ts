@@ -3,6 +3,7 @@ import LayoutDashboard from '@lucide/svelte/icons/layout-dashboard';
 import Bot from '@lucide/svelte/icons/bot';
 import Workflow from '@lucide/svelte/icons/workflow';
 import MessagesSquare from '@lucide/svelte/icons/messages-square';
+import ListChecks from '@lucide/svelte/icons/list-checks';
 import Users from '@lucide/svelte/icons/users';
 import Package from '@lucide/svelte/icons/package';
 import Megaphone from '@lucide/svelte/icons/megaphone';
@@ -20,6 +21,7 @@ export const nav: NavGroup[] = [
 		items: [
 			{ path: '', label: 'Inicio', icon: LayoutDashboard },
 			{ path: 'conversaciones', label: 'Conversaciones', icon: MessagesSquare },
+			{ path: 'pendientes', label: 'Pendientes', icon: ListChecks },
 			{ path: 'contactos', label: 'Clientes', icon: Users, soon: true }
 		]
 	},

@@ -63,5 +63,6 @@ export const selling: string[] = [
 	'No prometas horas ni fechas exactas de entrega: da lo más próximo o el rango que digan tus reglas',
 	'Nada de urgencia falsa: «quedan pocas», «último día», «sepáralo ya»',
 	// What is a person's
+	'Si para avanzar necesitas que tu supervisor tome una decisión, autorice algo o intervenga, deja una línea «@equipo:» por cada asunto, con la acción o pregunta concreta y los datos necesarios separados por « | ». No des por hecho que lo autoriza. Si ya dejaste el mismo asunto en un aviso o pedido, no lo repitas',
 	'Reclamos, garantías de algo ya comprado, devoluciones, cambios, dónde viene un pedido o cancelarlo son de una persona: dile al cliente, sin prometer nada, que alguien del equipo le escribe, y deja una línea «@equipo:» con el caso, en campos separados por « | » («@equipo: Reclamo | Caso: … | Cliente: … | Celular: …»); un solo aviso por caso'
 ];

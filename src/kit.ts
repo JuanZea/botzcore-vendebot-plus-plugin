@@ -1,3 +1,6 @@
+import type { VaultAccess } from './lib/vault.ts';
+import type { PendingRules } from './lib/pending.ts';
+
 // What the pieces of Vendebot Plus use of vendebot: its person's bots and what is said with them, their machines, their
 // businesses, their plugins, where the page is. It was the contract between vendebot and the plugin that drew it, when
 // vendebot gave all of this; now Plus is a plugin of botzcore's like any other and makes it itself (src/shell,
@@ -56,6 +59,14 @@ export type Kit = {
 	 * `Seen` (`bots.watch`).
 	 */
 	talks: {
+		/** Cierres de la bandeja de supervisión, compartidos por el negocio. */
+		closures: {
+			rules(): Promise<PendingRules>;
+			configure(rules: PendingRules): Promise<void>;
+			list(): Promise<Record<string, number>>;
+			mark(id: string, done: boolean): Promise<Record<string, number>>;
+		};
+		prepare(bot: string, session: string, instruction: string): Promise<void>;
 		/** Begins one with a bot: which, once begun. */
 		begin(bot: string): Promise<string>;
 		/** Says something to the bot there: its answer comes to that conversation as it is given. */
@@ -67,7 +78,7 @@ export type Kit = {
 		 * what the person writes themselves (`text`), the bot's answer on offer as it is (`approve`), or nothing of that
 		 * answer (`dismiss`). Rejects, in words for the person, where it did not go out.
 		 */
-		reach(bot: string, session: string, how: { text: string } | 'approve' | 'dismiss'): Promise<void>;
+		reach(bot: string, session: string, how: Reach): Promise<void>;
 		/** Ends one: botzcore keeps it in its bin thirty days. */
 		end(bot: string, session: string): Promise<void>;
 		/** What a bot has in the bin, the last put there first. */
@@ -82,6 +93,8 @@ export type Kit = {
 		/** Leaves: the session ends at botzcore and at each of its apps, and the page goes to where one comes in. */
 		leave(): Promise<void>;
 	};
+	/** La bóveda del motor que guarda sus datos, mientras esté en línea. */
+	vault(): VaultAccess | undefined;
 	/**
 	 * The person's businesses: each an environment of botzcore's, with bots of its own, what was said with them and
 	 * whoever its owner let in; and the one of their account, which is nobody else's. Everything else here is of the
@@ -240,10 +253,15 @@ export type Bot = {
 	look: string | null;
 	/** Which body it answers as, of those on the machine it answers on (`machine.bodies`): none, and it is the first there. */
 	body: string | null;
+	/** Los nombres de los secretos que se le prestan al bot. */
+	secrets: string[];
 };
 
 /** Something said in a conversation: by the person, or by the bot. */
 export type Said = { id: string; by: 'person' | 'bot'; text: string; at: number };
+
+/** Desde Pendientes se envía o descarta únicamente el borrador que se revisó. */
+export type Reach = { text: string; draft?: string } | { dismiss: string } | 'approve' | 'dismiss';
 
 /** A conversation with a bot, the one last spoken in first. */
 export type Talk = {
@@ -277,6 +295,8 @@ export type Talk = {
 		suggested?: { id: string; from: 'bot'; text: string; at: number } | { id: string; from: 'customer' | 'bot' | 'you'; text: string; at: number };
 		/** Whether the person can write to them from here. */
 		sends: boolean;
+		/** Borradores enviados, incluso con cambios. */
+		delivered?: string[];
 	};
 };
 

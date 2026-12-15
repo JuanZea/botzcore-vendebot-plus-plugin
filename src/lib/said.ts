@@ -9,7 +9,7 @@ export type Piece = { kind: 'text'; text: string } | { kind: 'image'; url: strin
 const photo = /^!\[([^\]\n]*)\]\((https:\/\/[^)\s]+)\)$/;
 /** La foto de un producto que está en el equipo y no en la web, por su nombre: `![nombre del producto](foto)`. */
 const kept = /^!\[([^\]\n]+)\]\(foto\)$/i;
-const note = /^@equipo:\s*(.*)$/i;
+const note = /^@equipo\s*:\s*(.*)$/i;
 const rule = /^\s*-{3,}\s*$/;
 
 /** Lo que un bot marca con dos asteriscos, como lo verá el cliente: con uno, que es como se escribe ahí. */
@@ -83,9 +83,9 @@ export function noted(note: string): { title: string; rows: Row[] } {
  * del cliente (el plugin de WhatsApp: «[Tu equipo responde a lo que le preguntaste («…»): «…». …]»): la pregunta y la
  * respuesta. Nada, donde lo dicho no es eso: es del cliente.
  */
-export function teamed(text: string): { asked: string; answer: string } | undefined {
-	const found = /^\[Tu equipo responde a lo que le preguntaste \(«([\s\S]*?)»\): «([\s\S]*)»\. Con eso/.exec(text.trim());
-	return found ? { asked: found[1], answer: found[2] } : undefined;
+export function teamed(text: string): { asked: string; answer: string; id?: string } | undefined {
+	const found = /^(?:\[Pendiente ([\w.-]+)\]\s*)?\[Tu equipo responde a lo que le preguntaste \(«([\s\S]*?)»\): «([\s\S]*)»\. Con eso/.exec(text.trim());
+	return found ? { asked: found[2], answer: found[3], id: found[1] } : undefined;
 }
 
 /** Lo mismo, en una línea, para un resumen: las fotos, dichas; los avisos para su persona, fuera. */

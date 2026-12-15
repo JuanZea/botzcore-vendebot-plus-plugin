@@ -3,6 +3,7 @@
 	import Bot from '@lucide/svelte/icons/bot';
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import MessagesSquare from '@lucide/svelte/icons/messages-square';
+	import ListChecks from '@lucide/svelte/icons/list-checks';
 	import Puzzle from '@lucide/svelte/icons/puzzle';
 	import Settings from '@lucide/svelte/icons/settings';
 	import type { Component } from 'svelte';
@@ -41,6 +42,7 @@
 	/** Por dónde se entra derecho: lo suyo, y la página de cada plugin que la persona tiene encendido. */
 	const rows = $derived<Row[]>([
 		{ to: 'conversaciones', label: 'Conversaciones', icon: MessagesSquare, hint: last ? `Última: ${when(lastAt(last))}` : undefined },
+		{ to: 'pendientes', label: 'Pendientes', icon: ListChecks, hint: seeing.pending.length ? `Por resolver · ${seeing.pending.length}` : undefined },
 		{ to: 'bots', label: 'Bots', icon: Bot, faces: true },
 		...plugging.at('page').map((one) => ({ to: one.id, label: one.name, icon: Puzzle })),
 		{ to: 'ajustes', label: 'Ajustes', icon: Settings, hint: 'Cuentas, datos y negocios' }

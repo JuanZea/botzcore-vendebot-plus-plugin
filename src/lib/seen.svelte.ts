@@ -2,15 +2,50 @@ import { getContext, setContext } from 'svelte';
 import { lookOf, seedOf } from '@botzcore/ui';
 import type { Bot, Seen, Talk } from '../kit.ts';
 import type { Go } from './go.ts';
+import { requests } from './pending.ts';
 
 // Los bots y sus conversaciones, como Vendebot los cuenta (kit.bots.watch): una sola vez para todo Plus, y cada página
 // los lee de aquí. Viven en botzcore: lo que se hace con ellos se hace allí, y llega aquí de vuelta.
 
 export class Seeing {
 	seen = $state<Seen>({ standing: 'starting', bots: [], talks: [] });
+	closed = $state.raw<Record<string, number>>();
+	closureError = $state(false);
+	requests = $derived(this.closed ? this.seen.talks.flatMap((talk) => requests(talk, this.closed!)) : []);
+	pending = $derived(this.requests.filter((item) => !item.closed).sort((a, b) => a.at - b.at));
+	#version = 0;
+	#closures: Go['talks']['closures'];
 
 	constructor(go: Go) {
+		this.#closures = go.talks.closures;
 		$effect(() => go.bots.watch((now) => (this.seen = now)));
+		const connected = $derived(this.open);
+		$effect(() => {
+			if (!connected) return;
+			const refresh = () => void this.refreshClosures();
+			refresh();
+			window.addEventListener('focus', refresh);
+			return () => window.removeEventListener('focus', refresh);
+		});
+	}
+
+	async refreshClosures() {
+		const version = ++this.#version;
+		try {
+			const closed = await this.#closures.list();
+			if (version !== this.#version) return;
+			this.closed = closed;
+			this.closureError = false;
+		} catch {
+			if (version === this.#version) this.closureError = true;
+		}
+	}
+
+	async mark(id: string, done: boolean) {
+		const closed = await this.#closures.mark(id, done);
+		this.#version++;
+		this.closed = closed;
+		this.closureError = false;
 	}
 
 	get open() {

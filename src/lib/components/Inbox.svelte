@@ -13,12 +13,15 @@
 	// se lee en una bandeja de entrada: lo que escribió el cliente a un lado, y al otro lo que se le contestó, lo dijera
 	// su bot o ella misma. Lo que se escribe aquí no es para el bot: sale por ese canal, al cliente. Y lo que el bot
 	// contestaría ahora, mientras no ha salido, queda a la vista para enviarlo como está, retocarlo o dejarlo.
-	let { talk, bot }: { talk: Talk; bot: Bot } = $props();
+	// En Pendientes se consulta el hilo mientras se prepara la respuesta en el panel central.
+	let { talk, bot, preview = false }: { talk: Talk; bot: Bot; preview?: boolean } = $props();
 	const go = getGo();
 	const via = $derived(talk.via!);
 
 	const presence = new Presence();
-	$effect(() => presence.attend());
+	$effect(() => {
+		if (!preview) return presence.attend();
+	});
 
 	let text = $state('');
 	let problem = $state('');
@@ -118,7 +121,7 @@
 	</ol>
 	</div>
 
-	{#if via.suggested}
+	{#if !preview && via.suggested}
 		<!-- Lo que su bot contestaría: aún no salió. -->
 		<div class="offer">
 			<p class="offer-head">{bot.name} propone contestar</p>
@@ -131,14 +134,16 @@
 		</div>
 	{/if}
 
-	<div class="box">
-		{#if via.sends}
-			<Input {presence} bind:text busy={false} onsend={() => void reach({ text })} placeholder="Escríbele a {via.name} por {via.label}…" />
-		{:else}
-			<p class="none">Desde aquí solo se lee: este canal aún no envía.</p>
-		{/if}
-		{#if problem}<p class="wrong" role="alert">{problem}</p>{/if}
-	</div>
+	{#if !preview}
+		<div class="box">
+			{#if via.sends}
+				<Input {presence} bind:text busy={false} onsend={() => void reach({ text })} placeholder="Escríbele a {via.name} por {via.label}…" />
+			{:else}
+				<p class="none">Desde aquí solo se lee: este canal aún no envía.</p>
+			{/if}
+			{#if problem}<p class="wrong" role="alert">{problem}</p>{/if}
+		</div>
+	{/if}
 </div>
 
 <style>

@@ -23,12 +23,12 @@
 
 	// Las conversaciones, a un lado, y la abierta, al otro: las de un bot, en su espacio, o las de todos, en
 	// Conversaciones. Cada una es una sesión del bot en botzcore que es solo de Vendebot.
-	let { bot }: { bot?: Bot } = $props();
+	let { bot, initial }: { bot?: Bot; initial?: string } = $props();
 	const go = getGo();
 	const seeing = getSeeing();
 
 	const keyOf = (talk: Pick<Talk, 'bot' | 'session'>) => `${talk.bot}/${talk.session}`;
-	let selected = $state<string>();
+	let selected = $derived(initial);
 	let query = $state('');
 	let choosing = $state(false);
 	let problem = $state('');
@@ -91,8 +91,9 @@
 	let editing = $state(false);
 	const actions = new Actions(go);
 
-	function pick(talk: Pick<Talk, 'bot' | 'session'>) {
-		selected = keyOf(talk);
+	function pick(talk?: Pick<Talk, 'bot' | 'session'>) {
+		selected = talk && keyOf(talk);
+		if (initial) go.open(selected ? `conversaciones/${selected}` : 'conversaciones');
 		details = false;
 	}
 
@@ -117,7 +118,7 @@
 		problem = '';
 		try {
 			await go.talks.end(talk.bot, talk.session);
-			if (selected === keyOf(talk)) selected = undefined;
+			if (selected === keyOf(talk)) pick();
 		} catch (wrong) {
 			problem = wrong instanceof Error ? wrong.message : 'No se pudo terminar.';
 		}
@@ -212,7 +213,7 @@
 	<section class={['card relative min-h-0 min-w-0 flex-col overflow-hidden', current ? 'flex' : 'hidden lg:flex']} hidden={covering}>
 		{#if open && openBot}
 			<header class="flex items-center gap-1.5 border-b border-line px-2 py-1.5 lg:gap-3 lg:px-4 lg:py-2">
-				<button class="icon-btn lg:hidden" onclick={() => ((selected = undefined), (details = false))} aria-label="Volver a la lista"><ArrowLeft class="size-4" /></button>
+				<button class="icon-btn lg:hidden" onclick={() => pick()} aria-label="Volver a la lista"><ArrowLeft class="size-4" /></button>
 				{#if open.via}<Customer via={open.via} size={30} />{:else}<BotFace bot={openBot} size={30} />{/if}
 				<div class="min-w-0 flex-1">
 					<p class="truncate font-medium">{open.via ? titleOf(open) : openBot.name}</p>

@@ -5,12 +5,14 @@
 	import type { Snippet } from 'svelte';
 	import { nav, isActive, allItems, type NavGroup } from '#lib/nav.ts';
 	import { getPlugging } from '#lib/plugged.svelte.ts';
+	import { getSeeing } from '#lib/seen.svelte.ts';
 
 	let { path, onnavigate, end }: { path: string; onnavigate?: () => void; end?: Snippet } = $props();
 
 	// Un plugin encendido con página propia ocupa la sección que lleva su nombre (deja de estar «pronto»); los demás
 	// salen juntos, al final.
 	const plugging = getPlugging();
+	const seeing = getSeeing();
 	const groups = $derived.by((): NavGroup[] => {
 		const paged = plugging.at('page');
 		const own = nav.map((group) => ({ ...group, items: group.items.map((item) => (item.soon && paged.some((one) => one.id === item.path) ? { ...item, soon: false } : item)) }));
@@ -48,6 +50,9 @@
 					>
 						<item.icon class="size-4 shrink-0" />
 						<span class="min-w-0 wrap-anywhere">{item.label}</span>
+						{#if item.path === 'pendientes' && seeing.open && !seeing.closureError && seeing.pending.length}
+							<span class="chip chip-warn ml-auto tabular-nums">{seeing.pending.length}</span>
+						{/if}
 						{#if item.soon}<span class="ml-auto shrink-0 text-[0.65rem] text-muted">Pronto</span>{/if}
 					</Link>
 				{/each}

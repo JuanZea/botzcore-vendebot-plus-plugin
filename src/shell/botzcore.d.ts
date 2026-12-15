@@ -31,7 +31,29 @@ type Rule = {
 	 */
 	inverted: boolean;
 };
+export type Envelope = {
+	v: number;
+	from: string;
+	iv: string;
+	box: string;
+};
+type Secret = {
+	name: string;
+	note: string;
+	made: number;
+	changed: number;
+};
 export type Ask = {
+	"ask": "vault.keep";
+	was?: string;
+	name: string;
+	note: string;
+	value?: Envelope;
+} | {
+	"ask": "bot.secrets";
+	bot: string;
+	secrets: Array<string>;
+} | {
 	"ask": "bot.create";
 	name: string;
 } | {
@@ -345,6 +367,8 @@ export type Bot = {
 	 * Which body it answers as, of those on the machine it answers on. None, and it answers as the first there.
 	 */
 	body: string | null;
+	/** Los nombres de la bóveda que el motor presta al bot. */
+	secrets?: Array<string>;
 };
 /**
  * How what the engine lives on fared, each tried there and then.
@@ -723,7 +747,7 @@ type Usage = {
 /**
  * Why something asked for was not done. The app says it in the person's words: here it is only named.
  */
-export type Why = "unnamed" | "missing" | "broken" | "screenless" | "passless" | "unreached" | "unsigned" | "far" | "elsewhere" | "moving" | "offline" | "behind" | "unasked" | "busy" | "unsaid" | "brainless" | "bodiless" | "unlogged" | "mute" | "unfit" | "denied" | "apart";
+export type Why = "unnamed" | "missing" | "broken" | "screenless" | "passless" | "unreached" | "unsigned" | "far" | "elsewhere" | "moving" | "offline" | "behind" | "unasked" | "busy" | "unsaid" | "brainless" | "bodiless" | "unlogged" | "mute" | "unfit" | "denied" | "apart" | "taken" | "unvaulted" | "unproven";
 export type Told = {
 	"tell": "hello";
 	version: string;
@@ -956,6 +980,7 @@ export type Known = {
 	link: Link;
 	/** Which engine is at the other end, while the line is open. */
 	version?: string;
+	sealing?: string;
 	/** Which protocol it speaks, where it said: on the line, or to whoever asked whether it is there. Nothing, for one that does not say or is not there. */
 	protocol?: number;
 	/** Why the line is not open, as far as could be found out: nothing while it is open, or not found out yet. */
@@ -1165,6 +1190,23 @@ export declare class Engine {
 	reveal: () => Promise<Refused | undefined>;
 	/** Leaves nothing of their data, wherever they are kept now, with no copy made first (engine/src/server/backing.rs, `clear`). */
 	clear: () => Promise<Refused | undefined>;
+	secrets: () => Promise<{
+		refused: Refused;
+	} | {
+		given: Secret[];
+	}>;
+	keepSecret: (ask: Omit<Extract<Ask, {
+		ask: "vault.keep";
+	}>, "ask">) => Promise<{
+		refused: Refused;
+	} | {
+		given: Secret[];
+	}>;
+	dropSecret: (name: string) => Promise<{
+		refused: Refused;
+	} | {
+		given: Secret[];
+	}>;
 	/** Asks the engine how it stands, which it is then known by here. */
 	look(): Promise<Refused | undefined>;
 	/**

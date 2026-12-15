@@ -4,6 +4,7 @@
 	import Smile from '@lucide/svelte/icons/smile';
 	import ScrollText from '@lucide/svelte/icons/scroll-text';
 	import MessagesSquare from '@lucide/svelte/icons/messages-square';
+	import KeyRound from '@lucide/svelte/icons/key-round';
 	import type { Bot } from '../../kit.ts';
 	import { SettingsDialog as Shell } from '@botzcore/ui';
 	import Avatar from './Avatar.svelte';
@@ -12,6 +13,7 @@
 	import LookSection from './LookSection.svelte';
 	import ProfileSection from './ProfileSection.svelte';
 	import RulesSection from './RulesSection.svelte';
+	import SecretsSection from '../vault/SecretsSection.svelte';
 
 	// What one bot is and knows, apart from the settings of botzcore: it is the bot's own, reached from the bot, and
 	// shaped like them (osz's BotSettings). Of its sections there, those are here that there is something behind:
@@ -30,13 +32,14 @@
 
 	let { bot, bots, open = $bindable(false), edits = true, removes = true }: Props = $props();
 
-	type Part = 'bot' | 'look' | 'prompt' | 'talk';
+	type Part = 'bot' | 'look' | 'prompt' | 'secrets' | 'talk';
 	const first = 'bot' as Part;
 
 	const sections = {
 		bot: { name: 'Perfil', icon: IdCard },
 		look: { name: 'Aspecto', icon: Smile },
 		prompt: { name: 'Reglas', icon: ScrollText },
+		secrets: { name: 'Secretos', icon: KeyRound },
 		talk: { name: 'Papelera', icon: MessagesSquare }
 	} satisfies Record<Part, unknown>;
 </script>
@@ -51,6 +54,7 @@
 		{@render tab('bot')}
 		{@render tab('look')}
 		{@render tab('prompt')}
+		{@render tab('secrets')}
 		{@render tab('talk')}
 	{/snippet}
 
@@ -71,6 +75,9 @@
 			{#key bot.id}
 				<div inert={!edits}><RulesSection {bot} onkeep={bots.rule} /></div>
 			{/key}
+		</Tabs.Content>
+		<Tabs.Content value="secrets" class="settings-pane">
+			{#if open}{#key bot.id}<SecretsSection {bot} {edits} />{/key}{/if}
 		</Tabs.Content>
 		<Tabs.Content value="talk" class="settings-pane">
 			{#key bot.id}

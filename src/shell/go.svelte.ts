@@ -1,6 +1,7 @@
 import { theme } from '@botzcore/ui/look';
 import { speaks, type Data, type Kit } from '../kit.ts';
 import { kept } from './data.svelte.ts';
+import { closures } from './closures.ts';
 import { leave } from './door.ts';
 import { heart } from './heart.svelte.ts';
 import { at } from './home.ts';
@@ -8,6 +9,7 @@ import { inbox } from './inbox.svelte.ts';
 import { attend, kitOf, place } from './placing.svelte.ts';
 import type { BotzcoreKit } from './plugin.ts';
 import { route } from './route.svelte.ts';
+import { makeVault } from './vault.svelte.ts';
 
 // Todo lo que las piezas de Vendebot Plus usan de Vendebot (kit.ts), hecho aquí mismo: Plus es un plugin de botzcore
 // como cualquier otro, y de quien lo muestra solo recibe lo que botzcore le da a cada plugin (su kit). Lo demás lo
@@ -19,6 +21,8 @@ import { route } from './route.svelte.ts';
 export function made(kit: BotzcoreKit): Kit {
 	// Él mismo sale en la lista de plugins de la persona: no se enseña ni se coloca dentro de sí.
 	heart.self = kit.plugin.id;
+	const resolved = closures(kit.kept);
+	inbox.closures = resolved;
 	return {
 		speaks,
 		plugin: kit.plugin,
@@ -42,7 +46,7 @@ export function made(kit: BotzcoreKit): Kit {
 					$effect(() =>
 						heard({
 							standing: heart.standing,
-							bots: heart.bots.map(({ id, name, created, rules, model, effort, look, body }) => ({ id, name, created, rules, model, effort, look: look ?? null, body: body ?? null })),
+							bots: heart.bots.map(({ id, name, created, rules, model, effort, look, body, secrets }) => ({ id, name, created, rules, model, effort, look: look ?? null, body: body ?? null, secrets: [...(secrets ?? [])] })),
 							// Copiado entero, para que lo que cada pieza guarda no cambie bajo ella.
 							talks: heart.talks.map(({ spoken, ...talk }) => ({ ...talk, spoken: spoken.map((said) => ({ ...said })), via: inbox.via({ ...talk, spoken }, kitOf) }))
 						})
@@ -62,6 +66,14 @@ export function made(kit: BotzcoreKit): Kit {
 			remove: (bot) => heart.remove(bot)
 		},
 		talks: {
+			closures: resolved,
+			prepare: async (bot, session, instruction) => {
+				const talk = heart.talks.find((one) => one.bot === bot && one.session === session);
+				const via = talk && inbox.via(talk, kitOf);
+				const channel = via && kitOf(via.plugin);
+				if (!via || !channel) throw new Error('El canal de la conversación no está disponible.');
+				await inbox.say(via.plugin, channel, bot, session, instruction, true);
+			},
 			begin: (bot) => heart.converse(bot),
 			say: (bot, session, text) => heart.say(bot, session, text),
 			stop: (bot, session) => heart.stop(bot, session),
@@ -75,6 +87,7 @@ export function made(kit: BotzcoreKit): Kit {
 			purge: (bot, session) => heart.purge(bot, session)
 		},
 		account: { leave: () => leave() },
+		vault: makeVault(),
 		places: {
 			watch: (heard) =>
 				$effect.root(() => {

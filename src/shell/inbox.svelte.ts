@@ -1,6 +1,9 @@
 import { heart, type Talk } from './heart.svelte.ts';
 import type { PluginKit } from './plugin.ts';
 import { selling } from './selling.ts';
+import { teamed } from '../lib/said.ts';
+import { channelReply, customerKey, requests } from '../lib/pending.ts';
+import type { Kit, Reach } from '../kit.ts';
 
 // A conversation a plugin brought in from a channel of the person's (what a customer writes on WhatsApp) is, for them,
 // one of their inbox: what the customer wrote, what went back to them, and what their bot would answer and has not
@@ -30,7 +33,7 @@ type Out = { s: string; at: number; by: 'bot' | 'you' | 'no'; ref?: string; t?: 
 /** One thing said in such a conversation, as their person reads it. */
 export type Line = { id: string; from: 'customer' | 'bot' | 'you'; text: string; at: number };
 /** Where a conversation comes from, and what was said in it there. */
-export type Via = { plugin: string; label: string; icon: string; name: string; photo?: string; handle?: string; thread: Line[]; suggested?: Line; sends: boolean };
+export type Via = { plugin: string; label: string; icon: string; name: string; photo?: string; handle?: string; thread: Line[]; suggested?: Line; sends: boolean; delivered: string[] };
 /** What is known of whoever a conversation is with. */
 type Who = { photo?: string; handle?: string };
 /** Under which name that is kept by this browser, by conversation: it is a picture to show, and said again when it is known. */
@@ -65,6 +68,7 @@ function unframed(text: string): string {
 }
 
 class Inbox {
+	closures?: Kit['talks']['closures'];
 	/** What went out, by plugin: none known of one until it was read. */
 	#outs = $state<Record<string, Out[]>>({});
 	readonly #asked = new Set<string>();
@@ -106,7 +110,16 @@ class Inbox {
 			if (!plugin.on || !name.startsWith(`${plugin.name}${between}`)) continue;
 			const channel = heart.parts(plugin.id)?.channel;
 			if (typeof channel?.label !== 'string' || typeof channel.icon !== 'string' || channel.icon.length > 8000) continue;
-			return { plugin, channel, name: name.slice(plugin.name.length + between.length) };
+			const called = name.slice(plugin.name.length + between.length);
+			// De cuál de sus sitios viene, si el plugin trae de más de uno (`kind`): lo que diga mal, o nada, es su canal.
+			let kind: { label: string; icon: string } | undefined;
+			try {
+				kind = channel.kind?.(called);
+			} catch {
+				kind = undefined;
+			}
+			const fits = typeof kind?.label === 'string' && kind.label.trim() && typeof kind.icon === 'string' && kind.icon.length <= 8000;
+			return { plugin, channel: fits ? { ...channel, label: kind!.label, icon: kind!.icon } : channel, name: called };
 		}
 		return undefined;
 	}
@@ -172,13 +185,41 @@ class Inbox {
 			...this.#whoOf(talk.session),
 			thread,
 			suggested,
+			delivered: outs.flatMap((out) => out.ref && out.by !== 'no' ? [out.ref] : []),
 			sends: typeof channel.send === 'function'
 		};
 	}
 
+	/** Un solo pendiente abierto basta para pausar todos los envíos automáticos al mismo contacto. */
+	#waiting(talk: Talk, kit: PluginKit, closed: Record<string, number>) {
+		const via = this.via(talk, () => kit);
+		if (!via) return true;
+		const key = customerKey({ ...talk, via });
+		const open = (one: Talk, from: Via) => requests({ ...one, via: from }, closed).some((item) => !item.closed);
+		if (open(talk, via)) return true;
+		if (!via.handle) return false;
+		return heart.talks.some((other) => {
+			if (other.session === talk.session || this.#channel(other.name)?.plugin.id !== via.plugin) return false;
+			const from = this.via(other, () => kit);
+			return !!from && customerKey({ ...other, via: from }) === key && open(other, from);
+		});
+	}
+
 	/** What a customer wrote, said to the bot of that conversation as a customer's: what it answers. */
-	async say(plugin: string, kit: PluginKit, bot: string, session: string, text: string): Promise<string> {
+	async say(plugin: string, kit: PluginKit, bot: string, session: string, text: string, supervisor = false): Promise<string> {
 		const talk = heart.talks.find((one) => one.bot === bot && one.session === session);
+		// Si el supervisor ya contestó aquí, una respuesta tardía al mismo aviso de WhatsApp
+		// no debe disparar un segundo envío automático al cliente.
+		const team = teamed(text);
+		const rules = supervisor ? undefined : await this.closures?.rules();
+		if (team && talk && !supervisor && this.closures) {
+			const closed = await this.closures.list();
+			const via = this.via(talk, () => kit);
+			const item = requests({ ...talk, via }, closed).findLast((one) => one.text === team.asked);
+			if (item?.closed || item?.answer) throw new Error('Tu equipo ya atendió este pendiente en Vendebot.');
+			// Un mensaje posterior puede desplazar el borrador de WhatsApp sin que se haya enviado.
+			if (item && rules?.silent && !team.id) text = `[Pendiente ${item.id}]\n${text}`;
+		}
 		const found = this.#channel(talk?.name ?? null);
 		const last = talk?.spoken.at(-1)?.at ?? 0;
 		const since = this.#outsOf(plugin, kit)
@@ -188,7 +229,26 @@ class Inbox {
 		// again once what told it is far behind.
 		const lately = (talk?.spoken.filter((one) => one.by === 'person') ?? []).slice(-again);
 		const guided = !lately.some((one) => one.text.includes(marked));
-		return heart.asked(bot, session, framed(found?.channel.label ?? plugin, found?.name ?? '', text, since, guided));
+		const message = framed(found?.channel.label ?? plugin, found?.name ?? '', text, since, guided);
+		if (supervisor) return heart.asked(bot, session, message);
+
+		// La guía evita promesas de espera. El filtro se aplica al resultado real antes de
+		// devolverlo a cualquier canal, incluso si el bot no siguió la indicación.
+		const instruction = rules?.silent && !team
+			? '\n[Si necesitas ayuda de tu equipo, escribe solo las líneas @equipo: con las preguntas. No anuncies consultas ni digas que falta información. El cliente no recibe nada hasta que se resuelva.]'
+			: '';
+		const reply = await heart.asked(bot, session, message + instruction);
+		if (!this.closures || !(await this.closures.rules()).silent) return reply;
+		const current = heart.talks.find((one) => one.bot === bot && one.session === session);
+		if (!current) return '';
+		const waiting = this.#waiting(current, kit, await this.closures.list());
+		const result = channelReply(reply, true, waiting);
+		// La respuesta del equipo sí debe quedar disponible como borrador para revisar.
+		const lastReply = current.spoken.at(-1);
+		if (!team && waiting && lastReply?.by === 'bot' && lastReply.text === reply) {
+			this.#log(plugin, kit, { s: session, at: Date.now(), by: 'no', ref: lastReply.id });
+		}
+		return result;
 	}
 
 	/** The bot's last answer there went out: as it was, or as their person left it (`text`). */
@@ -203,15 +263,15 @@ class Inbox {
 	 * it in, and kept as what went out. `how`: in their own words (`text`), the bot's answer on offer as it is
 	 * (`approve`), or that it is not to be sent (`dismiss`). Rejects, in words for the person, where it did not go out.
 	 */
-	async act(talk: Talk, kitOf: (plugin: string) => PluginKit | undefined, how: { text: string } | 'approve' | 'dismiss'): Promise<void> {
+	async act(talk: Talk, kitOf: (plugin: string) => PluginKit | undefined, how: Reach): Promise<void> {
 		const found = this.#channel(talk.name);
 		const kit = found && kitOf(found.plugin.id);
 		if (!found || !kit) throw new Error('Esa conversación ya no tiene por dónde salir: su plugin está apagado.');
 		const { plugin, channel, name } = found;
 		const suggested = this.via(talk, kitOf)?.suggested;
 		const now = () => Date.now();
-		if (how === 'dismiss') {
-			if (!suggested) return;
+		if (how === 'dismiss' || (typeof how === 'object' && 'dismiss' in how)) {
+			if (!suggested || (typeof how === 'object' && suggested.id !== how.dismiss)) return;
 			this.#log(plugin.id, kit, { s: talk.session, at: now(), by: 'no', ref: suggested.id });
 			try {
 				channel.dismiss?.(kit, name);
@@ -228,6 +288,9 @@ class Inbox {
 			return;
 		}
 		const text = how.text.trim();
+		if (how.draft && (suggested?.id !== how.draft || talk.replying !== undefined)) {
+			throw new Error('La conversación cambió. Revisa el último mensaje antes de enviar.');
+		}
 		if (!text) return;
 		await channel.send(kit, name, text);
 		// What they wrote takes the place of what the bot would have answered.

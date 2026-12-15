@@ -9,6 +9,7 @@
 	import Puzzle from '@lucide/svelte/icons/puzzle';
 	import Sparkles from '@lucide/svelte/icons/sparkles';
 	import User from '@lucide/svelte/icons/user';
+	import Vault from '@lucide/svelte/icons/vault';
 	import { getGo } from '#lib/go.ts';
 	import { getPlacing } from '#lib/places.svelte.ts';
 	import { getReady } from '#lib/ready.svelte.ts';
@@ -17,11 +18,12 @@
 	import BodiesSection from '../botzcore/providers/BodiesSection.svelte';
 	import type { Asked, Found } from '../botzcore/providers/provided.ts';
 	import PluginsSection from '../botzcore/settings/PluginsSection.svelte';
+	import VaultSection from '../botzcore/vault/VaultSection.svelte';
 	import type { Device, Harness, Logged } from '../kit.ts';
 
 	// Los ajustes: una ventana sobre la página, con el mismo menú y el mismo contenido que los de botzcore y los de
 	// Vendebot sin Plus (su pieza, de @botzcore/ui, y sus secciones, traídas a ../botzcore). Abierta mientras la dirección
-	// es ajustes/…, en el apartado que diga (maquinas, proveedores, datos, plugins, apariencia, cuenta, mas).
+	// es ajustes/…, en el apartado que diga (maquinas, proveedores, datos, boveda, plugins, apariencia, cuenta, mas).
 	let { open: shown, section, onclose }: { open: boolean; section?: string; onclose: () => void } = $props();
 	const go = getGo();
 	const seeing = getSeeing();
@@ -34,6 +36,7 @@
 		machines: { name: 'Máquinas', icon: Laptop },
 		providers: { name: 'Proveedores', icon: Sparkles },
 		data: { name: 'Datos', icon: Database },
+		vault: { name: 'Bóveda', icon: Vault },
 		plugins: { name: 'Plugins', icon: Puzzle },
 		look: { name: 'Apariencia', icon: Palette },
 		account: { name: 'Cuenta', icon: User },
@@ -41,7 +44,7 @@
 	};
 	type Section = keyof typeof sections;
 	const first = 'machines' as Section;
-	const named = { maquinas: 'machines', proveedores: 'providers', datos: 'data', plugins: 'plugins', apariencia: 'look', cuenta: 'account', mas: 'more' } as const;
+	const named = { maquinas: 'machines', proveedores: 'providers', datos: 'data', boveda: 'vault', plugins: 'plugins', apariencia: 'look', cuenta: 'account', mas: 'more' } as const;
 	const asked = $derived(named[section as keyof typeof named]);
 	// El apartado a la vista, como lo dice la ventana.
 	let current = $state<Section>('machines');
@@ -233,6 +236,10 @@
 
 		<Tabs.Content value="data" class="settings-pane">
 			<DataSection shown={shown && current === 'data'} />
+		</Tabs.Content>
+
+		<Tabs.Content value="vault" class="settings-pane">
+			{#if shown && current === 'vault'}<VaultSection />{/if}
 		</Tabs.Content>
 
 		<Tabs.Content value="plugins" class="settings-pane">

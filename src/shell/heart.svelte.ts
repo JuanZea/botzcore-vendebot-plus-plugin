@@ -1,5 +1,6 @@
 import { looksOwed } from '@botzcore/ui';
 import { SvelteMap } from 'svelte/reactivity';
+import type { Bot as CoreBot, Engine as CoreEngine } from './botzcore';
 import type { BotzcoreKit, PluginParts } from './plugin.ts';
 import { route } from './route.svelte.ts';
 
@@ -19,7 +20,7 @@ import { route } from './route.svelte.ts';
 // for client.js keeps it by bot alone (`heard`).
 
 /** A bot, as much of it as vendebot reads (botzcore: engine/protocol/Bot.ts). */
-export type Bot = { id: string; name: string; created: number; app: string; rules: string; model: string; effort: string; look: string | null; body: string | null };
+export type Bot = Pick<CoreBot, 'id' | 'name' | 'created' | 'app' | 'rules' | 'model' | 'effort' | 'look' | 'body' | 'secrets'>;
 
 /** A body on the machine that keeps their data: a program that answers (Claude Code, Codex, Copilot) with an account, which a bot answers as (botzcore: engine/protocol/Body.ts). */
 export type Body = { id: string; name: string; harness: 'claude' | 'codex' | 'copilot'; created: number; version: string | null; signed: 'out' | 'subscription' | 'api' | 'other' | 'unknown'; plan: string | null };
@@ -86,7 +87,7 @@ type Known = { where: Where; link: Link; bots: Bot[]; listed: boolean; [more: st
 /** How much of something a machine has, and how much of it is taken, in bytes. */
 type Room = { used: number; all: number };
 
-interface Engine {
+interface Engine extends Pick<CoreEngine, 'sealing' | 'secrets' | 'keepSecret' | 'dropSecret'> {
 	readonly link: Link;
 	/** Why the line is not open, as far as is known. */
 	readonly why?: string;

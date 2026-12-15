@@ -38,12 +38,37 @@ Se hace y se publica con el CLI de botzcore (`@botzcore/cli`) y el mismo workflo
   `/door/line/…`, `/door/plugins…`, `/plugins/…` y, para los negocios, `/door/environments` y `/door/in`. Sin estos dos
   últimos, Plus funciona con el entorno personal y no enseña el cambio de negocio.
 
+## Pendientes
+
+En `/plugin/plus/pendientes` el supervisor ve los avisos `@equipo:` de los bots en las conversaciones de canales activos.
+Incluye las preguntas, las decisiones que requieren autorización y los pedidos o reclamos que debe atender el equipo.
+Las conversaciones de prueba de los canales se excluyen.
+
+Cada tarjeta reúne los asuntos de un contacto del mismo canal. Si falta su identificador, Plus los agrupa por conversación.
+La cara refleja la prioridad de atención. Cada pendiente suma 20 puntos y cada 15 minutos de espera del más antiguo
+suman 5, hasta 100. En **Ajustes** puedes cambiar los umbrales de prioridad alta (50), urgente (80) y acumulados (3 asuntos).
+
+**Mantener silencio hasta resolver los pendientes** viene desactivado. Al activarlo, Plus retiene la respuesta automática
+que genera el aviso y las siguientes hasta cerrar el último asunto del cliente. Las notas internas siguen pasando al canal.
+El supervisor puede enviar su respuesta en cualquier momento.
+
+1. Abre una tarjeta, elige el asunto y pulsa **Ver conversación** para leer el historial a la derecha sin salir del pendiente.
+   Para ir al chat completo, elige **Abrir en Conversaciones** al pie del panel.
+2. Escribe una respuesta interna y elige **Preparar borrador**. El bot la recibe en la misma conversación.
+3. Revisa y edita el texto. Solo **Enviar al cliente** lo manda desde el panel, si el canal permite enviar.
+   Si ya atendiste el caso por otra vía, usa **Resolver sin enviar**.
+
+La lista se reconstruye desde las conversaciones, incluidas las respuestas del equipo por WhatsApp.
+Plus guarda los ajustes, identificadores y fechas de cierre en el negocio activo. El modo de respuesta del propio canal sigue
+aplicándose a los mensajes que se atienden fuera del panel.
+
 ## Órdenes
 
 | Orden | Qué hace |
 |---|---|
-| `bun run dev` | Lo compila en cada cambio y lo sirve como se publica en `http://localhost:47220` (con `PORT=` se cambia el puerto). Ese enlace se añade una vez en Vendebot (Ajustes → «Plugins») y se enciende; botzcore lo vuelve a leer cada medio minuto |
+| `bun run dev` | Lo compila en cada cambio y lo sirve como se publica en `http://localhost:47220` (con `PORT=` se cambia el puerto). Ese enlace se añade una vez en Vendebot (Ajustes → «Plugins») y se enciende. Para actualizar la copia local, abre Ajustes → Plugins en Botzcore y recarga Vendebot |
 | `bun run check` | Los tipos, su `plugin.json` y que se construye |
+| `bun test` | Pruebas de la bandeja de supervisión y sus cierres |
 | `bun run pack` | Lo deja en `dist/` como se publica |
 
 ## Publicar

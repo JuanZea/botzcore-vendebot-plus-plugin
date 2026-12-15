@@ -6,7 +6,7 @@
 // kit.ts), and under `vendebot`, what only vendebot has: its person's bots, and a way to have them know something.
 
 /** The contract, as this vendebot speaks it. */
-export const speaks = 7;
+export const speaks = 8;
 
 /** What botzcore gives a plugin's part, the same in each of its apps: as much of it as vendebot's plugins use. */
 export type BotzcoreKit = {
@@ -139,6 +139,12 @@ export type PluginChannel = {
 	send?(kit: PluginKit, name: string, text: string): Promise<void>;
 	/** Told that the person will not send what the bot answered in that conversation: what the plugin keeps of it is its own to forget. Since 6. */
 	dismiss?(kit: PluginKit, name: string): void;
+	/**
+	 * Where one of its conversations came from, by what the plugin called it, for a plugin that brings them in from more
+	 * than one place (Facebook: Messenger, and Marketplace): what it is called and what it looks like, as `label` and
+	 * `icon` are. None, and it is shown as the channel's. Since 8.
+	 */
+	kind?(name: string): { label: string; icon: string } | undefined;
 };
 
 export type PluginParts = { page?: PluginPart; bot?: PluginPart; watch?: PluginWatch; channel?: PluginChannel };

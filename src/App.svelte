@@ -16,6 +16,7 @@
 	import { Seeing, setSeeing } from '#lib/seen.svelte.ts';
 	import Inicio from './pages/Inicio.svelte';
 	import Conversaciones from './pages/Conversaciones.svelte';
+	import Pendientes from './pages/Pendientes.svelte';
 	import Bots from './pages/Bots.svelte';
 	import Ajustes from './pages/Ajustes.svelte';
 	import Integraciones from './pages/Integraciones.svelte';
@@ -73,10 +74,11 @@
 		if (!settings) behind = path;
 	});
 	/** Lo que se ve en la página: lo de la dirección, o lo de antes mientras los ajustes están abiertos. */
-	const view = $derived(settings ? behind : path);
+	// Si se abrió la bóveda desde un bot, queda su página debajo para que solo haya una ventana de ajustes a la vez.
+	const view = $derived(settings ? behind.replace(/^(bots\/[^/]+)\/ajustes$/, '$1') : path);
 	const section = $derived(sectionOf(view));
 	const item = $derived(allItems.find((one) => one.path === section));
-	const pages = { '': Inicio, conversaciones: Conversaciones, bots: Bots, integraciones: Integraciones } as const;
+	const pages = { '': Inicio, conversaciones: Conversaciones, pendientes: Pendientes, bots: Bots, integraciones: Integraciones } as const;
 	const Page = $derived(pages[section as keyof typeof pages]);
 	// Lo que no es de Plus puede ser de un plugin encendido: su página.
 	const plugin = $derived(section in pages ? undefined : plugging.paged(section));
@@ -115,8 +117,13 @@
 		<Topbar onmenu={openMenu} menuOpen={open} bind:menuButton title={item?.label ?? plugin?.name ?? 'VendeBot'} />
 		<main class="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-y-contain">
 			{#if Page}
-				<!-- Bots, con la dirección: bots/<id> son los ajustes de uno. -->
-				{#if Page === Bots}<Bots path={view} />{:else}<Page />{/if}
+				{#if Page === Bots}
+					<Bots path={view} />
+				{:else if Page === Conversaciones}
+					<Conversaciones path={view} />
+				{:else}
+					<Page />
+				{/if}
 			{:else if plugin}
 				{#key plugin.id}<PluginPlace id={plugin.id} place="page" path={view.split('/').filter(Boolean).slice(1).join('/')} />{/key}
 			{:else}
