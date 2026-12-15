@@ -7,15 +7,15 @@ import type { Go } from './go.ts';
 // los lee de aquí. Viven en botzcore: lo que se hace con ellos se hace allí, y llega aquí de vuelta.
 
 export class Seeing {
-	seen = $state<Seen>({ standing: 'starting', bots: [], talks: [] });
+	// El observador ya entrega copias. Guardarlas tal cual conserva la identidad de las que siguen iguales.
+	seen = $state.raw<Seen>({ standing: 'starting', bots: [], talks: [] });
 
 	constructor(go: Go) {
 		$effect(() => go.bots.watch((now) => (this.seen = now)));
 	}
 
-	get open() {
-		return this.seen.standing === 'open';
-	}
+	// Quien pregunta por los programas sigue la conexión, aunque la lista cambie mientras un bot responde.
+	readonly open = $derived(this.seen.standing === 'open');
 
 	bot(id: string | undefined): Bot | undefined {
 		return id ? this.seen.bots.find((one) => one.id === id) : undefined;

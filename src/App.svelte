@@ -68,6 +68,11 @@
 	});
 	// Los ajustes son una ventana sobre la página en que se estaba: la dirección ajustes/… la abre, y bajo ella sigue lo de antes.
 	const settings = $derived(sectionOf(path) === 'ajustes');
+	// Se crea al abrir por primera vez. Después conserva su estado y su animación de cierre.
+	let openedSettings = $state(false);
+	$effect(() => {
+		if (settings) openedSettings = true;
+	});
 	let behind = $state('');
 	$effect(() => {
 		if (!settings) behind = path;
@@ -125,6 +130,8 @@
 		</main>
 	</div>
 </div>
-<Ajustes open={settings} section={path.split('/').filter(Boolean)[1]} onclose={() => kit.open(behind)} />
+{#if settings || openedSettings}
+	<Ajustes open={settings} section={path.split('/').filter(Boolean)[1]} onclose={() => kit.open(behind)} />
+{/if}
 {/if}
 </EnvironmentProvider>

@@ -384,11 +384,11 @@ class Heart {
 	}
 
 	/** Their conversations in vendebot, of the bots there are: the one last spoken in first. */
-	get talks(): Talk[] {
+	readonly talks = $derived.by(() => {
 		const bots = new Set(this.bots.map(({ id }) => id));
 		const last = (talk: Talk) => talk.spoken.at(-1)?.at ?? talk.created;
 		return [...this.#talks.values()].filter(({ bot }) => bots.has(bot)).sort((a, b) => last(b) - last(a));
-	}
+	});
 
 	/** The engine their bots are asked of, open: or why it cannot be asked now. */
 	#open(): Engine {

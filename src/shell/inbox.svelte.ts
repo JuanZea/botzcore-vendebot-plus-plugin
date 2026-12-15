@@ -134,10 +134,21 @@ class Inbox {
 	#log(plugin: string, kit: PluginKit, out: Out) {
 		const all = [...this.#outsOf(plugin, kit), out].slice(-most);
 		this.#outs[plugin] = all;
-		// What a plugin keeps under one name has a size: the latest that fit.
-		let fit = all;
-		while (fit.length > 1 && JSON.stringify(fit).length > 15_000) fit = fit.slice(1);
-		void kit.kept.put(kept, JSON.stringify(fit)).catch(() => undefined);
+		let text = JSON.stringify(all);
+		if (text.length > 15_000 && all.length > 1) {
+			// Se guardan las últimas salidas que quepan, contando comas y corchetes sin volver a serializar cada lista.
+			const entries: string[] = [];
+			let length = 2;
+			for (let at = all.length - 1; at >= 0 && length < 15_000; at--) {
+				const entry = JSON.stringify(all[at]) ?? 'null';
+				const size = entry.length + (entries.length ? 1 : 0);
+				if (entries.length && length + size > 15_000) break;
+				entries.push(entry);
+				length += size;
+			}
+			text = `[${entries.reverse().join(',')}]`;
+		}
+		void kit.kept.put(kept, text).catch(() => undefined);
 	}
 
 	/** Where a conversation comes from, and what was said in it there, for whoever draws vendebot. `kit`: that plugin's, to read what it keeps. */

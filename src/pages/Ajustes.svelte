@@ -50,13 +50,14 @@
 	});
 
 	// Máquinas: sus equipos con motor, como los lista botzcore, y cómo está cada uno, preguntado mientras se mira.
-	let devices = $state<Device[]>([]);
-	$effect(() => go.machine.watch((now) => (devices = now)));
-	const online = $derived(devices.filter((one) => one.online).length);
+	let devices = $state<Device[]>();
 	$effect(() => {
-		if (!shown || current !== 'machines') return;
-		// Otra vez cuando una línea se abre: leído aquí para que así sea.
-		void online;
+		if (shown) return go.machine.watch((now) => (devices = now));
+	});
+	const online = $derived(devices?.filter((one) => one.online).length);
+	$effect(() => {
+		// La primera lista evita una consulta duplicada al montar. Se vuelve a pedir al abrirse una línea.
+		if (!shown || current !== 'machines' || online === undefined) return;
 		go.machine.gauge();
 		const again = setInterval(() => go.machine.gauge(), 5_000);
 		return () => clearInterval(again);
@@ -81,10 +82,17 @@
 			found = 'unasked';
 		}
 	}
+	// La barra ya pregunta por los programas al conectar. En Ajustes se vuelve a preguntar al visitar Proveedores,
+	// una vez por apertura o reconexión, aunque después se pase a otra pestaña de la ventana.
+	let visitedProviders = $state(false);
 	$effect(() => {
-		if (shown && connected) void bodied();
+		if (!shown) visitedProviders = false;
+		else if (current === 'providers') visitedProviders = true;
 	});
-	const machine = $derived(devices.find((one) => one.data)?.name ?? devices[0]?.name ?? 'tu equipo');
+	$effect(() => {
+		if (shown && visitedProviders && connected) void bodied();
+	});
+	const machine = $derived(devices?.find((one) => one.data)?.name ?? devices?.[0]?.name ?? 'tu equipo');
 	// Cómo terminó el último inicio de sesión de una cuenta, como lo dice su motor: lo oye la sección de cuentas.
 	let logged = $state.raw<Logged>();
 	$effect(() => go.machine.logged((ended) => (logged = ended)));
@@ -168,7 +176,7 @@
 			<section class="settings-part">
 				<h3 class="settings-heading">Máquinas</h3>
 				<p class="settings-description">Tus equipos con el motor de botzcore, que es quien guarda tus bots y los hace responder.</p>
-				{#if devices.length}
+				{#if devices?.length}
 					<ul class="machines">
 						{#each devices as device (device.id)}
 							{@const gauges = device.online ? device.gauges : undefined}

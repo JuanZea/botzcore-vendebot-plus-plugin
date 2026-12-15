@@ -1,5 +1,5 @@
 import { theme } from '@botzcore/ui/look';
-import { speaks, type Data, type Kit } from '../kit.ts';
+import { speaks, type Data, type Kit, type Talk } from '../kit.ts';
 import { kept } from './data.svelte.ts';
 import { leave } from './door.ts';
 import { heart } from './heart.svelte.ts';
@@ -39,14 +39,25 @@ export function made(kit: BotzcoreKit): Kit {
 			watch: (heard) => {
 				void heart.start();
 				return $effect.root(() => {
-					$effect(() =>
-						heard({
-							standing: heart.standing,
-							bots: heart.bots.map(({ id, name, created, rules, model, effort, look, body }) => ({ id, name, created, rules, model, effort, look: look ?? null, body: body ?? null })),
-							// Copiado entero, para que lo que cada pieza guarda no cambie bajo ella.
-							talks: heart.talks.map(({ spoken, ...talk }) => ({ ...talk, spoken: spoken.map((said) => ({ ...said })), via: inbox.via({ ...talk, spoken }, kitOf) }))
-						})
-					);
+					const bots = $derived(heart.bots.map(({ id, name, created, rules, model, effort, look, body }) => ({ id, name, created, rules, model, effort, look: look ?? null, body: body ?? null })));
+					// Lo que el bot aún está escribiendo cambia a menudo. Los historiales se copian cuando cambia lo ya dicho.
+					const histories = $derived(heart.talks.map((source) => {
+						const { bot, session, name, created, read, spoken } = source;
+						const history: Talk = { bot, session, name, created, read, spoken: spoken.map((said) => ({ ...said })), via: inbox.via(source, kitOf) };
+						return { source, history };
+					}));
+					// Cada observador conserva sus propias copias. Las filas que no cambian conservan la suya.
+					const copies = new WeakMap<Talk, Talk>();
+					$effect(() => {
+						const talks = histories.map(({ source: { replying, why }, history }) => {
+							const known = copies.get(history);
+							if (known && known.replying === replying && known.why === why) return known;
+							const copy = { ...history, replying, why };
+							copies.set(history, copy);
+							return copy;
+						});
+						heard({ standing: heart.standing, bots, talks });
+					});
 				});
 			},
 			create: (name) => heart.create(name),
