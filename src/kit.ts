@@ -292,6 +292,8 @@ export type Device = {
 	version: string | null;
 	/** Whether its engine answers now. */
 	online: boolean;
+	/** Si la página llega directo al motor. Queda sin valor mientras el motor no contesta. */
+	direct?: boolean;
 	/** Whether it is the one that keeps their data, where their bots are and answer. */
 	data: boolean;
 	/** How busy it is, once asked (`gauge`) and while it answers: its processor, from 0 to 100, on how many threads; and how much of its memory and disk is taken, in bytes. */

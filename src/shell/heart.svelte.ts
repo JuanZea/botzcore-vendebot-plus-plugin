@@ -1,5 +1,6 @@
 import { looksOwed } from '@botzcore/ui';
 import { SvelteMap } from 'svelte/reactivity';
+import type { Device } from '../kit.ts';
 import type { BotzcoreKit, PluginParts } from './plugin.ts';
 import { route } from './route.svelte.ts';
 
@@ -67,8 +68,8 @@ export type Talk = {
 	why?: string;
 };
 
-/** Where an engine is reached for, as client.js has it: vendebot only hands it back. */
-type Where = object;
+/** El cliente entrega `direct` en las conexiones a otros equipos desde que admite caminos directos. */
+type Where = { readonly at: string; readonly direct?: boolean };
 type Link = 'reaching' | 'open' | 'away';
 type Session = { id: string; bot: string; name: string | null; created: number };
 /** What an engine tells, of what vendebot reads (botzcore: engine/protocol/Told.ts). */
@@ -211,6 +212,8 @@ const key = (bot: string, session: string) => `${bot}/${session}`;
 
 class Heart {
 	#engines = $state.raw<Engines>();
+	// El cliente no expone `where` en Engine. Conservamos el estado que le pasamos para leer qué camino abrió.
+	readonly #known = new WeakMap<Engine, Known>();
 	#out = $state(false);
 	#started?: Promise<void>;
 	/** The conversations of their bots in vendebot, by bot and session, as the engine that keeps their data told. */
@@ -247,7 +250,9 @@ class Heart {
 		// What each line knows, kept where Svelte hears it change; and what it tells, heard here for what is said by session.
 		const line = (where: Where) => {
 			// A bot made here with no look is given its own, kept with it, as botzcore does: the same face wherever it is drawn.
-			const engine: Engine = new client.Engine(where, { known: watched(client.unknown(where)), heard: (told) => this.#hear(engine, told), owed: looksOwed });
+			const known = watched(client.unknown(where));
+			const engine: Engine = new client.Engine(where, { known, heard: (told) => this.#hear(engine, told), owed: looksOwed });
+			this.#known.set(engine, known);
 			return engine;
 		};
 		const engines = new client.Engines(line(client.here()), { listed: watched<CloudSaid>({ listed: Date.now() }), far: new SvelteMap(), line });
@@ -490,7 +495,7 @@ class Heart {
 	}
 
 	/** Their machines with an engine, as the cloud lists them: which keeps their data, and which answer now. */
-	machines(): { id: string; name: string; os: string; version: string | null; online: boolean; data: boolean; gauges?: { busy: number; cores: number; memory: Room | null; disk: Room | null } }[] {
+	machines(): Device[] {
 		const engines = this.#engines;
 		if (!engines) return [];
 		const lineOf = (id: string) => (id === engines.ownId ? engines.own : engines.far.get(id));
@@ -499,12 +504,14 @@ class Heart {
 			.filter((one) => one.own)
 			.map(({ id, host, os, version, data }) => {
 				const line = lineOf(id);
-				return { id, name: host ?? line?.machine?.host ?? 'Equipo sin nombre', os: line?.machine?.system ?? os ?? '', version: line?.version ?? version ?? null, online: line?.link === 'open', data: !!data, gauges: gauged(line) };
+				const online = line?.link === 'open';
+				const direct = online ? line === engines.own || this.#known.get(line)?.where.direct === true : undefined;
+				return { id, name: host ?? line?.machine?.host ?? 'Equipo sin nombre', os: line?.machine?.system ?? os ?? '', version: line?.version ?? version ?? null, online, direct, data: !!data, gauges: gauged(line) };
 			});
 		// The engine of this machine that the cloud lists none of, as one run from its code: it is theirs all the same.
 		const own = engines.own;
 		if (own.link === 'open' && !listed.some((one) => one.id === engines.ownId)) {
-			listed.unshift({ id: engines.ownId ?? 'own', name: own.machine?.host ?? own.standing?.host ?? 'Este equipo', os: own.machine?.system ?? own.standing?.os ?? '', version: own.version ?? null, online: true, data: engines.data === own, gauges: gauged(own) });
+			listed.unshift({ id: engines.ownId ?? 'own', name: own.machine?.host ?? own.standing?.host ?? 'Este equipo', os: own.machine?.system ?? own.standing?.os ?? '', version: own.version ?? null, online: true, direct: true, data: engines.data === own, gauges: gauged(own) });
 		}
 		return listed;
 	}

@@ -179,7 +179,7 @@
 										<p class="settings-row-name">{device.name}</p>
 										<p class="settings-row-aside">{[osName(device.os), device.version && `motor ${device.version}`, device.data && 'guarda tus datos'].filter(Boolean).join(' · ')}</p>
 									</div>
-									<span class="state" data-on={device.online}>{device.online ? 'En línea' : 'Sin conexión'}</span>
+									<span class="state" data-on={device.online}>{device.direct ? 'Directo' : device.online ? 'Por la nube' : 'Sin conexión'}</span>
 								</div>
 								<div class="gauges" data-shown={Boolean(gauges)}>
 									{#if gauges}
