@@ -275,13 +275,15 @@ export type Talk = {
 		thread: { id: string; from: 'customer' | 'bot' | 'you'; text: string; at: number }[];
 		/** What their bot would answer now, which has not gone out: theirs to send, to write over or to drop. */
 		suggested?: { id: string; from: 'bot'; text: string; at: number } | { id: string; from: 'customer' | 'bot' | 'you'; text: string; at: number };
+		/** Si ya llegó el registro de salidas, que distingue lo enviado de lo que se propuso. */
+		outgoingKnown?: boolean;
 		/** Whether the person can write to them from here. */
 		sends: boolean;
 	};
 };
 
 /** What a plugin is told of the bots, and of the conversations with them. */
-export type Seen = { standing: Standing; bots: Bot[]; talks: Talk[] };
+export type Seen = { standing: Standing; bots: Bot[]; talks: Talk[]; talksLoading?: boolean; talksUnavailable?: boolean };
 
 /** A machine of the person's with botzcore's engine on it, as botzcore lists them. */
 export type Device = {

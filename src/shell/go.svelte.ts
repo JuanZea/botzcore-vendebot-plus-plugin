@@ -42,6 +42,8 @@ export function made(kit: BotzcoreKit): Kit {
 					$effect(() =>
 						heard({
 							standing: heart.standing,
+							talksLoading: heart.talksLoading,
+							talksUnavailable: heart.talksUnavailable,
 							bots: heart.bots.map(({ id, name, created, rules, model, effort, look, body }) => ({ id, name, created, rules, model, effort, look: look ?? null, body: body ?? null })),
 							// Copiado entero, para que lo que cada pieza guarda no cambie bajo ella.
 							talks: heart.talks.map(({ spoken, ...talk }) => ({ ...talk, spoken: spoken.map((said) => ({ ...said })), via: inbox.via({ ...talk, spoken }, kitOf) }))

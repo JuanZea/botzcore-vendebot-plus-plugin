@@ -218,12 +218,12 @@ class Heart {
 	/** Which engine they were told by: another, and they are asked for again there. */
 	#of?: Engine;
 	/** What was asked for on the line as it is now: once it falls, whatever was said meanwhile is asked for again. */
-	readonly #asked = new Set<string>();
+	readonly #asked = new SvelteMap<string, Promise<unknown> | boolean>();
 	/** The session the last `session.begin` began. */
 	#begun?: Session;
 	#client?: Client;
 	/** Their plugins for vendebot, as botzcore last listed them; and the parts of those that are on, by id, once fetched. */
-	#plugins = $state.raw<Listed[]>([]);
+	#plugins = $state.raw<Listed[] | null>();
 	readonly #parts = new SvelteMap<string, { ui?: string; parts: PluginParts }>();
 	/** What botzcore knows this very plugin by, which is listed among theirs: never shown, nor placed, within itself. */
 	self?: string;
@@ -266,21 +266,29 @@ class Heart {
 				if (engine !== this.#of) {
 					this.#of = engine;
 					this.#talks.clear();
+					this.#asked.clear();
 				}
 				if (engine?.link !== 'open' || !engine.listed) {
 					this.#asked.clear();
 					return;
 				}
-				for (const { id } of engine.bots) {
-					if (this.#asked.has(id)) continue;
-					this.#asked.add(id);
-					void engine.ask({ ask: 'session.list', bot: id });
-				}
+				for (const { id } of engine.bots) this.#askForTalks(engine, id, { ask: 'session.list', bot: id });
 			});
 		});
 		this.#client = client;
 		this.#engines = engines;
 		void this.list();
+	}
+
+	// Distinguir una bandeja vacía de una que todavía espera la lista o el historial de alguna sesión.
+	#askForTalks(engine: Engine, at: string, ask: Parameters<Engine['ask']>[0]) {
+		if (this.#asked.has(at)) return;
+		const asked = engine.ask(ask);
+		this.#asked.set(at, asked);
+		const done = (loaded: boolean) => {
+			if (this.#asked.get(at) === asked) this.#asked.set(at, loaded);
+		};
+		void asked.then((refused) => done(!refused), () => done(false));
 	}
 
 	/** What an engine told, for the conversations: only that of the engine that keeps their data. */
@@ -294,10 +302,7 @@ class Heart {
 				for (const session of sessions) {
 					this.#keep(session);
 					// What was said in each, asked for once on this line: from then on the engine tells of it as it is said.
-					const at = key(bot, session.id);
-					if (this.#asked.has(at)) continue;
-					this.#asked.add(at);
-					void engine.ask({ ask: 'chat.look', bot, session: session.id });
+					this.#askForTalks(engine, key(bot, session.id), { ask: 'chat.look', bot, session: session.id });
 				}
 				break;
 			}
@@ -305,7 +310,7 @@ class Heart {
 				const { session } = told as Extract<Told, { tell: 'begun' }>;
 				this.#begun = session;
 				this.#keep(session);
-				this.#asked.add(key(session.bot, session.id));
+				this.#asked.set(key(session.bot, session.id), true);
 				const talk = this.#talks.get(key(session.bot, session.id));
 				if (talk) talk.read = true;
 				break;
@@ -388,6 +393,14 @@ class Heart {
 		const bots = new Set(this.bots.map(({ id }) => id));
 		const last = (talk: Talk) => talk.spoken.at(-1)?.at ?? talk.created;
 		return [...this.#talks.values()].filter(({ bot }) => bots.has(bot)).sort((a, b) => last(b) - last(a));
+	}
+
+	get talksLoading(): boolean {
+		return this.#plugins === undefined || this.bots.some(({ id }) => !this.#asked.has(id)) || [...this.#asked.values()].some((asked) => typeof asked !== 'boolean');
+	}
+
+	get talksUnavailable(): boolean {
+		return this.#plugins === null || [...this.#asked.values()].includes(false);
 	}
 
 	/** The engine their bots are asked of, open: or why it cannot be asked now. */
@@ -625,7 +638,8 @@ class Heart {
 	async list(): Promise<void> {
 		const client = this.#client;
 		if (!client) return;
-		const listed = (await client.plugins()) ?? [];
+		const plugins = await client.plugins();
+		const listed = plugins ?? [];
 		await Promise.all(
 			listed.map(async (plugin) => {
 				// Off, it is not fetched; a newer one is, by what tells it apart. Nor is this one, which is what asks.
@@ -637,12 +651,12 @@ class Heart {
 			})
 		);
 		for (const id of [...this.#parts.keys()]) if (!listed.some((one) => one.id === id)) this.#parts.delete(id);
-		this.#plugins = listed;
+		this.#plugins = plugins ?? null;
 	}
 
 	/** Their plugins, each with where it has something to draw, once it is on and was fetched. */
 	get plugins(): (Listed & { places: ('page' | 'bot')[] })[] {
-		return this.#plugins
+		return (this.#plugins ?? [])
 			.filter((plugin) => plugin.id !== this.self)
 			.map((plugin) => {
 				const parts = this.#parts.get(plugin.id)?.parts;
@@ -657,7 +671,7 @@ class Heart {
 
 	/** What botzcore gives a plugin's part, with what vendebot does for it (`placing`). */
 	kit(id: string, placing: Placing): BotzcoreKit | undefined {
-		const plugin = this.#plugins.find((one) => one.id === id);
+		const plugin = this.#plugins?.find((one) => one.id === id);
 		return plugin && this.#client && this.#engines ? this.#client.kitOf(this.#engines, plugin, placing) : undefined;
 	}
 

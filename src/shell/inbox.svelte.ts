@@ -1,3 +1,4 @@
+import { SvelteSet } from 'svelte/reactivity';
 import { heart, type Talk } from './heart.svelte.ts';
 import type { PluginKit } from './plugin.ts';
 import { selling } from './selling.ts';
@@ -30,7 +31,7 @@ type Out = { s: string; at: number; by: 'bot' | 'you' | 'no'; ref?: string; t?: 
 /** One thing said in such a conversation, as their person reads it. */
 export type Line = { id: string; from: 'customer' | 'bot' | 'you'; text: string; at: number };
 /** Where a conversation comes from, and what was said in it there. */
-export type Via = { plugin: string; label: string; icon: string; name: string; photo?: string; handle?: string; thread: Line[]; suggested?: Line; sends: boolean };
+export type Via = { plugin: string; label: string; icon: string; name: string; photo?: string; handle?: string; thread: Line[]; suggested?: Line; outgoingKnown: boolean; sends: boolean };
 /** What is known of whoever a conversation is with. */
 type Who = { photo?: string; handle?: string };
 /** Under which name that is kept by this browser, by conversation: it is a picture to show, and said again when it is known. */
@@ -68,6 +69,7 @@ class Inbox {
 	/** What went out, by plugin: none known of one until it was read. */
 	#outs = $state<Record<string, Out[]>>({});
 	readonly #asked = new Set<string>();
+	readonly #knownOuts = new SvelteSet<string>();
 	/** Who each conversation is with, as far as its plugin said: read of this browser the first time it is shown. */
 	#who = $state<Record<string, Who>>({});
 
@@ -124,7 +126,10 @@ class Inbox {
 				.get(kept)
 				.then((text) => {
 					const read = JSON.parse(text ?? '[]') as Out[];
-					if (Array.isArray(read)) this.#outs[plugin] = [...read, ...(this.#outs[plugin] ?? [])];
+					if (Array.isArray(read)) {
+						this.#outs[plugin] = [...read, ...(this.#outs[plugin] ?? [])];
+						this.#knownOuts.add(plugin);
+					}
 				})
 				.catch(() => undefined);
 		}
@@ -163,6 +168,8 @@ class Inbox {
 		thread.sort((a, b) => a.at - b.at);
 		// Something their person wrote after it takes its place.
 		if (suggested && thread.some((line) => line.from !== 'customer' && line.at > suggested!.at)) suggested = undefined;
+		// Hasta leer las salidas, una respuesta del bot pudo haberse enviado antes.
+		const outgoingKnown = this.#knownOuts.has(plugin.id);
 		return {
 			plugin: plugin.id,
 			label: channel.label.slice(0, 40),
@@ -171,7 +178,8 @@ class Inbox {
 			name,
 			...this.#whoOf(talk.session),
 			thread,
-			suggested,
+			suggested: outgoingKnown ? suggested : undefined,
+			outgoingKnown,
 			sends: typeof channel.send === 'function'
 		};
 	}

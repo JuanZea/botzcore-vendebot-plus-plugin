@@ -19,15 +19,15 @@
 	import { getGo } from '#lib/go.ts';
 	import { brief } from '#lib/said.ts';
 	import { getSeeing, lastAt, titleOf, when } from '#lib/seen.svelte.ts';
+	import { talkKey as keyOf, talkPath } from '#lib/talk-path.ts';
 	import type { Bot, Talk } from '../../kit.ts';
 
 	// Las conversaciones, a un lado, y la abierta, al otro: las de un bot, en su espacio, o las de todos, en
 	// Conversaciones. Cada una es una sesión del bot en botzcore que es solo de Vendebot.
-	let { bot }: { bot?: Bot } = $props();
+	let { bot, path }: { bot?: Bot; path?: string } = $props();
 	const go = getGo();
 	const seeing = getSeeing();
 
-	const keyOf = (talk: Pick<Talk, 'bot' | 'session'>) => `${talk.bot}/${talk.session}`;
 	let selected = $state<string>();
 	let query = $state('');
 	let choosing = $state(false);
@@ -51,8 +51,9 @@
 		return talks.filter((talk) => [titleOf(talk), nameOf(talk.bot), last(talk)?.text ?? ''].some((one) => one.toLowerCase().includes(words)));
 	});
 	// En escritorio siempre hay una abierta, la última; en el móvil, solo la que se eligió.
-	const current = $derived(talks.find((talk) => keyOf(talk) === selected));
-	const open = $derived(current ?? talks[0]);
+	const requested = $derived(path !== undefined && path !== 'conversaciones');
+	const current = $derived(talks.find((talk) => requested ? talkPath(talk) === path : keyOf(talk) === selected));
+	const open = $derived(current ?? (requested ? undefined : talks[0]));
 	const openBot = $derived(open && seeing.bot(open.bot));
 
 	// A la derecha, el panel del bot de la conversación abierta, como en su espacio: abierto salvo que se cerrara.
@@ -91,7 +92,14 @@
 	const actions = new Actions(go);
 
 	function pick(talk: Pick<Talk, 'bot' | 'session'>) {
-		selected = keyOf(talk);
+		if (requested) go.open(talkPath(talk));
+		else selected = keyOf(talk);
+		details = false;
+	}
+
+	function back() {
+		selected = undefined;
+		if (requested) go.open('conversaciones');
 		details = false;
 	}
 
@@ -116,7 +124,7 @@
 		problem = '';
 		try {
 			await go.talks.end(talk.bot, talk.session);
-			if (selected === keyOf(talk)) selected = undefined;
+			if (requested ? path === talkPath(talk) : selected === keyOf(talk)) back();
 		} catch (wrong) {
 			problem = wrong instanceof Error ? wrong.message : 'No se pudo terminar.';
 		}
@@ -126,13 +134,13 @@
 
 <div class="talks relative grid h-full min-h-0 gap-3" class:paneled={showPanel && !!openBot} class:wide={showPanel && wide}>
 	<!-- Lista -->
-	<aside class={['card min-h-0 min-w-0 flex-col', current ? 'hidden lg:flex' : 'flex']} hidden={covering}>
+	<aside class={['card min-h-0 min-w-0 flex-col', current || requested ? 'hidden lg:flex' : 'flex']} hidden={covering}>
 		<div class="flex gap-2 p-3">
 			<div class="relative min-w-0 flex-1">
 				<Search class="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted" />
 				<input class="field w-full pl-8" aria-label="Buscar conversación" placeholder="Buscar conversación" bind:value={query} />
 			</div>
-			<button class="btn btn-primary" onclick={start} aria-expanded={choosing} title="Nueva conversación"><Plus class="size-4" /><span class="sr-only">Nueva conversación</span></button>
+			<button class="btn btn-primary" onclick={start} disabled={!seeing.seen.bots.length} aria-expanded={choosing} title="Nueva conversación"><Plus class="size-4" /><span class="sr-only">Nueva conversación</span></button>
 		</div>
 		{#if choosing}
 			<ul class="mx-3 mb-3 flex max-h-[35%] shrink-0 flex-col overflow-y-auto rounded-[var(--radius)] border border-line py-1">
@@ -188,10 +196,10 @@
 	</aside>
 
 	<!-- Conversación -->
-	<section class={['card relative min-h-0 min-w-0 flex-col overflow-hidden', current ? 'flex' : 'hidden lg:flex']} hidden={covering}>
+	<section class={['card relative min-h-0 min-w-0 flex-col overflow-hidden', current || requested ? 'flex' : 'hidden lg:flex']} hidden={covering}>
 		{#if open && openBot}
 			<header class="flex items-center gap-1.5 border-b border-line px-2 py-1.5 lg:gap-3 lg:px-4 lg:py-2">
-				<button class="icon-btn lg:hidden" onclick={() => ((selected = undefined), (details = false))} aria-label="Volver a la lista"><ArrowLeft class="size-4" /></button>
+				<button class="icon-btn lg:hidden" onclick={back} aria-label="Volver a la lista"><ArrowLeft class="size-4" /></button>
 				{#if open.via}<Customer via={open.via} size={30} />{:else}<BotFace bot={openBot} size={30} />{/if}
 				<div class="min-w-0 flex-1">
 					<p class="truncate font-medium">{open.via ? titleOf(open) : openBot.name}</p>
@@ -202,6 +210,15 @@
 			</header>
 			<div class="min-h-0 flex-1">
 				{#key keyOf(open)}<Chat talk={open} bot={openBot} />{/key}
+			</div>
+		{:else if requested}
+			<div class="m-auto flex flex-col items-center gap-3 p-6 text-center text-muted">
+				{#if seeing.seen.talksLoading}
+					<p role="status">Buscando la conversación…</p>
+				{:else}
+					<p role="status">Esta conversación no está disponible en la bandeja.</p>
+				{/if}
+				<button class="btn" onclick={back}><ArrowLeft class="size-4" /> Volver a la bandeja</button>
 			</div>
 		{:else}
 			<div class="m-auto flex flex-col items-center gap-3 p-6 text-center text-muted">

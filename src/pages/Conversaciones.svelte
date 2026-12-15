@@ -5,14 +5,14 @@
 	import Talks from '#lib/components/Talks.svelte';
 	import { getSeeing } from '#lib/seen.svelte.ts';
 
-	// Las conversaciones con todos los bots, juntas: la última en que se habló primero. Las de uno solo están en su espacio
-	// (Bots → el bot). Aún no hay canales (WhatsApp, Instagram): aquí se le habla al bot como le hablaría un cliente.
+	// La bandeja reúne las conversaciones de todos los bots, y su dirección puede señalar una sesión concreta.
+	let { path = 'conversaciones' }: { path?: string } = $props();
 	const seeing = getSeeing();
 </script>
 
 {#if seeing.seen.standing !== 'open'}
 	<div class="mx-auto max-w-6xl p-4 md:p-6"><Reach standing={seeing.seen.standing} /></div>
-{:else if !seeing.seen.bots.length}
+{:else if !seeing.seen.bots.length && path === 'conversaciones'}
 	<div class="mx-auto max-w-6xl p-4 md:p-6">
 		<div class="cutout flex min-h-56 flex-col items-center justify-center gap-3 text-muted">
 			<Mark class="pressed-mark size-20" />
@@ -21,5 +21,5 @@
 		</div>
 	</div>
 {:else}
-	<div class="h-full p-2 md:p-3 md:pt-0"><Talks /></div>
+	<div class="h-full p-2 md:p-3 md:pt-0"><Talks {path} /></div>
 {/if}

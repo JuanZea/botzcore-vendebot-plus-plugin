@@ -20,7 +20,7 @@ export const nav: NavGroup[] = [
 		items: [
 			{ path: '', label: 'Inicio', icon: LayoutDashboard },
 			{ path: 'conversaciones', label: 'Conversaciones', icon: MessagesSquare },
-			{ path: 'contactos', label: 'Clientes', icon: Users, soon: true }
+			{ path: 'contactos', label: 'Clientes', icon: Users }
 		]
 	},
 	{
