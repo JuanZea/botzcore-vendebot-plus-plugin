@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Button } from '@botzcore/ui';
 	import Customer from './Customer.svelte';
 	import CustomerPanel from './CustomerPanel.svelte';
 	import TalkActivity from './TalkActivity.svelte';
@@ -194,8 +195,8 @@
 					{#if ending === keyOf(c)}
 						<div class="flex flex-wrap items-center justify-end gap-2 px-3 pb-2.5">
 							<span class="mr-auto min-w-0 text-xs text-pretty text-muted">¿Terminarla? botzcore la guarda 30 días.</span>
-							<button class="btn" onclick={() => (ending = undefined)}>No</button>
-							<button class="btn btn-danger" onclick={() => end(c)}>Terminar</button>
+							<Button look="bordered" label="No" onclick={() => (ending = undefined)} />
+							<Button look="bordered" tone="danger" label="Terminar" onclick={() => end(c)} />
 						</div>
 					{:else if !active}
 						<button class="icon-btn absolute top-1 right-1.5 pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 focus:opacity-100" onclick={() => (ending = keyOf(c))} aria-label="Terminar conversación" title="Terminar conversación"><Trash class="size-3.5" /></button>
@@ -229,7 +230,7 @@
 			<div class="m-auto flex flex-col items-center gap-3 p-6 text-center text-muted">
 				{#if bot}<BotFace {bot} size={72} />{:else}<Mark class="pressed-mark size-20" />{/if}
 				<p>{bot ? `Empieza una conversación con ${bot.name}.` : 'Empieza una conversación con uno de tus bots.'}</p>
-				<button class="btn btn-primary" onclick={start}><Plus class="size-4" /> Nueva conversación</button>
+				<Button look="primary" icon={Plus} label="Nueva conversación" onclick={start} />
 			</div>
 		{/if}
 	</section>

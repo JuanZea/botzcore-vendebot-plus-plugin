@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { Companion, Input, ModelEffort, Presence, Thread } from '@botzcore/ui';
+	import { Companion, Input, Presence, Thread } from '@botzcore/ui';
 	import LoaderCircle from '@lucide/svelte/icons/loader-circle';
 	import Inbox from '#lib/components/Inbox.svelte';
 	import Link from '#lib/components/Link.svelte';
@@ -8,7 +8,9 @@
 	import { codexName, efforts, getModels, modelOf, ofCodex } from '#lib/models.svelte.ts';
 	import { getReady } from '#lib/ready.svelte.ts';
 	import { faceOf } from '#lib/seen.svelte.ts';
-	import type { Bot, Talk } from '../../kit.ts';
+	import type { Bot, Effort, Talk } from '../../kit.ts';
+	import { modelAs } from '../../botzcore/chat/models.ts';
+	import Options from '../../botzcore/chat/Options.svelte';
 
 	// Una conversación con un bot, como en botzcore: lo dicho (Thread), el bot sobre la caja (Companion), que actúa lo que
 	// pasa (Presence), la caja de escribir (Input) y, bajo ella, con qué responde (ModelEffort). Las piezas son las de
@@ -27,6 +29,18 @@
 		const listed = models.codex(replier?.id).map(({ alias, name }) => ({ id: alias, name }));
 		return listed.some((one) => one.id === bot.model) ? listed : [{ id: bot.model, name: ofCodex(bot.model) ? codexName(bot.model) : 'Codex' }, ...listed];
 	});
+
+	// Los de cada cuenta que hay, para saber con cuál responde si se le cambia de cuenta.
+	$effect(() => {
+		for (const one of ready.bodies ?? []) models.ask(one.id);
+	});
+	/** Pasa a responder como otra cuenta, como en botzcore: con el modelo que tiene, si esa cuenta lo ofrece, o con el habitual de su programa. */
+	async function move(body: string) {
+		const to = ready.bodies?.find((one) => one.id === body);
+		const otherwise = to && models.told(body) ? modelAs(models.catalog(body, to.harness), to.harness, bot.model, models.hidden) : undefined;
+		await go.bots.body(bot.id, body);
+		if (otherwise && otherwise !== bot.model) await go.bots.model(bot.id, otherwise);
+	}
 
 	const face = $derived(faceOf(bot));
 	const presence = new Presence();
@@ -143,18 +157,18 @@
 			{:else}
 				<span class="truncate text-xs text-muted">Responde {bot.name}</span>
 			{/if}
-			<ModelEffort
+			<!-- Con qué responde, cuánto piensa y como qué cuenta: el mismo control que en botzcore (botzcore/chat/Options.svelte). -->
+			<Options
 				model={bot.model}
-				models={codex ? codexModels : models.of(replier?.id).map(({ alias, name }) => ({ id: alias, name }))}
-				nameOf={(alias) => (codex ? (ofCodex(alias) ? codexName(alias) : 'Codex') : modelOf(alias).name)}
-				hidden={codex ? [] : models.hidden}
+				catalog={models.catalog(replier?.id, replier?.harness ?? 'claude')}
+				bodies={ready.bodies ?? []}
+				body={replier}
+				hidden={models.hidden}
 				effort={bot.effort}
-				{efforts}
-				label={codex ? 'Modelo y esfuerzo: Codex' : 'Modelo y esfuerzo: Claude Code'}
-				absentNote="Claude Code no lo ofrece en este equipo"
-				onmodel={(model) => go.bots.model(bot.id, model)}
-				oneffort={(effort) => go.bots.effort(bot.id, effort as (typeof efforts)[number]['id'])}
-				onhide={codex ? undefined : (hidden) => models.hide(hidden)}
+				onchoose={(model) => go.bots.model(bot.id, model)}
+				onthink={(effort) => go.bots.effort(bot.id, effort as Effort)}
+				onhide={(hidden) => models.hide(hidden)}
+				onbody={move}
 			/>
 		</div>
 	</footer>

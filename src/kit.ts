@@ -88,10 +88,29 @@ export type Kit = {
 		/** Has one in the bin gone for good. */
 		purge(bot: string, session: string): Promise<void>;
 	};
+	/**
+	 * What botzcore hands its apps to talk to it with (client.js), whole, and the person's engines as it reached them:
+	 * what the views of @botzcore/ui that every app of botzcore shows alike are told by (Máquinas, Cuenta). Told once
+	 * loaded, and again when it changes. What it gives back stops it.
+	 */
+	door: { watch(heard: (door: Door) => void): () => void };
 	/** Whoever came in: at botzcore, which is where the session is, and good at each of its apps. */
+	/** The logo of a business, as Plus keeps it of the person at botzcore: a small picture as a data address. None, until they choose one. */
+	logo: {
+		get(place: string): Promise<string | undefined>;
+		put(place: string, picture: string): Promise<void>;
+		drop(place: string): Promise<void>;
+	};
+	/** Which bot is the main one, in charge of selling: its id, as Plus keeps it of the person at botzcore. None, until they say one. */
+	main: {
+		get(): Promise<string | undefined>;
+		put(bot: string): Promise<void>;
+	};
 	account: {
 		/** Leaves: the session ends at botzcore and at each of its apps, and the page goes to where one comes in. */
 		leave(): Promise<void>;
+		/** Who came in, as botzcore's door says: what they come in with, and whether this botzcore is theirs. Nobody, where it does not say. */
+		who(): Promise<{ email: string; owner: boolean } | undefined>;
 	};
 	/** La bóveda del motor que guarda sus datos, mientras esté en línea. */
 	vault(): VaultAccess | undefined;
@@ -161,6 +180,8 @@ export type Kit = {
 		logged(heard: (ended: Logged) => void): () => void;
 		/** The models the program of a body says it answers with: none, where it does not say. */
 		models(body: string): Promise<string[]>;
+		/** The same, with all the program says of each: what it calls it, and the levels it takes. */
+		offered(body: string): Promise<Offered[]>;
 		/** The models the person left out of where a bot's model is chosen, for all their bots (in botzcore too). */
 		hidden(): Promise<string[]>;
 		/** Leaves those out from now on, and no others. */
@@ -168,7 +189,7 @@ export type Kit = {
 	};
 	/**
 	 * Where the person's data are kept (their bots, and what each app keeps of them), and the copies there are of them
-	 * on their machines: what botzcore's own settings show, in the shape @botzcore/ui's view of them takes (`DataView`).
+	 * on their machines: what botzcore's own settings show, in the shape @botzcore/ui's view of them takes (`FeatureCard`, `DataCopies`).
 	 * What an engine does on its own word is done from here. Moving them is done at botzcore, and each place they
 	 * could go says so (`hinders`).
 	 */
@@ -206,7 +227,7 @@ export type DataCard = {
 /** A place data could go (@botzcore/ui: `DataMachine`): `hinders` says what stands in the way, in the place of how it stands. */
 export type DataPlace = { id: string; name: string; sign: DataSign; system?: string; on: boolean; hinders?: string };
 
-/** Where the person's data are and the copies of them, as @botzcore/ui's `DataView` takes them. */
+/** Where the person's data are and the copies of them, as the pieces of @botzcore/ui take them (`FeatureCard`, `Row`, `DataCopies`). */
 export type Data = {
 	/** Where their bots are: none, where there is no place to show, and `missing` says why. */
 	keeper?: DataCard;
@@ -321,6 +342,9 @@ export type Device = {
 /** A program that answers, with hands of its own. */
 export type Harness = 'claude' | 'codex' | 'copilot';
 
+/** One of the models a program says it answers with: the name it knows it by, what it calls it to people where it says, and how much it can be told to think, least first, where it says. */
+export type Offered = { id: string; name: string | null; efforts: string[] };
+
 /** A body: a program that answers with an account, on the machine, which a bot answers as. */
 export type Body = {
 	id: string;
@@ -398,3 +422,6 @@ export type Binned = {
 	/** How the first thing said in it begins, to tell it by. */
 	began: string | null;
 };
+
+/** botzcore's client and the engines it reached (shell/botzcore.d.ts). */
+export type Door = { client: typeof import('./shell/botzcore'); lines: import('./shell/botzcore').Engines };

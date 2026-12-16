@@ -17,7 +17,15 @@
 		const paged = plugging.at('page');
 		const own = nav.map((group) => ({ ...group, items: group.items.map((item) => (item.soon && paged.some((one) => one.id === item.path) ? { ...item, soon: false } : item)) }));
 		const others = paged.filter((one) => !allItems.some((item) => item.path === one.id));
-		return others.length ? [...own, { title: 'Plugins', items: others.map((one) => ({ path: one.id, label: one.name, icon: Puzzle })) }] : own;
+		// Pocas cosas, y solo las que hay: lo que aún no está hecho no se lista; lo de cada día va arriba, sus plugins en
+		// medio, y lo que se monta una vez (integraciones y ajustes), al final.
+		const made = own.flatMap((group) => group.items).filter((item) => !item.soon);
+		const last = ['integraciones', 'ajustes'];
+		return [
+			{ items: made.filter((item) => !last.includes(item.path)) },
+			...(others.length ? [{ title: 'Plugins', items: others.map((one) => ({ path: one.id, label: one.name, icon: Puzzle })) }] : []),
+			{ items: made.filter((item) => last.includes(item.path)) }
+		];
 	});
 </script>
 

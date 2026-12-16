@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Button } from '@botzcore/ui';
 	import LogIn from '@lucide/svelte/icons/log-in';
 	import Mark from './Mark.svelte';
 	import { getGo } from '#lib/go.ts';
@@ -19,7 +20,7 @@
 				<h1 class="text-xl font-semibold tracking-tight">VendeBot</h1>
 				<p class="text-muted">Entra con tu cuenta de botzcore para ver tus negocios y tus bots.</p>
 			</div>
-			<button class="btn btn-primary h-10 w-full justify-center text-base" onclick={() => go.bots.enter()}><LogIn class="size-4" /> Entrar</button>
+			<Button look="primary" icon={LogIn} label="Entrar" class="h-10 w-full justify-center text-base" onclick={() => go.bots.enter()} />
 		{/if}
 	</div>
 </div>

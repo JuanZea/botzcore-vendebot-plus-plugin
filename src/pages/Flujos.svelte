@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Button } from '@botzcore/ui';
 	import { SvelteFlow, Background, Controls, MiniMap, type Node, type Edge } from '@xyflow/svelte';
 	import Plus from '@lucide/svelte/icons/plus';
 	import Play from '@lucide/svelte/icons/play';
@@ -34,7 +35,7 @@
 	<aside class="flex min-h-0 flex-col border-line lg:border-r">
 		<div class="flex items-center justify-between p-3">
 			<h2 class="font-semibold">Flujos</h2>
-			<button class="btn btn-primary h-7 px-2 text-xs"><Plus class="size-3.5" /> Nuevo</button>
+			<Button look="primary" icon={Plus} label="Nuevo" class="h-7 px-2 text-xs" />
 		</div>
 		<ul class="flex flex-col gap-1 px-2 pb-2">
 			{#each flows as f (f.id)}
@@ -58,8 +59,8 @@
 	<section class="flex min-h-[32rem] flex-col">
 		<header class="flex items-center gap-2 border-b border-line px-4 py-2.5">
 			<p class="flex-1 font-medium">{flows.find((f) => f.id === selected)?.name}</p>
-			<button class="btn"><Play class="size-4" /> Probar</button>
-			<button class="btn btn-primary">Publicar</button>
+			<Button look="bordered" icon={Play} label="Probar" />
+			<Button look="primary" label="Publicar" />
 		</header>
 		<div class="min-h-0 flex-1">
 			<SvelteFlow bind:nodes bind:edges {nodeTypes} fitView proOptions={{ hideAttribution: true }}>

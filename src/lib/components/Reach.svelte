@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Button } from '@botzcore/ui';
 	import Mark from '#lib/components/Mark.svelte';
 	import { getGo } from '#lib/go.ts';
 	import type { Standing } from '../../kit.ts';
@@ -13,14 +14,14 @@
 	<div class="cutout flex min-h-56 flex-col items-center justify-center gap-3 text-muted">
 		<Mark class="pressed-mark size-20" />
 		<p class="font-medium text-ink">Tus bots viven en botzcore</p>
-		<button class="btn btn-primary" onclick={() => go.bots.enter()}>Entrar en botzcore</button>
+		<Button look="primary" label="Entrar en botzcore" onclick={() => go.bots.enter()} />
 	</div>
 {:else if standing === 'unasked'}
 	<!-- El navegador no deja a una página hablar con este equipo hasta que la persona lo permite: lo pregunta al pulsar. -->
 	<div class="cutout flex min-h-56 flex-col items-center justify-center gap-3 text-muted">
 		<Mark class="pressed-mark size-20" />
 		<p class="font-medium text-ink">Conecta Vendebot con tu motor de botzcore</p>
-		<button class="btn btn-primary" onclick={() => go.bots.allow()}>Conectar</button>
+		<Button look="primary" label="Conectar" onclick={() => go.bots.allow()} />
 	</div>
 {:else if standing === 'away'}
 	<div class="cutout flex min-h-56 flex-col items-center justify-center gap-2 text-muted">

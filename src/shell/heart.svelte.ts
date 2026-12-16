@@ -115,7 +115,7 @@ interface Engine extends Pick<CoreEngine, 'sealing' | 'secrets' | 'keepSecret' |
 	logout(body: string): Promise<Given<Body[]>>;
 	/** The last login of a body there to end. */
 	readonly logged?: Logged;
-	models(body: string): Promise<Given<{ id: string; name: string | null }[]>>;
+	models(body: string): Promise<Given<{ id: string; name: string | null; efforts?: string[] }[]>>;
 	chosen(): Promise<Given<{ hidden: string[] }>>;
 	/** What each bot has in the bin, by its id, as last told: those asked after here (`bin.look`). */
 	readonly bins: Record<string, Binned[]>;
@@ -150,6 +150,9 @@ export type Listed = { id: string; name: string; description: string; version: s
 
 /** What only the app can do for a plugin's part (botzcore: app/src/client/plugins.ts, `Placing`). */
 export type Placing = Pick<BotzcoreKit, 'open' | 'close' | 'go' | 'changed'>;
+
+/** All of client.js, as botzcore types it. */
+export type Door = typeof import('./botzcore');
 
 type Client = {
 	/** The plugins there are for this app, and which of them its person has on: nothing, where nobody is in. */
@@ -223,6 +226,8 @@ class Heart {
 	/** The session the last `session.begin` began. */
 	#begun?: Session;
 	#client?: Client;
+	/** That same client, whole and as botzcore types it (botzcore.d.ts), once loaded: what the views of @botzcore/ui are told by. */
+	#loaded = $state.raw<Door>();
 	/** Their plugins for vendebot, as botzcore last listed them; and the parts of those that are on, by id, once fetched. */
 	#plugins = $state.raw<Listed[]>([]);
 	readonly #parts = new SvelteMap<string, { ui?: string; parts: PluginParts }>();
@@ -280,6 +285,7 @@ class Heart {
 			});
 		});
 		this.#client = client;
+		this.#loaded = client as unknown as Door;
 		this.#engines = engines;
 		void this.list();
 	}
@@ -345,6 +351,12 @@ class Heart {
 		const there = this.#talks.get(key(bot, id));
 		if (there) there.name = name;
 		else this.#talks.set(key(bot, id), watched<Talk>({ bot, session: id, name, created, spoken: [], read: false }));
+	}
+
+	/** What botzcore hands its apps (client.js) with the engines it reached, for the views that are told by it whole (Máquinas, Cuenta): none until loaded. */
+	get door(): { client: Door; lines: Door['Engines']['prototype'] } | undefined {
+		const [client, lines] = [this.#loaded, this.#engines];
+		return client && lines ? { client, lines: lines as unknown as Door['Engines']['prototype'] } : undefined;
 	}
 
 	/** The engines themselves, as botzcore's client has them: for what tells where their data are (data.svelte.ts). None until reached for. */
@@ -551,6 +563,11 @@ class Heart {
 	models = async (body: string): Promise<string[]> => {
 		const got = await this.#open().models(body);
 		return 'given' in got ? got.given.map((one) => one.id) : [];
+	};
+	/** The same, with what the program calls each and the levels it takes. */
+	offered = async (body: string): Promise<{ id: string; name: string | null; efforts: string[] }[]> => {
+		const got = await this.#open().models(body);
+		return 'given' in got ? got.given.map(({ id, name, efforts }) => ({ id, name, efforts: efforts ?? [] })) : [];
 	};
 	/** The models their person left out of where a bot's model is chosen, for all their bots, as botzcore keeps them. */
 	hidden = async (): Promise<string[]> => Heart.#given(await this.#open().chosen()).hidden;

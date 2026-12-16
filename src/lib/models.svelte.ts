@@ -1,5 +1,6 @@
 import { getContext, setContext } from 'svelte';
-import type { Effort } from '../kit.ts';
+import type { Effort, Harness, Offered } from '../kit.ts';
+import { catalogOf as catalogued, type Model as Catalogued } from '../botzcore/chat/models.ts';
 import type { Go } from './go.ts';
 
 // Con qué responden los bots: los modelos de Claude Code, como los llama botzcore (ui/chat/models.ts allá), y los que
@@ -64,6 +65,8 @@ export const usual = 'sonnet';
 export class Models {
 	/** Los que dice el programa de cada cuerpo que se preguntó, por el cuerpo. */
 	#said = $state<Record<string, string[]>>({});
+	/** Lo mismo, con todo lo que el programa dice de cada uno: cómo lo llama y cuánto puede pensar. */
+	#offered = $state<Record<string, Offered[]>>({});
 	#asking = new Set<string>();
 	/** Los que la persona dejó fuera del menú, para todos sus bots (también en botzcore). */
 	hidden = $state<string[]>([]);
@@ -77,6 +80,11 @@ export class Models {
 	/** Los modelos con que responde un cuerpo de Claude Code: los que dijo su programa, o los que botzcore conoce. */
 	of(body?: string): Model[] {
 		return catalogOf((body && this.#said[body]) || []);
+	}
+
+	/** Los modelos con que responde un cuerpo, como los ofrece botzcore bajo la caja (botzcore/chat/models.ts): con sus niveles. */
+	catalog(body: string | undefined, harness: Harness): Catalogued[] {
+		return catalogued(body ? this.#offered[body] : undefined, harness);
 	}
 
 	/** Si el programa de ese cuerpo ya dijo qué modelos tiene (aunque sea ninguno): no, mientras se le pregunta. */
@@ -101,8 +109,11 @@ export class Models {
 		if (!body || this.#asking.has(body)) return;
 		this.#asking.add(body);
 		this.#go.machine
-			.models(body)
-			.then((models) => (this.#said[body] = models))
+			.offered(body)
+			.then((models) => {
+				this.#offered[body] = models;
+				this.#said[body] = models.map((one) => one.id);
+			})
 			// No se le pudo preguntar: ninguno, y se le vuelve a preguntar la próxima vez.
 			.catch(() => {
 				this.#said[body] = [];

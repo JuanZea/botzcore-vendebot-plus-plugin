@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Button } from '@botzcore/ui';
 	import Via from './Via.svelte';
 	import TalkActivity from './TalkActivity.svelte';
 	import { shown } from '../shown.svelte.ts';
@@ -124,7 +125,7 @@
 
 		<!-- Lo que hace: sus conversaciones. -->
 		<Tabs.Content value="activity" class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 pt-3 pb-3">
-			<button class="btn w-full justify-center" onclick={onbegin}><Plus class="size-4" /> Nueva conversación</button>
+			<Button look="bordered" icon={Plus} label="Nueva conversación" class="w-full justify-center" onclick={onbegin} />
 			{#if problem}<p class="text-xs text-problem" role="alert">{problem}</p>{/if}
 			<ul class="flex flex-col gap-1">
 				{#each talks as t (t.session)}
@@ -146,8 +147,8 @@
 						{#if ending === t.session}
 							<div class="flex flex-wrap items-center justify-end gap-2 px-2 py-1.5">
 								<span class="mr-auto min-w-0 text-xs text-muted">¿Terminarla?</span>
-								<button class="btn" onclick={() => (ending = undefined)}>No</button>
-								<button class="btn btn-danger" onclick={() => end(t.session)}>Terminar</button>
+								<Button look="bordered" label="No" onclick={() => (ending = undefined)} />
+								<Button look="bordered" tone="danger" label="Terminar" onclick={() => end(t.session)} />
 							</div>
 						{:else if t.replying === undefined}
 							<button class="icon-btn absolute top-1.5 right-1.5 pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 focus:opacity-100" onclick={() => (ending = t.session)} aria-label="Terminar conversación" title="Terminar (va a la papelera 30 días)"><Trash class="size-3.5" /></button>
@@ -169,7 +170,7 @@
 						<Pencil class="edit size-3.5" />
 					</button>
 				{:else}
-					<button class="btn w-full justify-center" onclick={onsettings}><ScrollText class="size-4" /> Escribir cómo vende</button>
+					<Button look="bordered" icon={ScrollText} label="Escribir cómo vende" class="w-full justify-center" onclick={onsettings} />
 				{/if}
 			</section>
 		</Tabs.Content>

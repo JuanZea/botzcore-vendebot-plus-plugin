@@ -7,3 +7,10 @@ export async function leave(): Promise<void> {
 	if (!response?.ok) throw new Error('No se pudo salir. Prueba de nuevo.');
 	location.assign('/');
 }
+
+/** Quién entró, como lo dice la puerta de botzcore: con qué entra, y si este botzcore es suyo. Nadie, donde no lo dice. */
+export async function who(): Promise<{ email: string; owner: boolean } | undefined> {
+	const response = await fetch('/door/account', { cache: 'no-store' }).catch(() => null);
+	if (!response?.ok || !response.headers.get('content-type')?.includes('application/json')) return undefined;
+	return (await response.json()) as { email: string; owner: boolean };
+}

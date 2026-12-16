@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Button } from '@botzcore/ui';
 	import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right';
 	import Bot from '@lucide/svelte/icons/bot';
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
@@ -61,7 +62,7 @@
 		<div class="flex flex-wrap items-center gap-2">
 			{#if standing === 'unasked'}
 				<!-- El navegador no deja a una página hablar con este equipo hasta que la persona lo permite: lo pregunta al pulsar. -->
-				<button class="btn" onclick={() => go.bots.allow()}>Conectar</button>
+				<Button look="bordered" label="Conectar" onclick={() => go.bots.allow()} />
 			{/if}
 			<a class="btn btn-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink" href={whole()}>Abrir <ArrowUpRight class="size-3.5" /></a>
 		</div>

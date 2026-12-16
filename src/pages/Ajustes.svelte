@@ -1,8 +1,10 @@
 <script lang="ts">
 	import { Tabs } from '@ark-ui/svelte/tabs';
-	import { Segments, SettingsDialog as Shell } from '@botzcore/ui';
+	import { Button, Segments, SettingsDialog as Shell } from '@botzcore/ui';
 	import { appearance } from '@botzcore/ui/look';
+	import { resize, sizeNow, sizes } from '#lib/size.ts';
 	import Database from '@lucide/svelte/icons/database';
+	import ExternalLink from '@lucide/svelte/icons/external-link';
 	import Ellipsis from '@lucide/svelte/icons/ellipsis';
 	import Laptop from '@lucide/svelte/icons/laptop';
 	import Palette from '@lucide/svelte/icons/palette';
@@ -11,12 +13,13 @@
 	import User from '@lucide/svelte/icons/user';
 	import Vault from '@lucide/svelte/icons/vault';
 	import { getGo } from '#lib/go.ts';
-	import { getPlacing } from '#lib/places.svelte.ts';
 	import { getReady } from '#lib/ready.svelte.ts';
 	import { getSeeing } from '#lib/seen.svelte.ts';
 	import DataSection from '../botzcore/data/DataSection.svelte';
 	import BodiesSection from '../botzcore/providers/BodiesSection.svelte';
 	import type { Asked, Found } from '../botzcore/providers/provided.ts';
+	import AccountSection from '../botzcore/settings/AccountSection.svelte';
+	import MachinesSection from '../botzcore/settings/MachinesSection.svelte';
 	import PluginsSection from '../botzcore/settings/PluginsSection.svelte';
 	import VaultSection from '../botzcore/vault/VaultSection.svelte';
 	import type { Device, Harness, Logged } from '../kit.ts';
@@ -27,7 +30,6 @@
 	let { open: shown, section, onclose }: { open: boolean; section?: string; onclose: () => void } = $props();
 	const go = getGo();
 	const seeing = getSeeing();
-	const placing = getPlacing();
 	// Lo que cambie aquí de con qué responden, lo sabe el resto de Plus.
 	const ready = getReady();
 	const connected = $derived(seeing.open);
@@ -52,27 +54,9 @@
 		if (shown) current = asked ?? first;
 	});
 
-	// Máquinas: sus equipos con motor, como los lista botzcore, y cómo está cada uno, preguntado mientras se mira.
+	// Máquinas: sus equipos con motor, como los lista botzcore: aquí solo para decir en cuál responden sus bots.
 	let devices = $state<Device[]>([]);
 	$effect(() => go.machine.watch((now) => (devices = now)));
-	const online = $derived(devices.filter((one) => one.online).length);
-	$effect(() => {
-		if (!shown || current !== 'machines') return;
-		// Otra vez cuando una línea se abre: leído aquí para que así sea.
-		void online;
-		go.machine.gauge();
-		const again = setInterval(() => go.machine.gauge(), 5_000);
-		return () => clearInterval(again);
-	});
-	const percent = (part: number) => `${Math.round(part)}%`;
-	const gigas = (bytes: number) => `${(bytes / 1024 ** 3).toLocaleString('es', { maximumFractionDigits: 1 })} GB`;
-	const osName = (os: string) => ({ windows: 'Windows', macos: 'macOS', linux: 'Linux' })[os] ?? os;
-	let allowing = $state(false);
-	async function allow() {
-		allowing = true;
-		await go.bots.allow().catch(() => {});
-		allowing = false;
-	}
 
 	// Proveedores: los cuerpos de la máquina que guarda sus datos, que es donde responden sus bots.
 	let found = $state<Found>();
@@ -138,24 +122,12 @@
 		{ value: '0.625', label: 'Suaves' },
 		{ value: '1.25', label: 'Redondas' }
 	] as const;
+	// Y qué tan grande se ve todo: botones, menús y letras.
+	let size = $state(sizeNow());
 	let radius = $state(String(appearance.valueOf('radius')));
 	function round(to: string) {
 		appearance.show('radius', Number(to));
 		appearance.keep({ ...appearance.told(), radius: Number(to) });
-	}
-
-	// Cuenta: con la que se entró, que es la de botzcore; y salir.
-	let leaving = $state(false);
-	let trouble = $state('');
-	async function leave() {
-		leaving = true;
-		trouble = '';
-		try {
-			await go.account.leave();
-		} catch (wrong) {
-			trouble = wrong instanceof Error ? wrong.message : 'No se pudo salir.';
-			leaving = false;
-		}
 	}
 </script>
 
@@ -168,62 +140,7 @@
 
 	{#snippet panes()}
 		<Tabs.Content value="machines" class="settings-pane">
-			<section class="settings-part">
-				<h3 class="settings-heading">Máquinas</h3>
-				<p class="settings-description">Tus equipos con el motor de botzcore, que es quien guarda tus bots y los hace responder.</p>
-				{#if devices.length}
-					<ul class="machines">
-						{#each devices as device (device.id)}
-							{@const gauges = device.online ? device.gauges : undefined}
-							<li class="machine">
-								<div class="machine-top">
-									<span class="machine-icon"><Laptop size={16} strokeWidth={1.75} /></span>
-									<div class="settings-row-what">
-										<p class="settings-row-name">{device.name}</p>
-										<p class="settings-row-aside">{[osName(device.os), device.version && `motor ${device.version}`, device.data && 'guarda tus datos'].filter(Boolean).join(' · ')}</p>
-									</div>
-									<span class="state" data-on={device.online}>{device.online ? 'En línea' : 'Sin conexión'}</span>
-								</div>
-								<div class="gauges" data-shown={Boolean(gauges)}>
-									{#if gauges}
-										<div class="gauge">
-											<p class="gauge-name">Procesador</p>
-											<p class="gauge-value">{percent(gauges.busy)}</p>
-											<div class="bar"><i style:width={percent(gauges.busy)}></i></div>
-											<p class="gauge-aside">{gauges.cores} hilos</p>
-										</div>
-										{#each [{ name: 'Memoria', room: gauges.memory }, { name: 'Disco', room: gauges.disk }] as { name, room } (name)}
-											{#if room}
-												{@const full = percent((room.used / room.all) * 100)}
-												<div class="gauge">
-													<p class="gauge-name">{name}</p>
-													<p class="gauge-value">{full}</p>
-													<div class="bar"><i style:width={full}></i></div>
-													<p class="gauge-aside">{gigas(room.used)} de {gigas(room.all)}</p>
-												</div>
-											{/if}
-										{/each}
-									{/if}
-								</div>
-							</li>
-						{/each}
-					</ul>
-				{:else if seeing.seen.standing === 'unasked'}
-					<!-- El navegador no deja a una página hablar con este equipo hasta que la persona lo permite. -->
-					<ul class="settings-rows">
-						<li class="settings-row">
-							<span class="settings-row-icon"><Laptop size={16} strokeWidth={1.75} /></span>
-							<div class="settings-row-what">
-								<p class="settings-row-name">Este equipo</p>
-								<p class="settings-row-aside">Dale permiso a esta página para hablar con su motor</p>
-							</div>
-							<button type="button" class="settings-button primary" disabled={allowing} onclick={allow}>Conectar</button>
-						</li>
-					</ul>
-				{:else}
-					<p class="settings-note">{seeing.seen.standing === 'away' ? 'No se alcanza ningún motor. Enciéndelo en tu equipo, o instálalo desde botzcore.' : 'Preguntando a botzcore por tus máquinas…'}</p>
-				{/if}
-			</section>
+			<MachinesSection shown={shown && current === 'machines'} />
 		</Tabs.Content>
 
 		<Tabs.Content value="providers" class="settings-pane">
@@ -265,25 +182,19 @@
 						</div>
 						<Segments bind:value={radius} options={corners} label="Esquinas" onchange={round} />
 					</li>
+					<li class="settings-row">
+						<div class="settings-row-what">
+							<p class="settings-row-name">Tamaño</p>
+							<p class="settings-row-aside">De los botones, los menús y las letras</p>
+						</div>
+						<Segments bind:value={size} options={sizes} label="Tamaño" onchange={resize} />
+					</li>
 				</ul>
 			</section>
 		</Tabs.Content>
 
 		<Tabs.Content value="account" class="settings-pane">
-			<section class="settings-part">
-				<h3 class="settings-heading">Cuenta</h3>
-				<p class="settings-description">Con la que entraste en botzcore, que es la misma en todas sus apps.</p>
-				<ul class="settings-rows">
-					<li class="settings-row">
-						<div class="settings-row-what">
-							<p class="settings-row-name">{placing.known?.account ?? '…'}</p>
-							<p class="settings-row-aside">Salir cierra la sesión en botzcore y en todas sus apps</p>
-						</div>
-						<button type="button" class="settings-button" disabled={leaving} onclick={leave}>Salir</button>
-					</li>
-				</ul>
-				{#if trouble}<p class="settings-note" role="alert">{trouble}</p>{/if}
-			</section>
+			<AccountSection shown={shown && current === 'account'} />
 		</Tabs.Content>
 
 		<Tabs.Content value="more" class="settings-pane">
@@ -296,116 +207,17 @@
 							<p class="settings-row-name">Mudar tus datos</p>
 							<p class="settings-row-aside">Llevar tus bots y lo que guardan a otro equipo tuyo o a un almacén</p>
 						</div>
-						<a class="settings-button" href={go.botzcore('settings/data')} target="_blank" rel="noreferrer">Abrir</a>
+						<Button size="small" look="bordered" icon={ExternalLink} label="Abrir" href={go.botzcore('settings/data')} target="_blank" rel="noreferrer" />
 					</li>
 					<li class="settings-row">
 						<div class="settings-row-what">
 							<p class="settings-row-name">Ajustes de botzcore</p>
 							<p class="settings-row-aside">Se abren en otra pestaña</p>
 						</div>
-						<a class="settings-button" href={go.botzcore('settings')} target="_blank" rel="noreferrer">Abrir</a>
+						<Button size="small" look="bordered" icon={ExternalLink} label="Abrir" href={go.botzcore('settings')} target="_blank" rel="noreferrer" />
 					</li>
 				</ul>
 			</section>
 		</Tabs.Content>
 	{/snippet}
 </Shell>
-
-<style>
-	/* Las máquinas, como las pinta Vendebot sin Plus (src/settings/Settings.svelte en su repositorio). */
-	.machines {
-		display: flex;
-		flex-direction: column;
-		gap: 0.75rem;
-		margin-top: 1rem;
-	}
-	.machine {
-		border: 1px solid var(--color-line);
-		border-radius: var(--round-md);
-		background: var(--color-card);
-		overflow: hidden;
-	}
-	.machine-top {
-		display: flex;
-		align-items: center;
-		gap: 0.75rem;
-		padding: 0.75rem 0.875rem;
-	}
-	.machine-icon {
-		display: grid;
-		place-items: center;
-		width: 2rem;
-		height: 2rem;
-		border: 1px solid var(--color-line);
-		border-radius: var(--round-sm);
-		color: var(--color-muted);
-	}
-	.state {
-		margin-left: auto;
-		display: inline-flex;
-		align-items: center;
-		gap: 0.4rem;
-		font-size: 0.75rem;
-		color: var(--color-muted);
-		white-space: nowrap;
-		transition: color 0.3s var(--ease-fluid);
-	}
-	.state::before {
-		content: '';
-		width: 0.4rem;
-		height: 0.4rem;
-		border-radius: 50%;
-		background: currentColor;
-		opacity: 0.6;
-	}
-	.state[data-on='true'] {
-		color: var(--color-good);
-	}
-	.gauges {
-		display: grid;
-		grid-template-columns: repeat(3, 1fr);
-		border-top: 1px solid transparent;
-		max-height: 0;
-		opacity: 0;
-		transition:
-			max-height 0.4s var(--ease-fluid),
-			opacity 0.4s var(--ease-fluid),
-			border-color 0.4s var(--ease-fluid);
-	}
-	.gauges[data-shown='true'] {
-		max-height: 8rem;
-		opacity: 1;
-		border-top-color: var(--color-line);
-	}
-	.gauge {
-		padding: 0.75rem 0.875rem;
-	}
-	.gauge + .gauge {
-		border-left: 1px solid var(--color-line);
-	}
-	.gauge-name,
-	.gauge-aside {
-		font-size: 0.75rem;
-		color: var(--color-muted);
-	}
-	.gauge-value {
-		font-size: 1.125rem;
-		font-weight: 600;
-		margin: 0.15rem 0 0.4rem;
-		font-variant-numeric: tabular-nums;
-	}
-	.bar {
-		height: 3px;
-		border-radius: 2px;
-		background: var(--color-line);
-		margin-bottom: 0.4rem;
-		overflow: hidden;
-	}
-	.bar i {
-		display: block;
-		height: 100%;
-		background: var(--color-ink);
-		border-radius: inherit;
-		transition: width 0.6s var(--ease-fluid);
-	}
-</style>

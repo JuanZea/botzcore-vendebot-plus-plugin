@@ -14,7 +14,7 @@
 	"devDependencies": {
 		"@ark-ui/svelte": "^5.25.2",
 		"@botzcore/cli": "^0.5.0",
-		"@botzcore/ui": "^0.16.0",
+		"@botzcore/ui": "^0.30.0",
 		"@lucide/svelte": "^1.88.0",
 		"@sveltejs/vite-plugin-svelte": "^7.3.3",
 		"@tailwindcss/vite": "^4.3.5",

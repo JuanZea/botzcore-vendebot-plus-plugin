@@ -22,7 +22,7 @@
  * como `--plus-rem`, para que se vea con las medidas con que se diseñó.
  */
 .plus {
-	--plus-rem: 14px;
+	--plus-rem: var(--plus-size, 14px);
 	--side: 15rem;
 	--plus-bar: 3.25rem;
 

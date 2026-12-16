@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { EnvironmentProvider } from '@ark-ui/svelte';
+	import MessageSquare from '@lucide/svelte/icons/message-square';
+	import PanelLeft from '@lucide/svelte/icons/panel-left';
 	import X from '@lucide/svelte/icons/x';
 	import { tick } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
@@ -7,6 +9,8 @@
 	import Sidebar from '#lib/components/Sidebar.svelte';
 	import Topbar from '#lib/components/Topbar.svelte';
 	import { setGo, type Go } from '#lib/go.ts';
+	import { Logo, setLogo } from '#lib/logo.svelte.ts';
+	import { Main, setMain } from '#lib/main.svelte.ts';
 	import { Models, setModels } from '#lib/models.svelte.ts';
 	import { allItems, sectionOf } from '#lib/nav.ts';
 	import { Placing, setPlacing } from '#lib/places.svelte.ts';
@@ -33,8 +37,13 @@
 	// Si pueden responder: si hay una cuenta de Claude con sesión donde responden.
 	setReady(new Ready(kit, seeing));
 	setModels(new Models(kit));
+	// Cuál de sus bots está a cargo de las ventas.
+	setMain(new Main(kit));
 	// Sus negocios, y en cuál está.
-	setPlacing(new Placing(kit));
+	const placing = new Placing(kit);
+	setPlacing(placing);
+	// El logo del negocio en que está.
+	setLogo(new Logo(kit, placing));
 	// Sus plugins para Vendebot: cada uno, con su página donde la dirección es su nombre.
 	const plugging = new Plugging(kit);
 	setPlugging(plugging);
@@ -82,6 +91,19 @@
 	const Page = $derived(pages[section as keyof typeof pages]);
 	// Lo que no es de Plus puede ser de un plugin encendido: su página.
 	const plugin = $derived(section in pages ? undefined : plugging.paged(section));
+
+	// Junto a la página de un plugin, donde hay sitio, la conversación con el bot principal: se le habla mientras se ve
+	// lo que el plugin enseña (su navegador, su bandeja). Se cierra y se abre, y se recuerda.
+	const roomy = new MediaQuery('(width >= 80rem)');
+	const besideKept = 'vendebot-plus-chat-beside';
+	let beside = $state(localStorage.getItem(besideKept) !== 'closed');
+	$effect(() => localStorage.setItem(besideKept, beside ? 'open' : 'closed'));
+	// Y ahí lo que el plugin enseña es lo primero: el menú de Plus se recoge en un canto estrecho, de donde se vuelve a
+	// sacar (y se recuerda), para que su pantalla tenga casi todo el ancho.
+	const menuKept = 'vendebot-plus-plugin-menu';
+	let menu = $state(localStorage.getItem(menuKept) === 'open');
+	$effect(() => localStorage.setItem(menuKept, menu ? 'open' : 'closed'));
+	const tucked = $derived(!!plugin && roomy.current && !menu);
 </script>
 
 <svelte:window onkeydown={(event) => {
@@ -97,7 +119,7 @@
 {:else}
 <div class="plus plus-screen relative flex">
 	<!-- Lateral fijo en escritorio -->
-	<div class="hidden w-[var(--side)] shrink-0 lg:block">
+	<div class={['hidden w-[var(--side)] shrink-0', !tucked && 'lg:block']}>
 		<Sidebar {path} />
 	</div>
 
@@ -114,7 +136,10 @@
 	{/if}
 
 	<div class="flex min-w-0 flex-1 flex-col" inert={open && !desktop.current}>
-		<Topbar onmenu={openMenu} menuOpen={open} bind:menuButton title={item?.label ?? plugin?.name ?? 'VendeBot'} />
+		<!-- En Inicio, en Bots y en la página de un plugin, donde hay lateral, no hay barra: solo la conversación. El tema se cambia en la barra de Vendebot. En el móvil sigue, que de ella sale el menú. -->
+		<div class={section === '' || section === 'bots' || section === 'pendientes' || plugin ? 'lg:hidden' : 'contents'}>
+			<Topbar onmenu={openMenu} menuOpen={open} bind:menuButton title={item?.label ?? plugin?.name ?? 'VendeBot'} />
+		</div>
 		<main class="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-y-contain">
 			{#if Page}
 				{#if Page === Bots}
@@ -125,7 +150,23 @@
 					<Page />
 				{/if}
 			{:else if plugin}
-				{#key plugin.id}<PluginPlace id={plugin.id} place="page" path={view.split('/').filter(Boolean).slice(1).join('/')} />{/key}
+				<div class="flex h-full min-h-0">
+					{#if roomy.current}
+						<!-- El canto: qué se ve junto a lo del plugin. Cada botón dice si lo suyo está a la vista. -->
+						<div class="flex shrink-0 flex-col gap-1 border-r border-line p-1.5" role="toolbar" aria-label="Qué se ve junto a {plugin.name}" aria-orientation="vertical">
+							<button class="icon-btn" class:on={menu} aria-pressed={menu} onclick={() => (menu = !menu)} aria-label={menu ? 'Recoger el menú' : 'Mostrar el menú'} title={menu ? 'Recoger el menú' : 'Mostrar el menú'}><PanelLeft class="size-4" /></button>
+							<button class="icon-btn" class:on={beside} aria-pressed={beside} onclick={() => (beside = !beside)} aria-label={beside ? 'Ocultar la conversación' : 'Conversar con tu bot aquí al lado'} title={beside ? 'Ocultar la conversación' : 'Conversar con tu bot aquí al lado'}><MessageSquare class="size-4" /></button>
+						</div>
+						{#if beside}
+							<aside class="flex w-[22rem] shrink-0 flex-col border-r border-line" aria-label="Conversación con tu bot">
+								<Inicio beside />
+							</aside>
+						{/if}
+					{/if}
+					<div class="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-y-contain">
+						{#key plugin.id}<PluginPlace id={plugin.id} place="page" path={view.split('/').filter(Boolean).slice(1).join('/')} />{/key}
+					</div>
+				</div>
 			{:else}
 				<Seccion label={item?.label} />
 			{/if}
@@ -135,3 +176,11 @@
 <Ajustes open={settings} section={path.split('/').filter(Boolean)[1]} onclose={() => kit.open(behind)} />
 {/if}
 </EnvironmentProvider>
+
+<style>
+	/* En el canto, el botón de lo que está a la vista se ve pulsado. */
+	.on {
+		background-color: color-mix(in oklab, var(--color-ink) 8%, transparent);
+		color: var(--color-ink);
+	}
+</style>

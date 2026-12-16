@@ -2,7 +2,7 @@ import { theme } from '@botzcore/ui/look';
 import { speaks, type Data, type Kit } from '../kit.ts';
 import { kept } from './data.svelte.ts';
 import { closures } from './closures.ts';
-import { leave } from './door.ts';
+import { leave, who } from './door.ts';
 import { heart } from './heart.svelte.ts';
 import { at } from './home.ts';
 import { inbox } from './inbox.svelte.ts';
@@ -86,7 +86,20 @@ export function made(kit: BotzcoreKit): Kit {
 			restore: (bot, session) => heart.restore(bot, session),
 			purge: (bot, session) => heart.purge(bot, session)
 		},
-		account: { leave: () => leave() },
+		door: {
+			watch: (heard) => {
+				void heart.start();
+				return $effect.root(() => {
+					$effect(() => {
+						const door = heart.door;
+						if (door) heard(door);
+					});
+				});
+			}
+		},
+		account: { leave: () => leave(), who: () => who() },
+		logo: { get: (place) => kit.kept.get(`logo-${place}`), put: (place, picture) => kit.kept.put(`logo-${place}`, picture), drop: (place) => kit.kept.drop(`logo-${place}`) },
+		main: { get: () => kit.kept.get('main-bot'), put: (bot) => kit.kept.put('main-bot', bot) },
 		vault: makeVault(),
 		places: {
 			watch: (heard) =>
@@ -137,6 +150,7 @@ export function made(kit: BotzcoreKit): Kit {
 					});
 				}),
 			models: (body) => heart.models(body),
+			offered: (body) => heart.offered(body),
 			hidden: () => heart.hidden(),
 			hide: (hidden) => heart.hide(hidden)
 		},

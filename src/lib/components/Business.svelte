@@ -1,4 +1,7 @@
 <script lang="ts">
+	import { Button } from '@botzcore/ui';
+	import ImageIcon from '@lucide/svelte/icons/image';
+	import Trash from '@lucide/svelte/icons/trash-2';
 	import Check from '@lucide/svelte/icons/check';
 	import ChevronsUpDown from '@lucide/svelte/icons/chevrons-up-down';
 	import Pencil from '@lucide/svelte/icons/pencil';
@@ -6,6 +9,7 @@
 	import Users from '@lucide/svelte/icons/users';
 	import Mark from './Mark.svelte';
 	import { getGo } from '#lib/go.ts';
+	import { getLogo } from '#lib/logo.svelte.ts';
 	import { getPlacing } from '#lib/places.svelte.ts';
 	import { getSeeing } from '#lib/seen.svelte.ts';
 
@@ -54,6 +58,15 @@
 		void doing(() => go.places.make(fresh.trim()));
 	}
 
+	// El logo del negocio en que se está: una imagen que la persona elige, guardada reducida.
+	const logo = getLogo();
+	let picking = $state<HTMLInputElement>();
+	function picked() {
+		const file = picking?.files?.[0];
+		if (picking) picking.value = '';
+		if (file) void doing(() => logo.set(file));
+	}
+
 	const focused = (node: HTMLInputElement) => node.focus();
 </script>
 
@@ -66,9 +79,13 @@
 
 <div class="relative">
 	<button class="btn btn-ghost h-11 w-full justify-start gap-2.5 px-2" onclick={() => (open ? shut() : (open = true))} aria-haspopup="menu" aria-expanded={open}>
-		<span class="grid size-8 place-items-center rounded-[var(--round-md)] bg-ink text-card shadow-[inset_0_1px_0_rgb(255_255_255/0.18),0_2px_6px_-2px_rgb(0_0_0/0.4)]">
-			<Mark class="size-5" />
-		</span>
+		{#if logo.src && !out}
+			<img class="size-8 shrink-0 rounded-[var(--round-md)] bg-card object-contain shadow-[inset_0_0_0_1px_var(--color-line)]" src={logo.src} alt="" />
+		{:else}
+			<span class="grid size-8 place-items-center rounded-[var(--round-md)] bg-ink text-card shadow-[inset_0_1px_0_rgb(255_255_255/0.18),0_2px_6px_-2px_rgb(0_0_0/0.4)]">
+				<Mark class="size-5" />
+			</span>
+		{/if}
 		<span class="flex min-w-0 flex-col items-start leading-tight">
 			<span class="font-semibold">VendeBot</span>
 			<span class="max-w-full truncate text-xs text-muted">{out ? 'Sin entrar' : placing.name}</span>
@@ -88,7 +105,7 @@
 				{#if id && renaming === id}
 					<form class="flex gap-1.5 px-1 py-1" onsubmit={(event) => rename(event, id)}>
 						<input use:focused class="field min-w-0 flex-1" bind:value={name} maxlength="60" disabled={busy} aria-label="Nombre del negocio" />
-						<button class="btn btn-primary" disabled={busy || !name.trim()}>Guardar</button>
+						<Button look="primary" type="submit" label="Guardar" disabled={busy || !name.trim()} />
 					</form>
 				{:else}
 					<div class="group flex items-center">
@@ -115,10 +132,15 @@
 			{#if making}
 				<form class="flex gap-1.5 px-1 py-1" onsubmit={make}>
 					<input use:focused class="field min-w-0 flex-1" bind:value={fresh} maxlength="60" placeholder="Nombre del negocio" disabled={busy} aria-label="Nombre del negocio nuevo" />
-					<button class="btn btn-primary" disabled={busy || !fresh.trim()}>{busy ? 'Creando…' : 'Crear'}</button>
+					<Button look="primary" type="submit" label={busy ? 'Creando…' : 'Crear'} disabled={busy || !fresh.trim()} />
 				</form>
 			{:else}
 				<button class="item" role="menuitem" disabled={busy} onclick={() => ((making = true), (renaming = undefined))}><Plus class="size-4 text-muted" /> Nuevo negocio</button>
+			{/if}
+			{#if placing.owned}
+				<input bind:this={picking} class="hidden" type="file" accept="image/*" onchange={picked} />
+				<button class="item" role="menuitem" disabled={busy} onclick={() => picking?.click()}><ImageIcon class="size-4 text-muted" /> {logo.src ? 'Cambiar el logo' : 'Poner el logo'} de {placing.name}</button>
+				{#if logo.src}<button class="item" role="menuitem" disabled={busy} onclick={() => void doing(() => logo.clear())}><Trash class="size-4 text-muted" /> Quitar el logo</button>{/if}
 			{/if}
 			<a class="item" role="menuitem" href={go.botzcore('settings/environments')} target="_blank" rel="noreferrer"><Users class="size-4 text-muted" /> Equipo e invitaciones</a>
 

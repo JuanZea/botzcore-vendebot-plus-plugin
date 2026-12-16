@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { Input, Presence } from '@botzcore/ui';
+	import { Button, Input, Presence } from '@botzcore/ui';
 	import ImageIcon from '@lucide/svelte/icons/image';
 	import Pencil from '@lucide/svelte/icons/pencil';
 	import Send from '@lucide/svelte/icons/send';
@@ -127,9 +127,9 @@
 			<p class="offer-head">{bot.name} propone contestar</p>
 			<div class="offer-text">{@render said(pieces(via.suggested.text))}</div>
 			<div class="acts">
-				<button class="btn btn-ghost" type="button" disabled={sending} onclick={() => reach('dismiss')}><X class="size-4" /> Descartar</button>
-				<button class="btn btn-ghost" type="button" disabled={sending} onclick={() => (text = via.suggested!.text)}><Pencil class="size-4" /> Editar</button>
-				<button class="btn" type="button" disabled={sending || !via.sends} onclick={() => reach('approve')}><Send class="size-4" /> Enviar</button>
+				<Button look="plain" icon={X} label="Descartar" type="button" disabled={sending} onclick={() => reach('dismiss')} />
+				<Button look="plain" icon={Pencil} label="Editar" type="button" disabled={sending} onclick={() => (text = via.suggested!.text)} />
+				<Button look="bordered" icon={Send} label="Enviar" type="button" disabled={sending || !via.sends} onclick={() => reach('approve')} />
 			</div>
 		</div>
 	{/if}
@@ -350,7 +350,7 @@
 			gap: 0.25rem;
 		}
 
-		.acts .btn {
+		.acts :global(.settings-button) {
 			padding-inline: 0.375rem;
 		}
 	}

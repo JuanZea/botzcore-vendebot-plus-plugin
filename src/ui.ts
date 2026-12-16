@@ -1,3 +1,4 @@
+import { sized } from './lib/size.ts';
 import { mount, unmount } from 'svelte';
 import plus from './plus.css?inline';
 import App from './App.svelte';
@@ -53,6 +54,7 @@ const parts: { page(into: HTMLElement, kit: BotzcoreKit, path: string): () => vo
 		atop.className = 'plus plus-atop';
 		root.append(target, atop);
 		into.append(host);
+		sized(host);
 		(globalThis as { __vendebotPlusAtop?: HTMLElement }).__vendebotPlusAtop = atop;
 		// Con dirección propia, entero; en una caja de quien lo muestra (sus ajustes), un vistazo y por dónde abrirlo entero.
 		const go = made(kit);

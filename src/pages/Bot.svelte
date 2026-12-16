@@ -1,10 +1,12 @@
 <script lang="ts">
+	import { Button } from '@botzcore/ui';
 	import Via from '#lib/components/Via.svelte';
 	import { shown } from '../lib/shown.svelte.ts';
 	import { tick } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import PanelRight from '@lucide/svelte/icons/panel-right';
 	import Plus from '@lucide/svelte/icons/plus';
+	import Star from '@lucide/svelte/icons/star';
 	import Link from '#lib/components/Link.svelte';
 	import Mark from '#lib/components/Mark.svelte';
 	import BotFace from '#lib/components/BotFace.svelte';
@@ -12,6 +14,7 @@
 	import Chat from '#lib/components/Chat.svelte';
 	import { Actions } from '#lib/actions.svelte.ts';
 	import { getGo } from '#lib/go.ts';
+	import { getMain } from '#lib/main.svelte.ts';
 	import { getSeeing, titleOf } from '#lib/seen.svelte.ts';
 	import BotSettings from '../botzcore/bots/BotSettings.svelte';
 	import Dock from '../botzcore/bots/Dock.svelte';
@@ -23,6 +26,9 @@
 	const go = getGo();
 	const seeing = getSeeing();
 	const actions = new Actions(go);
+	// Si es el principal, el que Inicio abre: se dice aquí, en su cabecera.
+	const main = getMain();
+	const leads = $derived(main.known && main.of(seeing.seen.bots)?.id === id);
 
 	const bot = $derived(seeing.bot(id));
 	// Uno que ya no está (eliminado aquí o en botzcore): a Bots, que abre otro, o pide crear el primero.
@@ -125,6 +131,9 @@
 						<p class="truncate font-medium">{bot.name}</p>
 						{#if open}<p class="truncate text-xs text-muted">{#if open.via}<Via via={open.via} />{' · '}{/if}{titleOf(open)}</p>{/if}
 					</div>
+					{#if main.known}
+						<button class="icon-btn" disabled={leads} aria-pressed={leads} onclick={() => void main.set(id).catch((wrong) => (problem = wrong instanceof Error ? wrong.message : 'No se pudo guardar cuál es el principal.'))} aria-label={leads ? 'Es el bot principal' : 'Hacerlo el bot principal'} title={leads ? 'Es el bot principal: el que abre Inicio' : 'Hacerlo el bot principal'}><Star class="size-4" fill={leads ? 'currentColor' : 'none'} /></button>
+					{/if}
 					<button class="icon-btn" onclick={begin} aria-label="Nueva conversación" title="Nueva conversación"><Plus class="size-4" /></button>
 					{#if !showPanel}<button class="icon-btn" bind:this={detailsButton} onclick={() => (room.current ? (panel = true) : (details = true))} aria-label="Ver detalles" title="Ver detalles"><PanelRight class="size-4" /></button>{/if}
 				</header>
@@ -136,7 +145,7 @@
 						<div class="flex h-full flex-col items-center justify-center gap-3 p-6 text-center text-muted">
 							<BotFace {bot} size={72} />
 							<p class="wrap-anywhere">Empieza una conversación con {bot.name}.</p>
-							<button class="btn btn-primary" onclick={begin}><Plus class="size-4" /> Nueva conversación</button>
+							<Button look="primary" icon={Plus} label="Nueva conversación" onclick={begin} />
 						</div>
 					{/if}
 				</div>

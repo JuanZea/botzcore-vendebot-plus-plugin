@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Switch } from '@botzcore/ui';
+	import { Button, Switch } from '@botzcore/ui';
 	import Plus from '@lucide/svelte/icons/plus';
 	import Puzzle from '@lucide/svelte/icons/puzzle';
 	import Trash from '@lucide/svelte/icons/trash-2';
@@ -76,7 +76,7 @@
 						{/if}
 						{#if plugin.added === false}
 							<!-- Uno de los que botzcore lista, que aquí aún no se añadió: añadirlo lo descarga y lo deja listo, apagado. -->
-							<button class="btn" disabled={busy === plugin.id || !placing.owned} onclick={() => doing(plugin.id, () => go.plugins.add(plugin.at))}>{busy === plugin.id ? 'Añadiendo…' : 'Añadir'}</button>
+							<Button look="bordered" label={busy === plugin.id ? 'Añadiendo…' : 'Añadir'} disabled={busy === plugin.id || !placing.owned} onclick={() => doing(plugin.id, () => go.plugins.add(plugin.at))} />
 						{:else}
 							<!-- Encendido también mientras se lee el aviso de uno de terceros: cancelarlo lo devuelve. -->
 							<Switch bind:checked={() => plugin.on || trusting === plugin.id, (on) => turn(plugin, on)} disabled={busy === plugin.id || !placing.owned} label="Encender {plugin.name}" />
@@ -85,14 +85,14 @@
 					{#if trusting === plugin.id}
 						<div class="flex flex-wrap items-center gap-2 rounded-[var(--radius)] bg-warn-soft p-3">
 							<p class="min-w-0 basis-full text-sm sm:basis-auto sm:flex-1">No es de botzcore. Encendido, puede ver y cambiar tus bots: enciéndelo solo si confías en quien lo hizo.</p>
-							<button class="btn" onclick={() => (trusting = undefined)}>Cancelar</button>
-							<button class="btn btn-primary" disabled={busy === plugin.id} onclick={() => doing(plugin.id, () => go.plugins.turn(plugin.id, true))}>Encender</button>
+							<Button look="bordered" label="Cancelar" onclick={() => (trusting = undefined)} />
+							<Button look="primary" label="Encender" disabled={busy === plugin.id} onclick={() => doing(plugin.id, () => go.plugins.turn(plugin.id, true))} />
 						</div>
 					{:else if removing === plugin.id}
 						<div class="flex flex-wrap items-center gap-2">
 							<p class="min-w-0 basis-full wrap-anywhere text-sm sm:basis-auto sm:flex-1">¿Quitar «{plugin.name}»? Se borra también lo que guardó.</p>
-							<button class="btn" onclick={() => (removing = undefined)}>Cancelar</button>
-							<button class="btn btn-danger" disabled={busy === plugin.id} onclick={() => doing(plugin.id, () => go.plugins.remove(plugin.id))}>Quitar</button>
+							<Button look="bordered" label="Cancelar" onclick={() => (removing = undefined)} />
+							<Button look="bordered" tone="danger" label="Quitar" disabled={busy === plugin.id} onclick={() => doing(plugin.id, () => go.plugins.remove(plugin.id))} />
 						</div>
 					{/if}
 				</li>
@@ -108,7 +108,7 @@
 			<label class="font-medium" for="plugin-link">Añadir por enlace</label>
 			<div class="flex gap-2">
 				<input id="plugin-link" class="field min-w-0 flex-1" bind:value={link} placeholder="https://github.com/alguien/su-plugin" maxlength="500" disabled={busy === 'add'} />
-				<button class="btn btn-primary" disabled={busy === 'add' || !link.trim()}><Plus class="size-4" /> Añadir</button>
+				<Button look="primary" type="submit" icon={Plus} label="Añadir" disabled={busy === 'add' || !link.trim()} />
 			</div>
 		</form>
 		{/if}

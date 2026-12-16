@@ -4,7 +4,7 @@ import { heart } from './heart.svelte.ts';
 
 // Where a person's data are kept, and the copies there are of them, as vendebot tells whoever draws its settings: what
 // botzcore's own settings show (botzcore: app/src/ui/settings/DataSection.svelte), found the same way, of the engines
-// and of what the cloud wrote down, and said in the shape @botzcore/ui's view of them takes (`DataView`).
+// and of what the cloud wrote down, and said in the shape @botzcore/ui's view of them takes (`FeatureCard`, `DataCopies`).
 //
 // What is done from here is what an engine does on its own word: making a copy, putting one back, taking one away,
 // opening their folder, and clearing the data. Moving them, whole or a part, is asked first of botzcore's door, which
