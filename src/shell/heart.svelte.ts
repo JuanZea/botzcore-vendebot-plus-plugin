@@ -1,243 +1,152 @@
-import { looksOwed } from '@botzcore/ui';
+import { looksOwed, type AccountPasskey, type AccountSession } from '@botzcore/ui';
 import { SvelteMap } from 'svelte/reactivity';
-import type { Bot as CoreBot, Engine as CoreEngine } from './botzcore';
-import type { BotzcoreKit, PluginParts } from './plugin.ts';
-import { route } from './route.svelte.ts';
 
-// Brought whole into Vendebot Plus from vendebot itself, where it was written (its repository, src/botzcore): Plus is a
-// plugin of botzcore's like any other, and brings all of this with it.
-//
-// botzcore, vendebot's heart: the bots vendebot shows are its person's bots in botzcore, in whichever of their engines
-// keeps their data, and a bot made here is made there. vendebot talks to those engines as botzcore does, with what
-// botzcore hands its apps for it (`/client.js`, which the worker fetches from botzcore): this only gives it somewhere
-// Svelte hears every change of, as botzcore's own app does (engine/engine.svelte.ts there).
-//
-// An engine tells an app of that app's bots alone, and botzcore of every bot: so what is made here is seen at botzcore,
-// and what is made at botzcore is not seen here.
-//
-// So with what is said with them: each conversation of vendebot is a session of one of its bots, which is vendebot's
-// alone (botzcore has its own with that bot, and does not see these). What is said in each is kept here by session,
-// for client.js keeps it by bot alone (`heard`).
+// Lo que Plus le pide a botzcore, con lo que él da a sus apps (`/client.js`): los motores de la persona, los bots del negocio y
+// lo que se habla con ellos, sus negocios y su cuenta. Son los mismos bots y los mismos chats que enseña Vendebot. Nada de aquí
+// sabe de ventas: eso es de crm/.
 
-/** A bot, as much of it as vendebot reads (botzcore: engine/protocol/Bot.ts). */
-export type Bot = Pick<CoreBot, 'id' | 'name' | 'created' | 'app' | 'rules' | 'model' | 'effort' | 'look' | 'body' | 'secrets'>;
-
-/** A body on the machine that keeps their data: a program that answers (Claude Code, Codex, Copilot) with an account, which a bot answers as (botzcore: engine/protocol/Body.ts). */
-export type Body = { id: string; name: string; harness: 'claude' | 'codex' | 'copilot'; created: number; version: string | null; signed: 'out' | 'subscription' | 'api' | 'other' | 'unknown'; plan: string | null };
-
-/**
- * A login of a body under way on that machine, which its engine runs: the page to sign in on, the code to type there
- * where there is one, and whether what that page gives is pasted back (botzcore: engine/protocol/Login.ts).
- */
-export type Login = { body: string; turn: number; page: string; code: string | null; pastes: boolean };
-
-/** How the last login of a body to end did, as its engine told: which of its logins (`turn`), and whether it is in. */
-export type Logged = { body: string; turn: number; well: boolean; at: number };
-
-/** How the engine that keeps their data stands (botzcore: engine/protocol/Standing.ts and Permit.ts), as much of it as vendebot shows. */
-export type Machine = {
-	version: string | null;
-	host: string | null;
-	os: string;
-	since: number;
-	folder: string;
-	/** Whether it works, which is whether botzcore gives it a pass, and how: `free`, for one run from its code. */
-	pass: 'free' | 'held' | 'lapsed' | 'refused' | 'unenrolled' | 'moved' | null;
-	account: string | null;
-};
-type Given<T> = { given: T } | { refused: string };
-
-/** A conversation in the bin: whole, until it is put back or its thirty days are over (botzcore: engine/protocol/Binned.ts). */
-export type Binned = { id: string; bot: string; name: string | null; created: number; trashed: number; said: number; began: string | null };
-
-/** Something said in a conversation, by its person or by the bot (botzcore: engine/protocol/Spoken.ts). */
-export type Said = { id: string; by: 'person' | 'bot'; text: string; at: number };
-
-/** A conversation with a bot: one session of it in vendebot, and what was said in it. */
-export type Talk = {
-	bot: string;
-	session: string;
-	name: string | null;
-	created: number;
-	spoken: Said[];
-	/** Whether what was said in it has been told here since the line opened. */
-	read: boolean;
-	/** What the bot has answered so far, while it answers. */
-	replying?: string;
-	/** Why it gave no answer the last time, in the person's words. */
-	why?: string;
-};
-
-/** Where an engine is reached for, as client.js has it: vendebot only hands it back. */
-type Where = object;
-type Link = 'reaching' | 'open' | 'away';
+export type BotTold = { id: string; name: string; created: number; rules: string; look?: string | null };
+export type Attached = { id: string; name: string; kind: string; size: number };
+type Spoken = { id: string; by: 'person' | 'bot'; text: string; at: number };
 type Session = { id: string; bot: string; name: string | null; created: number };
-/** What an engine tells, of what vendebot reads (botzcore: engine/protocol/Told.ts). */
+/** Lo que cuenta un motor, en lo que se lee aquí (botzcore: engine/protocol/Told.ts). */
 type Told =
 	| { tell: 'sessions'; bot: string; sessions: Session[] }
 	| { tell: 'begun'; session: Session }
-	| { tell: 'chat'; bot: string; session: string; spoken: Said[]; replying: string | null }
-	| { tell: 'said'; bot: string; session: string; spoken: Said }
+	| { tell: 'chat'; bot: string; session: string; spoken: Spoken[]; replying: string | null }
+	| { tell: 'said'; bot: string; session: string; spoken: Spoken }
 	| { tell: 'replying'; bot: string; session: string; text: string }
-	| { tell: 'replied'; bot: string; session: string; why: string | null }
-	| { tell: string };
-type Known = { where: Where; link: Link; bots: Bot[]; listed: boolean; [more: string]: unknown };
+	| { tell: 'replied'; bot: string; session: string; why: string | null };
 
-/** What vendebot uses of client.js (botzcore: app/src/client, and its types in /client.d.ts). */
-/** How much of something a machine has, and how much of it is taken, in bytes. */
-type Room = { used: number; all: number };
-
-interface Engine extends Pick<CoreEngine, 'sealing' | 'secrets' | 'keepSecret' | 'dropSecret'> {
-	readonly link: Link;
-	/** Why the line is not open, as far as is known. */
+type Where = object;
+export type Channel = { send(message: string): void; close(): void };
+interface Engine {
+	readonly link: 'reaching' | 'open' | 'away';
+	/** Por qué no está abierta la línea, si se sabe. */
 	readonly why?: string;
-	/** Reaches for it because the person said to: the browser asks them then whether this site may. */
-	connect(): Promise<string | undefined>;
-	readonly bots: Bot[];
+	readonly bots: BotTold[];
 	readonly listed: boolean;
-	readonly version?: string;
-	readonly pass?: { state: Machine['pass']; account: string | null; engine?: string | null };
-	readonly standing?: { host: string | null; os: string; since: number; folder: string };
-	/** How the machine it runs on was when it was last watched (`watch`). */
-	readonly machine?: { host: string | null; os: string; system: string | null; cores: number; busy: number; memory: Room | null; disk: Room | null };
-	/** Asks it how its machine is, which it is then known by (`machine`). */
-	watch(): Promise<unknown>;
-	/** Asks it how it stands, which it is then known by (`standing`). */
-	look(): Promise<string | undefined>;
-	bodies(): Promise<Given<Body[]>>;
-	embodied(ask: { ask: 'body.make'; name: string; harness: Body['harness'] } | { ask: 'body.remove'; body: string }): Promise<Given<Body[]>>;
-	/** Starts the login of a body there: where to sign in. How it ends is told to every app (`logged`). */
-	login(body: string, keyed: boolean): Promise<Given<Login>>;
-	paste(body: string, code: string): Promise<string | undefined>;
-	unlogin(body: string): Promise<string | undefined>;
-	/** Logs a body in with a key of its program's API, which that program keeps. The bodies there are after. */
-	key(body: string, key: string): Promise<Given<Body[]>>;
-	logout(body: string): Promise<Given<Body[]>>;
-	/** The last login of a body there to end. */
-	readonly logged?: Logged;
-	models(body: string): Promise<Given<{ id: string; name: string | null; efforts?: string[] }[]>>;
-	chosen(): Promise<Given<{ hidden: string[] }>>;
-	/** What each bot has in the bin, by its id, as last told: those asked after here (`bin.look`). */
-	readonly bins: Record<string, Binned[]>;
-	/** Asks the engine something: nothing, where it was done, or why not. */
+	connect(): Promise<string | undefined>;
+	/** Pide algo: nada si se hizo, o por qué no. */
 	ask(ask: { ask: string; [more: string]: unknown }): Promise<string | undefined>;
+	put(bot: string, file: File, held: (bytes: number) => void): Promise<Attached>;
+	/** Lo que se ve en el navegador de un bot, en directo. No todas las versiones de botzcore lo dan. */
+	watchDesktop?(bot: string, preview: boolean, receive: (data: string | Blob | Uint8Array) => void | Promise<void>, closed: (why?: string) => void): Channel;
+	desktopCommand?(bot: string, action: 'status' | 'open' | 'browser'): Promise<{ said: { assigned: boolean; running: boolean } } | { refused: string }>;
 }
-/** An engine the cloud has put down, as it lists them (botzcore: cloud/protocol.ts, `Installed`): whose, on which machine, whether it is on their line and whether it keeps their data. */
-type Installed = { id: string; own: boolean; line?: boolean; data?: boolean; host?: string; os?: string; version?: string };
-/** What the cloud last said of the engines there are: kept where Svelte hears it change, as each line's `Known` is. */
-type CloudSaid = { installed?: Installed[]; placing?: unknown; listed: number };
-
+type Installed = { id: string; own?: boolean; line?: boolean };
 interface Engines {
 	readonly own: Engine;
-	/** Those on other machines that are on the line, by what the cloud knows each by. */
-	readonly far: Map<string, Engine>;
-	/** All the cloud has put down, as it last said: nothing until it has. */
 	readonly installed: Installed[] | undefined;
-	/** The machine their data are kept on, as the cloud last said. */
+	/** La máquina que guarda sus datos, como la nombra la nube; y su motor, si se alcanza. */
 	readonly keeper: Installed | undefined;
-	/** Which one the cloud knows the engine of this machine by, once it said. */
 	readonly ownId: string | undefined;
-	/** The one that keeps their data: where their bots are asked for. */
 	readonly data: Engine | undefined;
 	open(): () => void;
 	watch(): unknown;
 }
-/** Their environments, as botzcore's door says them (botzcore: cloud/protocol.ts): which the browser is in (`in`; none, their own), those they made and those of others they are in. */
-export type Environments = { account: string; in?: string; own: { id: string; name: string }[]; joined: { id: string; name: string; owner: string; ownerName: string }[] };
-
-/** A plugin, as botzcore lists it for vendebot (botzcore: cloud/protocol.ts, `Plugged`). */
-export type Listed = { id: string; name: string; description: string; version: string; ui?: string; at: string; official: boolean; on: boolean; suggested?: boolean; added?: boolean };
-
-/** What only the app can do for a plugin's part (botzcore: app/src/client/plugins.ts, `Placing`). */
-export type Placing = Pick<BotzcoreKit, 'open' | 'close' | 'go' | 'changed'>;
-
-/** All of client.js, as botzcore types it. */
-export type Door = typeof import('./botzcore');
-
-type Client = {
-	/** The plugins there are for this app, and which of them its person has on: nothing, where nobody is in. */
-	plugins(): Promise<Listed[] | undefined>;
-	turnPlugin(id: string, on: boolean): Promise<void>;
-	addPlugin(link: string): Promise<Listed>;
-	removePlugin(id: string): Promise<void>;
-	/** A plugin's part for the page, fetched from botzcore, which checks it is the one its link says. */
-	partsOf(plugin: Pick<Listed, 'id' | 'ui'>): Promise<PluginParts | undefined>;
-	/** What botzcore gives a plugin's part, the same in each of its apps. */
-	kitOf(engines: Engines, plugin: Pick<Listed, 'id' | 'name' | 'version'>, placing: Placing): BotzcoreKit;
-	Engine: new (where: Where, means?: { known?: Known; heard?: (told: Told) => void; owed?: typeof looksOwed }) => Engine;
-	Engines: new (own: Engine, tending?: { listed?: CloudSaid; far?: Map<string, Engine>; line?: (where: Where) => Engine }) => Engines;
-	here(at?: string): Where;
-	unknown(where: Where): Known;
+export type Client = {
+	Engine: new (where: Where, means: { known: object; heard: (told: Told) => void; owed: typeof looksOwed }) => Engine;
+	Engines: new (own: Engine, tending: { listed: object; far: Map<string, Engine>; line: (where: Where) => Engine }) => Engines;
+	here(): Where;
+	unknown(where: Where): object;
+	self?(): Promise<{ since?: number }>;
+	passkeys?(): Promise<AccountPasskey[]>;
+	addPasskey?(): Promise<void>;
+	removePasskey?(id: string): Promise<void>;
+	canMakePasskeys?(): boolean;
+	openSessions?(): Promise<AccountSession[]>;
+	closeSession?(token: string): Promise<void>;
+	closeOthers?(): Promise<void>;
+	Stale?: new () => Error;
+	declined?: (wrong: unknown) => boolean;
 };
 
-/** A value Svelte hears every change of, deep: what a line knows is written into it piece by piece. */
+type Member = { email: string; name: string; since: number };
+export type Made = { id: string; name: string; since: number; principal: boolean; members: Member[] };
+export type Joined = { id: string; name: string; owner: string; ownerName: string; since: number };
+export type Environments = { in: string; own: Made[]; joined: Joined[] };
+
+/**
+ * Cómo está la conexión: aún no se sabe quién entró (`starting`), nadie (`out`), el navegador espera permiso para hablar con este
+ * equipo (`unasked`), buscando el motor (`reaching`), dentro (`open`) o sin alcanzarlo (`away`).
+ */
+export type Standing = 'starting' | 'out' | 'unasked' | 'reaching' | 'open' | 'away';
+export type Talk = { bot: string; session: string; name: string | null; created: number; spoken: Spoken[]; read: boolean; /** Lo que va contestando, mientras contesta. */ replying?: string };
+
+/** Un valor del que Svelte oye cada cambio, también por dentro. */
 function watched<T extends object>(value: T): T {
 	const kept = $state(value);
 	return kept;
 }
 
-/** Why something was not done, or a bot gave no answer, in the person's words (as botzcore says it: ui/chat). */
-function words(why: string): string {
+/** Lo que botzcore da a sus apps para hablar con los motores. Vendebot lo tiene en su puerta (`/door/client.js`); botzcore, en `/client.js`. */
+const bring = (path: string) => import(/* @vite-ignore */ new URL(path, location.origin).href) as Promise<Client>;
+
+/** Por qué algo no se hizo, en palabras de la persona. */
+export function words(why: string): string {
 	switch (why) {
 		case 'bodiless':
-			return 'No hay ningún cuerpo en la máquina donde responde este bot: créalo en botzcore, Ajustes → «Proveedores», e inicia sesión en él.';
-		case 'brainless':
-			return 'En esa máquina no está instalado el programa con el que responde este bot (Claude Code o Codex).';
 		case 'unlogged':
-			return 'El cuerpo con el que responde este bot no tiene la sesión iniciada: iníciala en botzcore, Ajustes → «Proveedores».';
+			return 'El bot no tiene una cuenta con la que responder: conéctala en botzcore, Ajustes → «Proveedores».';
+		case 'brainless':
+			return 'En la máquina del bot no está instalado el programa con el que responde.';
 		case 'mute':
 			return 'El programa que responde no dio respuesta. Inténtalo de nuevo.';
 		case 'offline':
-			return 'La máquina donde responde este bot no está conectada, o no contestó.';
-		case 'busy':
-			return 'El bot está respondiendo: espera a que termine, o páralo.';
-		case 'unsaid':
-			return 'Eso es demasiado largo para decirlo de una vez.';
-		case 'unnamed':
-			return 'Dale al bot un nombre, no muy largo.';
-		case 'missing':
-			return 'Eso ya no está en botzcore.';
-		case 'passless':
-			return 'El motor de botzcore no tiene pase ahora.';
-		case 'denied':
-			return 'No tienes permiso para hacer eso aquí.';
 		case 'away':
 			return 'El motor de botzcore no contesta ahora.';
+		case 'busy':
+			return 'El bot está con otra cosa: espera a que termine.';
+		case 'unsaid':
+			return 'Eso es demasiado largo para decirlo de una vez.';
+		case 'missing':
+			return 'Eso ya no está en botzcore.';
+		case 'denied':
+			return 'No tienes permiso para hacer eso aquí.';
+		case 'unfit':
+			return 'Ese archivo pesa más de lo que botzcore acepta.';
 		default:
 			return `botzcore no lo hizo (${why}).`;
 	}
 }
-
-/** How it stands: whoever came in is not known yet, or nobody is in, or their engines are being reached for, or are. */
-export type Standing = 'starting' | 'out' | 'unasked' | 'reaching' | 'open' | 'away';
+/** No se sabe si se hizo: se cortó la línea, o pasó demasiado tiempo. */
+export class Unsure extends Error {}
 
 const key = (bot: string, session: string) => `${bot}/${session}`;
+const said = ({ id, by, text, at }: Spoken): Spoken => ({ id, by, text, at });
+type Waiting = { from: number; done: (text: string) => void; fail: (why: Error) => void };
+
+async function door<T>(path: string, method: string, body: unknown, otherwise: string): Promise<T> {
+	const response = await fetch(path, { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).catch(() => undefined);
+	const answered = (await response?.json().catch(() => undefined)) as (T & { message?: string }) | undefined;
+	if (!response?.ok) throw new Error(answered?.message ?? otherwise);
+	return answered as T;
+}
 
 class Heart {
 	#engines = $state.raw<Engines>();
 	#out = $state(false);
 	#started?: Promise<void>;
-	/** The conversations of their bots in vendebot, by bot and session, as the engine that keeps their data told. */
+	client?: Client;
+	/** Con qué cuenta se entró. */
+	account = $state.raw<{ email: string; owner: boolean }>();
+	/** Los negocios de la persona, y en cuál está el navegador. */
+	places = $state.raw<Environments>();
 	readonly #talks = new SvelteMap<string, Talk>();
-	/** Which engine they were told by: another, and they are asked for again there. */
+	/** Qué motor las contó: si es otro, se piden de nuevo. */
 	#of?: Engine;
-	/** What was asked for on the line as it is now: once it falls, whatever was said meanwhile is asked for again. */
+	/** Lo ya pedido en la línea de ahora: si cae, se pide otra vez. */
 	readonly #asked = new Set<string>();
-	/** The session the last `session.begin` began. */
+	readonly #listed = new Set<string>();
 	#begun?: Session;
-	#client?: Client;
-	/** That same client, whole and as botzcore types it (botzcore.d.ts), once loaded: what the views of @botzcore/ui are told by. */
-	#loaded = $state.raw<Door>();
-	/** Their plugins for vendebot, as botzcore last listed them; and the parts of those that are on, by id, once fetched. */
-	#plugins = $state.raw<Listed[]>([]);
-	readonly #parts = new SvelteMap<string, { ui?: string; parts: PluginParts }>();
-	/** What botzcore knows this very plugin by, which is listed among theirs: never shown, nor placed, within itself. */
-	self?: string;
+	readonly #waiting = new Map<string, Waiting>();
 
-	/** Has the line to their engines opened, once: whoever comes in at vendebot talks to them for as long as the page is open. */
 	start(): Promise<void> {
-		this.#started ??= this.#begin();
-		return this.#started;
+		return (this.#started ??= this.#begin().catch((wrong) => {
+			this.#started = undefined;
+			throw wrong;
+		}));
 	}
 
 	async #begin(): Promise<void> {
@@ -246,499 +155,268 @@ class Heart {
 			this.#out = true;
 			return;
 		}
-		// What talks to an engine is botzcore's: an app of its hands it out at its door (`/door/client.js`, as vendebot's
-		// worker does), and botzcore itself at its own address (`/client.js`), where a plugin has a page too.
-		const from = (path: string) => import(/* @vite-ignore */ new URL(path, location.origin).href) as Promise<Client>;
-		const client = await from('/door/client.js').catch(() => from('/client.js'));
-		// What each line knows, kept where Svelte hears it change; and what it tells, heard here for what is said by session.
+		this.#out = false;
+		const who = (await account.json().catch(() => ({}))) as { email?: string; owner?: boolean };
+		this.account = { email: who.email ?? '', owner: !!who.owner };
+		const [client] = await Promise.all([
+			bring('/door/client.js').catch(() => bring('/client.js')),
+			fetch('/door/environments', { cache: 'no-store' })
+				.then((got) => (got.ok ? got.json() : undefined))
+				.then((got: Environments | undefined) => (this.places = got))
+				.catch(() => undefined)
+		]);
+		this.client = client;
 		const line = (where: Where) => {
-			// A bot made here with no look is given its own, kept with it, as botzcore does: the same face wherever it is drawn.
 			const engine: Engine = new client.Engine(where, { known: watched(client.unknown(where)), heard: (told) => this.#hear(engine, told), owed: looksOwed });
 			return engine;
 		};
-		const engines = new client.Engines(line(client.here()), { listed: watched<CloudSaid>({ listed: Date.now() }), far: new SvelteMap(), line });
+		const engines = new client.Engines(line(client.here()), { listed: watched({ listed: Date.now() }), far: new SvelteMap(), line });
 		engines.open();
 		$effect.root(() => {
 			$effect(() => void engines.watch());
-			// A page under `.localhost` is of this machine as much as one at `localhost`, and the browser lets it reach the
-			// engine here without asking the person: so it never comes to say it does, and client.js, which takes a page
-			// under `.localhost` for one of elsewhere, would wait on them each time. Reached for at once.
+			// Una página de `.localhost` es de este equipo: el navegador no pregunta, y se conecta sin esperar permiso.
 			$effect(() => {
 				if (location.hostname.endsWith('.localhost') && engines.own.why === 'unasked' && engines.own.link === 'away') void engines.own.connect();
 			});
-			// The conversations of each bot, asked for once the line is open and again each time it opens.
 			$effect(() => {
 				const engine = this.engine;
 				if (engine !== this.#of) {
 					this.#of = engine;
 					this.#talks.clear();
-				}
-				if (engine?.link !== 'open' || !engine.listed) {
 					this.#asked.clear();
-					return;
+					this.#listed.clear();
 				}
+				if (engine?.link !== 'open' || !engine.listed) return void this.#asked.clear();
 				for (const { id } of engine.bots) {
 					if (this.#asked.has(id)) continue;
 					this.#asked.add(id);
 					void engine.ask({ ask: 'session.list', bot: id });
 				}
+				// Lo que se estaba esperando cuando cayó la línea: se vuelve a mirar cómo quedó.
+				for (const at of this.#waiting.keys()) {
+					const [bot, session] = at.split('/');
+					void engine.ask({ ask: 'chat.look', bot, session });
+				}
 			});
 		});
-		this.#client = client;
-		this.#loaded = client as unknown as Door;
 		this.#engines = engines;
-		void this.list();
 	}
 
-	/** What an engine told, for the conversations: only that of the engine that keeps their data. */
 	#hear(engine: Engine, told: Told): void {
 		if (engine !== this.#engines?.data) return;
 		switch (told.tell) {
 			case 'sessions': {
-				const { bot, sessions } = told as Extract<Told, { tell: 'sessions' }>;
+				const { bot, sessions } = told;
 				const there = new Set(sessions.map(({ id }) => key(bot, id)));
 				for (const [at, talk] of this.#talks) if (talk.bot === bot && !there.has(at)) this.#talks.delete(at);
-				for (const session of sessions) {
-					this.#keep(session);
-					// What was said in each, asked for once on this line: from then on the engine tells of it as it is said.
-					const at = key(bot, session.id);
-					if (this.#asked.has(at)) continue;
-					this.#asked.add(at);
-					void engine.ask({ ask: 'chat.look', bot, session: session.id });
-				}
+				for (const session of sessions) this.#keep(session);
+				this.#listed.add(bot);
 				break;
 			}
 			case 'begun': {
-				const { session } = told as Extract<Told, { tell: 'begun' }>;
-				this.#begun = session;
-				this.#keep(session);
-				this.#asked.add(key(session.bot, session.id));
-				const talk = this.#talks.get(key(session.bot, session.id));
-				if (talk) talk.read = true;
+				this.#begun = told.session;
+				this.#keep(told.session);
+				this.#talks.get(key(told.session.bot, told.session.id))!.read = true;
 				break;
 			}
 			case 'chat': {
-				const { bot, session, spoken, replying } = told as Extract<Told, { tell: 'chat' }>;
-				const talk = this.#talks.get(key(bot, session));
-				if (talk) Object.assign(talk, { spoken: spoken.map(said), read: true, replying: replying ?? undefined });
+				const at = key(told.bot, told.session);
+				const talk = this.#talks.get(at);
+				if (talk) Object.assign(talk, { spoken: told.spoken.map(said), read: true, replying: told.replying ?? undefined });
+				if (told.replying === null && talk?.spoken.at(-1)?.by === 'bot') this.#settle(at);
 				break;
 			}
 			case 'said': {
-				const { bot, session, spoken } = told as Extract<Told, { tell: 'said' }>;
-				const talk = this.#talks.get(key(bot, session));
-				if (!talk) break;
-				if (!talk.spoken.some(({ id }) => id === spoken.id)) talk.spoken.push(said(spoken));
-				talk.why = undefined;
+				const talk = this.#talks.get(key(told.bot, told.session));
+				if (talk && !talk.spoken.some(({ id }) => id === told.spoken.id)) talk.spoken.push(said(told.spoken));
 				break;
 			}
 			case 'replying': {
-				const { bot, session, text } = told as Extract<Told, { tell: 'replying' }>;
-				const talk = this.#talks.get(key(bot, session));
-				if (talk) talk.replying = text;
+				const talk = this.#talks.get(key(told.bot, told.session));
+				if (talk) talk.replying = told.text;
 				break;
 			}
 			case 'replied': {
-				const { bot, session, why } = told as Extract<Told, { tell: 'replied' }>;
-				const talk = this.#talks.get(key(bot, session));
-				if (talk) Object.assign(talk, { replying: undefined, why: why ? words(why) : undefined });
-				break;
+				const at = key(told.bot, told.session);
+				const talk = this.#talks.get(at);
+				if (talk) talk.replying = undefined;
+				// Lo último que dijo puede llegar justo detrás.
+				setTimeout(() => this.#settle(at, told.why ?? undefined, true), 60);
 			}
 		}
 	}
+	#settle(at: string, why?: string, over = false) {
+		const waiting = this.#waiting.get(at);
+		if (!waiting) return;
+		const texts = (this.#talks.get(at)?.spoken ?? []).filter((one) => one.by === 'bot' && one.at >= waiting.from).map((one) => one.text);
+		if (!why && !texts.length && !over) return;
+		this.#waiting.delete(at);
+		// Sin cuenta o sin programa no llegó a empezar; lo demás se cortó por el camino.
+		if (why) waiting.fail(['bodiless', 'unlogged', 'brainless'].includes(why) ? new Error(words(why)) : new Unsure(words(why)));
+		else waiting.done(texts.join('\n\n'));
+	}
 
-	/** Keeps a session as a conversation, or what changed of it where it was kept. */
 	#keep({ id, bot, name, created }: Session): void {
 		const there = this.#talks.get(key(bot, id));
 		if (there) there.name = name;
 		else this.#talks.set(key(bot, id), watched<Talk>({ bot, session: id, name, created, spoken: [], read: false }));
 	}
 
-	/** What botzcore hands its apps (client.js) with the engines it reached, for the views that are told by it whole (Máquinas, Cuenta): none until loaded. */
-	get door(): { client: Door; lines: Door['Engines']['prototype'] } | undefined {
-		const [client, lines] = [this.#loaded, this.#engines];
-		return client && lines ? { client, lines: lines as unknown as Door['Engines']['prototype'] } : undefined;
-	}
-
-	/** The engines themselves, as botzcore's client has them: for what tells where their data are (data.svelte.ts). None until reached for. */
-	get lines(): unknown {
-		return this.#engines;
-	}
-
-	/** The engine their bots are asked of. */
 	get engine(): Engine | undefined {
 		return this.#engines?.data;
 	}
 
 	get standing(): Standing {
 		if (this.#out) return 'out';
-		if (!this.#engines) return 'starting';
+		const engines = this.#engines;
+		if (!engines) return 'starting';
 		const engine = this.engine;
 		if (engine?.link === 'open') return engine.listed ? 'open' : 'reaching';
-		const own = this.#engines.own;
-		if (own.link === 'reaching') return 'reaching';
-		// Until the cloud has said which engines there are, the one that keeps their data may be one of another machine,
-		// reached for over their line: it is not theirs to let anything yet.
-		if (this.#engines.installed === undefined) return 'reaching';
-		// The cloud names the one that keeps them: reached for over the line while it is on it, and away where it is not.
-		const keeper = this.#engines.keeper;
-		if (keeper && keeper.id !== this.#engines.ownId) return engine?.link === 'reaching' || (keeper.line && !engine) ? 'reaching' : 'away';
-		// The browser keeps a page from reaching this machine until the person lets it (`allow`).
-		return own.why === 'unasked' ? 'unasked' : 'away';
+		if (engines.own.link === 'reaching' || engines.installed === undefined) return 'reaching';
+		const keeper = engines.keeper;
+		if (keeper && keeper.id !== engines.ownId) return engine?.link === 'reaching' || (keeper.line && !engine) ? 'reaching' : 'away';
+		return engines.own.why === 'unasked' ? 'unasked' : 'away';
 	}
 
-	/** Reaches for the engine of this machine because the person said to: the browser asks them whether this site may. */
-	async allow(): Promise<void> {
-		await this.#engines?.own.connect();
-	}
+	/** Llega al motor de este equipo porque la persona lo pidió: el navegador le pregunta si deja. */
+	allow = async (): Promise<void> => void (await this.#engines?.own.connect());
 
-	/** Their bots in vendebot, as the engine last said. */
-	get bots(): Bot[] {
+	get bots(): BotTold[] {
 		return this.engine?.bots ?? [];
 	}
 
-	/** Their conversations in vendebot, of the bots there are: the one last spoken in first. */
-	get talks(): Talk[] {
-		const bots = new Set(this.bots.map(({ id }) => id));
-		const last = (talk: Talk) => talk.spoken.at(-1)?.at ?? talk.created;
-		return [...this.#talks.values()].filter(({ bot }) => bots.has(bot)).sort((a, b) => last(b) - last(a));
-	}
-
-	/** The engine their bots are asked of, open: or why it cannot be asked now. */
-	#open(): Engine {
+	async #do(ask: { ask: string; [more: string]: unknown }): Promise<void> {
 		const engine = this.engine;
 		if (!engine || engine.link !== 'open') throw new Error(words('away'));
-		return engine;
+		const refused = await engine.ask(ask);
+		if (refused) throw new Error(words(refused));
 	}
 
-	/** Makes a bot of vendebot in their engine. Rejects, in words for the person, where it was not made. */
-	async create(name: string): Promise<void> {
-		const refused = await this.#open().ask({ ask: 'bot.create', name });
-		if (refused) throw new Error(refused === 'denied' ? 'No tienes permiso para crear bots aquí.' : words(refused));
-	}
+	// Los bots, como los lleva botzcore: cada cambio se lo cuenta a todas sus apps.
 
-	/** Begins a conversation with one of their bots: which, once begun. */
-	async converse(bot: string, name?: string): Promise<string> {
-		this.#begun = undefined;
-		const refused = await this.#open().ask(name ? { ask: 'session.begin', bot, name } : { ask: 'session.begin', bot });
-		// Told before the ask is done (`Told::Begun`).
-		const begun = this.#begun as Session | undefined;
-		if (refused || !begun) throw new Error(words(refused ?? 'missing'));
-		return begun.id;
-	}
-
-	/** Says something to a bot in a conversation: its answer comes to that conversation as it is given. */
-	/**
-	 * Says something to a bot in one of its conversations and gives all it answers to it, once it is done. Rejects,
-	 * in words for the person, where it gave no answer. One at a time in each conversation: a bot answers one thing
-	 * said, and then the next.
-	 */
-	async asked(bot: string, session: string, text: string): Promise<string> {
-		const talk = this.#talks.get(key(bot, session));
-		if (!talk) throw new Error(words('missing'));
-		const before = talk.spoken.length;
-		await this.say(bot, session, text);
-		// It says what it answers (`said`) and then that it is done (`replied`), with why where it gave none.
-		for (let waited = 0; waited < 15 * 60_000; waited += 250) {
-			await new Promise((wait) => setTimeout(wait, 250));
-			const since = talk.spoken.slice(before);
-			const answer = since.findLast((one) => one.by === 'bot');
-			if (answer && talk.replying === undefined) return answer.text;
-			if (!answer && talk.why && since.some((one) => one.by === 'person')) throw new Error(talk.why);
+	/** Crea un bot. Su id, en cuanto el motor lo cuenta. */
+	async create(name: string): Promise<string> {
+		const before = new Set(this.bots.map(({ id }) => id));
+		await this.#do({ ask: 'bot.create', name });
+		for (let tries = 0; tries < 40; tries++) {
+			const made = this.bots.find((one) => !before.has(one.id) && one.name === name) ?? this.bots.find((one) => !before.has(one.id));
+			if (made) return made.id;
+			await new Promise((done) => setTimeout(done, 100));
 		}
-		throw new Error('El bot tardó demasiado en contestar.');
+		throw new Error(words('missing'));
 	}
-
-	async say(bot: string, session: string, text: string): Promise<void> {
-		const refused = await this.#open().ask({ ask: 'chat.say', bot, session, text });
-		if (refused) throw new Error(words(refused));
-	}
-
-	/** Stops the answer a bot is giving there: what it had said until then is kept as its answer. */
-	async stop(bot: string, session: string): Promise<void> {
-		const refused = await this.#open().ask({ ask: 'chat.stop', bot, session });
-		if (refused && refused !== 'missing') throw new Error(words(refused));
-	}
-
-	/** Ends a conversation: botzcore keeps it in its bin thirty days. */
-	async end(bot: string, session: string): Promise<void> {
-		const refused = await this.#open().ask({ ask: 'session.remove', bot, session });
-		if (refused) throw new Error(words(refused));
-	}
-
-	// A bot's settings, as botzcore has them: each told to every app once done (`Told::Bots`), so the bots show it.
-
-	/** Asks something of the engine that keeps their data that only changes something. Rejects with why not, in words for the person. */
-	async #do(ask: { ask: string; [more: string]: unknown }): Promise<void> {
-		const refused = await this.#open().ask(ask);
-		if (refused) throw new Error(words(refused));
-	}
-
 	rename = (bot: string, name: string) => this.#do({ ask: 'bot.rename', bot, name });
-	/** What it looks like, as @botzcore/ui writes it down (a Look, in JSON); or none, and it looks as one given none. */
-	look = (bot: string, look: string | null) => this.#do({ ask: 'bot.look', bot, look });
-	/** Who it is and how it is to answer, in their words: all of it, in the place of what it had. */
+	look = (bot: string, look: string) => this.#do({ ask: 'bot.look', bot, look });
 	rule = (bot: string, rules: string) => this.#do({ ask: 'bot.rule', bot, rules });
-	model = (bot: string, model: string) => this.#do({ ask: 'bot.model', bot, model });
-	effort = (bot: string, effort: string) => this.#do({ ask: 'bot.effort', bot, effort });
-	/** Has one answer as that body from now on: or as none of its choosing, which is the first there is where it answers. */
-	body = (bot: string, body: string | null) => this.#do({ ask: 'bot.body', bot, body });
-	/** Takes it away, with all that was said with it. */
 	remove = (bot: string) => this.#do({ ask: 'bot.remove', bot });
 
-	// The machine that keeps their data, and the bodies on it, which their bots answer as.
-
-	/** Gives what was given, or rejects with why not. */
-	static #given<T>(got: Given<T>): T {
-		if ('refused' in got) throw new Error(words(got.refused));
-		return got.given;
-	}
-
-	/** How the engine that keeps their data stands, asked of it now. */
-	async machine(): Promise<Machine> {
-		const engine = this.#open();
-		const refused = await engine.look();
-		if (refused || !engine.standing) throw new Error(words(refused ?? 'away'));
-		const { host, os, since, folder } = engine.standing;
-		return { version: engine.version ?? null, host, os, since, folder, pass: engine.pass?.state ?? null, account: engine.pass?.account ?? null };
-	}
-
-	/** Their machines with an engine, as the cloud lists them: which keeps their data, and which answer now. */
-	machines(): { id: string; name: string; os: string; version: string | null; online: boolean; data: boolean; gauges?: { busy: number; cores: number; memory: Room | null; disk: Room | null } }[] {
-		const engines = this.#engines;
-		if (!engines) return [];
-		const lineOf = (id: string) => (id === engines.ownId ? engines.own : engines.far.get(id));
-		const gauged = (line?: Engine) => (line?.link === 'open' && line.machine ? { busy: line.machine.busy, cores: line.machine.cores, memory: line.machine.memory, disk: line.machine.disk } : undefined);
-		const listed = (engines.installed ?? [])
-			.filter((one) => one.own)
-			.map(({ id, host, os, version, data }) => {
-				const line = lineOf(id);
-				return { id, name: host ?? line?.machine?.host ?? 'Equipo sin nombre', os: line?.machine?.system ?? os ?? '', version: line?.version ?? version ?? null, online: line?.link === 'open', data: !!data, gauges: gauged(line) };
-			});
-		// The engine of this machine that the cloud lists none of, as one run from its code: it is theirs all the same.
-		const own = engines.own;
-		if (own.link === 'open' && !listed.some((one) => one.id === engines.ownId)) {
-			listed.unshift({ id: engines.ownId ?? 'own', name: own.machine?.host ?? own.standing?.host ?? 'Este equipo', os: own.machine?.system ?? own.standing?.os ?? '', version: own.version ?? null, online: true, data: engines.data === own, gauges: gauged(own) });
+	/** La conversación con un bot que lleva ese nombre: la que hay, o una que se empieza. */
+	async #session(bot: string, name: string): Promise<string> {
+		for (let tries = 0; !this.#listed.has(bot) && tries < 50; tries++) await new Promise((done) => setTimeout(done, 100));
+		const had = [...this.#talks.values()].filter((one) => one.bot === bot && one.name === name).sort((a, b) => b.created - a.created)[0];
+		if (had) {
+			if (!had.read) await this.#do({ ask: 'chat.look', bot, session: had.session });
+			for (let tries = 0; !this.#talks.get(key(bot, had.session))?.read && tries < 50; tries++) await new Promise((done) => setTimeout(done, 100));
+			return had.session;
 		}
-		return listed;
+		this.#begun = undefined;
+		await this.#do({ ask: 'session.begin', bot, name });
+		// Se cuenta antes de darse por hecho.
+		const begun = this.#begun as Session | undefined;
+		if (!begun) throw new Error(words('missing'));
+		return begun.id;
+	}
+	talkOf = (bot: string, name: string): Talk | undefined => [...this.#talks.values()].filter((one) => one.bot === bot && one.name === name).sort((a, b) => b.created - a.created)[0];
+	/** Lo que se le ha dicho ya en esa conversación, desde donde se sepa. */
+	told = (bot: string, name: string): string[] => this.talkOf(bot, name)?.spoken.filter((one) => one.by === 'person').map((one) => one.text) ?? [];
+
+	/** Lo que cada conversación tiene por delante: un turno detrás de otro. */
+	readonly #queue = new Map<string, Promise<unknown>>();
+	/** Le dice algo a un bot en la conversación de ese nombre, y espera a que termine. Lo que contestó. */
+	turn(bot: string, name: string, text: string, how: { files?: File[]; most?: number } = {}): Promise<string> {
+		const at = key(bot, name);
+		const turn = (this.#queue.get(at) ?? Promise.resolve()).catch(() => undefined).then(() => this.#turn(bot, name, text, how));
+		this.#queue.set(at, turn);
+		void turn.catch(() => undefined).finally(() => this.#queue.get(at) === turn && this.#queue.delete(at));
+		return turn;
+	}
+	async #turn(bot: string, name: string, text: string, { files = [], most = 20 * 60_000 }: { files?: File[]; most?: number }): Promise<string> {
+		const engine = this.engine;
+		if (!engine || engine.link !== 'open') throw new Error(words('away'));
+		const session = await this.#session(bot, name);
+		const at = key(bot, session);
+		// Si aún contesta algo de antes (de otra pestaña, o de antes de recargar), se le deja acabar.
+		for (let waited = 0; this.#talks.get(at)?.replying !== undefined; waited += 500) {
+			if (waited > 5 * 60_000) throw new Error(words('busy'));
+			await new Promise((done) => setTimeout(done, 500));
+		}
+		const attached: Attached[] = [];
+		for (const file of files) attached.push(await engine.put(bot, file, () => undefined));
+		const from = this.#talks.get(at)?.spoken.at(-1)?.at ?? 0;
+		const answer = new Promise<string>((done, fail) => {
+			const over = setTimeout(() => {
+				this.#waiting.delete(at);
+				fail(new Unsure('El bot tardó demasiado en contestar.'));
+			}, most);
+			this.#waiting.set(at, { from: from + 1, done: (said) => (clearTimeout(over), done(said)), fail: (why) => (clearTimeout(over), fail(why)) });
+		});
+		answer.catch(() => undefined);
+		const refused = await engine.ask({ ask: 'chat.say', bot, session, text, ...(attached.length && { files: attached }) });
+		if (refused) {
+			this.#waiting.get(at)?.fail(new Error(words(refused)));
+			this.#waiting.delete(at);
+		}
+		return answer;
 	}
 
-	/** Asks each engine that answers how its machine is: told in `machines` once it says. */
-	gauge(): void {
-		const engines = this.#engines;
-		if (!engines) return;
-		for (const line of [engines.own, ...engines.far.values()]) if (line.link === 'open') void line.watch().catch(() => {});
-	}
-
-	bodies = async () => Heart.#given(await this.#open().bodies());
-	/** Makes a body there: logged in after, by their person (`login`). The bodies there are after. */
-	embody = async (name: string, harness: Body['harness']) => Heart.#given(await this.#open().embodied({ ask: 'body.make', name, harness }));
-	/** Takes a body off there, with its login. The bodies there are after. */
-	disembody = async (body: string) => Heart.#given(await this.#open().embodied({ ask: 'body.remove', body }));
-	/** What an engine would not do of a body's login, in words for the person: `otherwise`, where it only says it could not. */
-	static #logging<T>(got: Given<T>, otherwise: string): T {
-		if ('refused' in got) throw new Error(got.refused === 'broken' ? otherwise : got.refused === 'away' ? 'No se llega al motor de esa máquina.' : words(got.refused));
-		return got.given;
-	}
 	/**
-	 * Starts logging a body in there, which its engine runs: the page to sign in on, from wherever this page is, and
-	 * the code to type there where there is one. How it ends is told in `logged`. Rejects, in words for the person.
+	 * La pantalla de un bot, en directo: lo que se ve (imágenes) y cómo está (texto), y por dónde decirle lo que hace la persona cuando la
+	 * toma. Solo hay una a la vez en cada página.
 	 */
-	login = async (body: string, keyed: boolean): Promise<Login> => Heart.#logging(await this.#open().login(body, keyed), 'El programa no dio dónde iniciar sesión. Vuelve a intentarlo.');
-	/** Gives the login of a body under way the code its page showed. */
-	paste = async (body: string, code: string): Promise<void> => {
-		const refused = await this.#open().paste(body, code);
-		if (refused) throw new Error(refused === 'missing' ? 'Ese inicio de sesión ya terminó: empieza otro.' : refused === 'broken' ? 'No se pudo dar el código. Vuelve a intentarlo.' : words(refused));
-	};
-	/** Stops the login of a body under way: it ends not logged in. */
-	unlogin = async (body: string): Promise<void> => void (await this.engine?.unlogin(body).catch(() => undefined));
-	/** Logs a body in with a key of its program's API, kept by that program and never here. The bodies there are after. */
-	key = async (body: string, key: string): Promise<Body[]> => Heart.#logging(await this.#open().key(body, key), 'El programa no aceptó eso. Revísalo y vuelve a intentarlo.');
-	/** Logs a body out there. The bodies there are after. */
-	logout = async (body: string): Promise<Body[]> => Heart.#logging(await this.#open().logout(body), 'El programa no pudo cerrar la sesión.');
-	/** The last login of a body there to end, as its engine told every app: heard again as it changes. */
-	get logged(): Logged | undefined {
-		return this.engine?.logged;
+	screen(bot: string, receive: (data: string | Blob) => void | Promise<void>, closed: (why?: string) => void): Channel | undefined {
+		const engine = this.engine;
+		if (!engine?.watchDesktop || engine.link !== 'open') return;
+		return engine.watchDesktop(bot, false, (data) => (data instanceof Uint8Array ? undefined : receive(data)), closed);
 	}
-	/** The models the program of a body says it answers with, by the names it knows them by: none, where it does not say. */
-	models = async (body: string): Promise<string[]> => {
-		const got = await this.#open().models(body);
-		return 'given' in got ? got.given.map((one) => one.id) : [];
-	};
-	/** The same, with what the program calls each and the levels it takes. */
-	offered = async (body: string): Promise<{ id: string; name: string | null; efforts: string[] }[]> => {
-		const got = await this.#open().models(body);
-		return 'given' in got ? got.given.map(({ id, name, efforts }) => ({ id, name, efforts: efforts ?? [] })) : [];
-	};
-	/** The models their person left out of where a bot's model is chosen, for all their bots, as botzcore keeps them. */
-	hidden = async (): Promise<string[]> => Heart.#given(await this.#open().chosen()).hidden;
-	/** Leaves those out from now on, and no others. */
-	hide = (hidden: string[]) => this.#do({ ask: 'chosen.hide', hidden });
-
-	// Their businesses: each an environment of botzcore's (botzcore: cloud/environments.ts), with bots of its own, what
-	// was said with them, and whoever its owner let in. The one of their account, which is nobody else's, is their own.
-	// Which one the browser is in is botzcore's to say, for itself and for each of its apps: so going to another loads
-	// the page anew, this one and every other of this browser's.
-
-	#places = $state.raw<Environments>();
-	static #tabs = 'vendebot-business';
-
-	/** Asks botzcore how they stand. Where it does not say, what was known stays. */
-	async placed(): Promise<void> {
-		const response = await fetch('/door/environments', { cache: 'no-store' }).catch(() => undefined);
-		if (response?.ok) this.#places = (await response.json()) as Environments;
+	/** Si está encendida; con `open`, la enciende. */
+	async power(bot: string, open = false): Promise<'on' | 'off' | { why: string }> {
+		const answer = await this.engine?.desktopCommand?.(bot, open ? 'open' : 'status').catch(() => undefined);
+		if (!answer) return { why: words('away') };
+		if ('refused' in answer) return { why: words(answer.refused) };
+		return answer.said.running ? 'on' : 'off';
+	}
+	get watches(): boolean {
+		return typeof this.engine?.watchDesktop === 'function';
 	}
 
-	/** Asked once, and the other tabs of this browser followed to another business. */
-	#placing?: Promise<void>;
-	places(): Environments | undefined {
-		this.#placing ??= (() => {
-			if (typeof BroadcastChannel === 'function') new BroadcastChannel(Heart.#tabs).onmessage = () => location.assign(route.root);
-			return this.placed();
-		})();
-		return this.#places;
-	}
+	// Los negocios: cada uno es un entorno de botzcore. Pasar a otro cambia de bots, de datos y de permisos, así que la página
+	// se hace de nuevo, aquí y en las demás pestañas de Vendebot.
 
-	/** Asks the door for a change to them: how they stand from then on. Rejects, in words for the person, where it would not. */
-	static async #door(path: string, method: string, said: unknown, otherwise: string): Promise<Environments | undefined> {
-		const response = await fetch(path, { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(said) }).catch(() => undefined);
-		const answered = (await response?.json().catch(() => undefined)) as (Environments & { message?: string }) | undefined;
-		if (!response?.ok) throw new Error(answered?.message ?? otherwise);
-		return answered;
-	}
-
-	/** Goes to another business, or, with none, to their own: the page is loaded anew there, and every other tab of this browser's. */
-	async enter(environment?: string): Promise<void> {
-		await Heart.#door('/door/in', 'POST', environment ? { environment } : {}, 'No se pudo cambiar de negocio.');
+	async enter(environment: string, to: string): Promise<void> {
+		await door('/door/in', 'POST', { environment }, 'No se pudo cambiar de negocio.');
 		if (typeof BroadcastChannel === 'function') {
-			const telling = new BroadcastChannel(Heart.#tabs);
+			const telling = new BroadcastChannel('vendebot-business');
 			telling.postMessage('entered');
 			telling.close();
 		}
-		location.assign(route.root);
+		location.assign(to);
 	}
-
-	/** Makes a business of that name, housed by an engine of theirs, and goes to it. */
-	async found(name: string): Promise<void> {
-		const installed = (await (await fetch('/door/engines', { cache: 'no-store' }).catch(() => undefined))?.json().catch(() => undefined)) as { id: string; own: boolean }[] | undefined;
-		// The one their data are asked of, where it is one of theirs; else the first there is.
-		const keeper = this.engine?.pass?.engine;
+	/** Crea un negocio en un motor de la persona. Su id. */
+	async found(name: string): Promise<string> {
+		const installed = (await fetch('/door/engines', { cache: 'no-store' }).then((got) => got.json()).catch(() => undefined)) as Installed[] | undefined;
+		const keeper = this.#engines?.keeper?.id;
 		const engine = installed?.find((one) => one.own && one.id === keeper) ?? installed?.find((one) => one.own);
 		if (!engine) throw new Error('Para crear un negocio hace falta el motor de botzcore instalado en un equipo tuyo: instálalo en botzcore, Ajustes → «Máquinas».');
-		const before = new Set(this.#places?.own.map(({ id }) => id));
-		const now = await Heart.#door('/door/environments', 'POST', { name, engine: engine.id }, 'No se pudo crear el negocio.');
-		if (now) this.#places = now;
-		const made = now?.own.find(({ id }) => !before.has(id));
-		if (made) await this.enter(made.id);
+		const before = new Set(this.places?.own.map(({ id }) => id));
+		const now = await door<Environments>('/door/environments', 'POST', { name, engine: engine.id }, 'No se pudo crear el negocio.');
+		this.places = now;
+		const made = now.own.find(({ id }) => !before.has(id));
+		if (!made) throw new Error('No se pudo crear el negocio.');
+		return made.id;
 	}
-
-	/** Calls a business they made something else. */
-	async retitle(environment: string, name: string): Promise<void> {
-		const now = await Heart.#door(`/door/environments/${encodeURIComponent(environment)}`, 'PATCH', { name }, 'No se pudo cambiar el nombre.');
-		if (now) this.#places = now;
-	}
-
-	// Their plugins for vendebot: botzcore lists them, fetches each one's part for the page and keeps what it keeps.
-
-	/** Asks botzcore which there are and which are on, and fetches the parts of those that are and were not had yet. */
-	async list(): Promise<void> {
-		const client = this.#client;
-		if (!client) return;
-		const listed = (await client.plugins()) ?? [];
-		await Promise.all(
-			listed.map(async (plugin) => {
-				// Off, it is not fetched; a newer one is, by what tells it apart. Nor is this one, which is what asks.
-				if (!plugin.on || plugin.id === this.self) return void this.#parts.delete(plugin.id);
-				if (this.#parts.get(plugin.id)?.ui === plugin.ui) return;
-				const parts = await client.partsOf(plugin);
-				if (parts) this.#parts.set(plugin.id, { ui: plugin.ui, parts });
-				else this.#parts.delete(plugin.id);
-			})
-		);
-		for (const id of [...this.#parts.keys()]) if (!listed.some((one) => one.id === id)) this.#parts.delete(id);
-		this.#plugins = listed;
-	}
-
-	/** Their plugins, each with where it has something to draw, once it is on and was fetched. */
-	get plugins(): (Listed & { places: ('page' | 'bot')[] })[] {
-		return this.#plugins
-			.filter((plugin) => plugin.id !== this.self)
-			.map((plugin) => {
-				const parts = this.#parts.get(plugin.id)?.parts;
-				return { ...plugin, places: (['page', 'bot'] as const).filter((place) => typeof parts?.[place] === 'function') };
-			});
-	}
-
-	/** The parts of one that is on. */
-	parts(id: string): PluginParts | undefined {
-		return this.#parts.get(id)?.parts;
-	}
-
-	/** What botzcore gives a plugin's part, with what vendebot does for it (`placing`). */
-	kit(id: string, placing: Placing): BotzcoreKit | undefined {
-		const plugin = this.#plugins.find((one) => one.id === id);
-		return plugin && this.#client && this.#engines ? this.#client.kitOf(this.#engines, plugin, placing) : undefined;
-	}
-
-	/** Each rejects, in words for the person, where botzcore would not. */
-	turn = async (id: string, on: boolean) => {
-		await this.#client?.turnPlugin(id, on);
-		await this.list();
-	};
-	add = async (link: string) => {
-		if (!this.#client) throw new Error(words('away'));
-		await this.#client.addPlugin(link);
-		await this.list();
-	};
-	unplug = async (id: string) => {
-		await this.#client?.removePlugin(id);
-		await this.list();
-	};
-
-	// What a plugin has a bot know: lines among its rules, each marked as that plugin's by its name, which the person
-	// sees there. Theirs, and what other plugins had it know, are left as they are.
-
-	static #mark = (plugin: string) => `[${plugin}] `;
-
-	/** The lines a plugin has that bot know, as it last said. */
-	taught(plugin: string, bot: string): string[] {
-		const mark = Heart.#mark(plugin);
-		const rules = this.bots.find((one) => one.id === bot)?.rules ?? '';
-		return rules
-			.split('\n')
-			.filter((line) => line.startsWith(mark))
-			.map((line) => line.slice(mark.length));
-	}
-
-	/** Has a bot know those lines, in the place of the ones that plugin had it know before. Rejects, in words for the person, where it was not done. */
-	async teach(plugin: string, bot: string, lines: string[]): Promise<void> {
-		const mark = Heart.#mark(plugin);
-		const known = this.bots.find((one) => one.id === bot);
-		if (!known) throw new Error(words('missing'));
-		const others = known.rules.split('\n').filter((line) => !line.startsWith(mark));
-		while (others.length && !others.at(-1)?.trim()) others.pop();
-		// Each on a line of its own: what would break one is taken out of it.
-		const theirs = lines.map((line) => line.replace(/\s+/g, ' ').trim()).filter(Boolean);
-		const rules = [...others, ...theirs.map((line) => mark + line)].join('\n');
-		if (rules === known.rules) return;
-		if (rules.length > 20_000) throw new Error('No cabe: todo lo que sabe un bot, con sus reglas, tiene 20.000 letras como mucho.');
-		await this.rule(bot, rules);
-	}
-
-	// The bin of a bot in vendebot: its conversations that were ended, each kept thirty days.
-
-	/** What a bot has in the bin, asked now: the last put there first. */
-	binned = async (bot: string): Promise<Binned[]> => {
-		await this.#do({ ask: 'bin.look', bot });
-		return this.engine?.bins?.[bot]?.map((one) => ({ ...one })) ?? [];
-	};
-	/** Puts one back: in vendebot, as one more conversation of its bot. */
-	restore = (bot: string, session: string) => this.#do({ ask: 'bin.restore', bot, session });
-	/** Has one gone for good, before its days there are over. */
-	purge = (bot: string, session: string) => this.#do({ ask: 'bin.purge', bot, session });
 }
 
-/** What was said, as much of it as vendebot reads. */
-const said = ({ id, by, text, at }: Said): Said => ({ id, by, text, at });
-
-/** The one there is, for the whole page. */
 export const heart = new Heart();
+
+/** Donde está botzcore, como lo dice Vendebot en su página: ahí se llevan los equipos, los proveedores y los plugins. */
+export const botzcore = (): string | undefined => document.querySelector<HTMLMetaElement>('meta[name="botzcore"]')?.content;

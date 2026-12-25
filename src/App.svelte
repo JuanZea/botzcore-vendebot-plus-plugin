@@ -1,186 +1,280 @@
 <script lang="ts">
-	import { EnvironmentProvider } from '@ark-ui/svelte';
-	import MessageSquare from '@lucide/svelte/icons/message-square';
+	import { afterNavigate, onNavigate } from '$app/navigation';
+	import { onMount, untrack, type Component } from 'svelte';
+	import { page } from '$app/state';
+	import { Bar, ThemeToggle, Ways } from '@botzcore/ui';
+	import { rememberPress, scrollbars } from '@botzcore/ui/look';
+	import LogOut from '@lucide/svelte/icons/log-out';
 	import PanelLeft from '@lucide/svelte/icons/panel-left';
-	import X from '@lucide/svelte/icons/x';
-	import { tick } from 'svelte';
-	import { MediaQuery } from 'svelte/reactivity';
-	import Gate from '#lib/components/Gate.svelte';
-	import Sidebar from '#lib/components/Sidebar.svelte';
-	import Topbar from '#lib/components/Topbar.svelte';
-	import { setGo, type Go } from '#lib/go.ts';
-	import { Logo, setLogo } from '#lib/logo.svelte.ts';
-	import { Main, setMain } from '#lib/main.svelte.ts';
-	import { Models, setModels } from '#lib/models.svelte.ts';
-	import { allItems, sectionOf } from '#lib/nav.ts';
-	import { Placing, setPlacing } from '#lib/places.svelte.ts';
-	import { Plugging, setPlugging } from '#lib/plugged.svelte.ts';
-	import PluginPlace from '#lib/components/PluginPlace.svelte';
-	import { Ready, setReady } from '#lib/ready.svelte.ts';
-	import { Seeing, setSeeing } from '#lib/seen.svelte.ts';
-	import Inicio from './pages/Inicio.svelte';
-	import Conversaciones from './pages/Conversaciones.svelte';
-	import Pendientes from './pages/Pendientes.svelte';
+	import Search from '@lucide/svelte/icons/search';
+	import { crm } from './crm/crm.svelte';
+	import { sweep } from './crm/files';
+	import { places } from './crm/places.svelte';
+	import DealForm from './ui/DealForm.svelte';
+	import Dock from './ui/Dock.svelte';
+	import Finder from './ui/Finder.svelte';
+	import JobForm from './ui/JobForm.svelte';
+	import NewTalk from './ui/NewTalk.svelte';
+	import CallMini from './ui/CallMini.svelte';
+	import CallScreen from './ui/CallScreen.svelte';
+	import CampaignForm from './ui/CampaignForm.svelte';
+	import NewBot from './ui/NewBot.svelte';
+	import PostForm from './ui/PostForm.svelte';
+	import OrderForm from './ui/OrderForm.svelte';
+	import ProductForm from './ui/ProductForm.svelte';
+	import Consult from './ui/Consult.svelte';
+	import Sending from './ui/Sending.svelte';
+	import PlaceMenu from './ui/PlaceMenu.svelte';
+	import Settings from './ui/Settings.svelte';
+	import Side from './ui/Side.svelte';
+	import TabBar from './ui/TabBar.svelte';
+	import TopBar from './ui/TopBar.svelte';
+	import Undo from './ui/Undo.svelte';
+	import { tint } from './ui/looks.svelte';
+	import { shell } from './ui/shell.svelte';
+	import './styles/plus.css';
+	import Anuncios from './pages/Anuncios.svelte';
 	import Bots from './pages/Bots.svelte';
-	import Ajustes from './pages/Ajustes.svelte';
-	import Integraciones from './pages/Integraciones.svelte';
-	import Seccion from './pages/Seccion.svelte';
+	import Catalogo from './pages/Catalogo.svelte';
+	import Contactos from './pages/Contactos.svelte';
+	import Conversaciones from './pages/Conversaciones.svelte';
+	import Embudo from './pages/Embudo.svelte';
+	import Equipo from './pages/Equipo.svelte';
+	import Hoy from './pages/Hoy.svelte';
+	import Informacion from './pages/Informacion.svelte';
+	import Marketing from './pages/Marketing.svelte';
+	import Navegador from './pages/Navegador.svelte';
+	import Negocio from './pages/Negocio.svelte';
+	import Pedidos from './pages/Pedidos.svelte';
+	import Programadas from './pages/Programadas.svelte';
+	import Publicaciones from './pages/Publicaciones.svelte';
+	import Resultados from './pages/Resultados.svelte';
+	import type { BotzcoreKit } from './shell/plugin.ts';
+	import { botzcore, heart } from './shell/heart.svelte';
+	import { route } from './shell/route.svelte';
+	import { work } from './crm/work.svelte';
+	import { Vault } from './crm/vault';
+	import Gate from './ui/Gate.svelte';
 
-	// Vendebot Plus a página entera: su lateral, su barra y la sección que dice la dirección.
-	let { path: from, go, root }: { path: string; go: Go; root: ShadowRoot } = $props();
-	// Lo de Vendebot, leído siempre del kit que dio: cada componente lo toma del contexto.
-	const kit = new Proxy({} as Go, { get: (_, key) => go[key as keyof Go] });
-	setGo(kit);
-	// Los bots y con qué responden, una vez para todo Plus.
-	const seeing = new Seeing(kit);
-	setSeeing(seeing);
-	// Si pueden responder: si hay una cuenta de Claude con sesión donde responden.
-	setReady(new Ready(kit, seeing));
-	setModels(new Models(kit));
-	// Cuál de sus bots está a cargo de las ventas.
-	setMain(new Main(kit));
-	// Sus negocios, y en cuál está.
-	const placing = new Placing(kit);
-	setPlacing(placing);
-	// El logo del negocio en que está.
-	setLogo(new Logo(kit, placing));
-	// Sus plugins para Vendebot: cada uno, con su página donde la dirección es su nombre.
-	const plugging = new Plugging(kit);
-	setPlugging(plugging);
+	let { kit }: { kit: BotzcoreKit } = $props();
 
-	// Dónde está la página: Vendebot lo dice cada vez que cambia, sin volver a pintar Plus.
-	// svelte-ignore state_referenced_locally
-	let path = $state(from);
-	$effect(() => kit.where((now) => (path = now)));
+	const pages: Record<string, [Component, string]> = {
+		'/': [Hoy, 'Hoy'],
+		'/embudo': [Embudo, 'Embudo'],
+		'/contactos': [Contactos, 'Contactos'],
+		'/conversaciones': [Conversaciones, 'Conversaciones'],
+		'/equipo': [Equipo, 'Equipo'],
+		'/pedidos': [Pedidos, 'Pedidos'],
+		'/resultados': [Resultados, 'Resultados'],
+		'/bots': [Bots, 'Bots'],
+		'/bots/navegador': [Navegador, 'Navegador'],
+		'/bots/programadas': [Programadas, 'Tareas programadas'],
+		'/marketing': [Marketing, 'Marketing'],
+		'/marketing/anuncios': [Anuncios, 'Anuncios'],
+		'/marketing/publicaciones': [Publicaciones, 'Publicaciones'],
+		'/negocio': [Negocio, 'Negocio'],
+		'/negocio/catalogo': [Catalogo, 'Catálogo'],
+		'/negocio/informacion': [Informacion, 'Información']
+	};
+	const [Page, title] = $derived(pages[page.url.pathname] ?? pages['/']);
+	$effect(() => {
+		const was = document.title;
+		document.title = `${title} · ${kit.plugin.name}`;
+		return () => (document.title = was);
+	});
+	onMount(() => route.listen());
 
-	// En el móvil la navegación es un cajón que se abre desde la barra.
-	let open = $state(false);
-	let menuButton = $state<HTMLButtonElement>();
-	let closeButton = $state<HTMLButtonElement>();
-	const desktop = new MediaQuery('(width >= 64rem)');
-
-	async function openMenu() {
-		open = true;
-		await tick();
-		closeButton?.focus();
+	// Entrar: quién es, en qué negocio está y lo que tiene guardado. Hasta entonces no se enseña nada, para no dar por vacío lo que
+	// aún no llegó.
+	let trouble = $state('');
+	let stop: (() => void) | undefined;
+	async function open() {
+		trouble = '';
+		try {
+			await heart.start();
+			if (heart.standing === 'out') return;
+			const place = places.here.id || 'negocio';
+			await crm.begin(new Vault(kit.kept), place, places.kind);
+			stop?.();
+			stop = work.begin(kit.kept, place);
+		} catch (wrong) {
+			trouble = wrong instanceof Error ? wrong.message : 'botzcore no contestó.';
+		}
 	}
+	onMount(() => {
+		void open();
+		return () => {
+			crm.flush();
+			stop?.();
+		};
+	});
+	/** Ya se entró una vez: si se cae la línea, se sigue viendo todo, y se dice. */
+	let seen = $state(false);
+	const inside = $derived(crm.ready && !trouble && (heart.standing === 'open' || seen));
+	$effect(() => {
+		if (crm.ready && heart.standing === 'open') seen = true;
+	});
+	// Los bots son los de botzcore: lo que cambie allí se ve aquí, y lo que se cambie aquí se le cuenta.
+	$effect(() => {
+		if (!crm.ready || heart.standing !== 'open') return;
+		const told = heart.bots.map(({ id, name, rules, look, created }) => ({ id, name, rules, look, created }));
+		untrack(() => crm.meetBots(told));
+	});
+	$effect(() => {
+		if (!crm.ready || heart.standing !== 'open') return;
+		void JSON.stringify(crm.data.bots.map(({ id, name, look, rules }) => [id, name, look, rules]));
+		const timer = setTimeout(() => void crm.tellBots(), 900);
+		return () => clearTimeout(timer);
+	});
 
-	async function closeMenu(restoreFocus = true) {
-		open = false;
-		await tick();
-		if (restoreFocus) menuButton?.focus();
-	}
+	onMount(() => scrollbars.follow());
+	// Lo que cambie se guarda solo.
+	$effect(() => crm.save());
+	// Lo que falte por guardar, al irse o al pasar a otra app: en el teléfono puede no haber después.
+	$effect(() => {
+		const gone = () => document.visibilityState === 'hidden' && crm.flush();
+		addEventListener('pagehide', crm.flush);
+		document.addEventListener('visibilitychange', gone);
+		return () => (removeEventListener('pagehide', crm.flush), document.removeEventListener('visibilitychange', gone));
+	});
 
 	$effect(() => {
-		void path;
-		void desktop.current;
-		open = false;
+		if (!crm.wrong) return;
+		shell.tell(crm.wrong);
+		crm.wrong = '';
 	});
-	// Los ajustes son una ventana sobre la página en que se estaba: la dirección ajustes/… la abre, y bajo ella sigue lo de antes.
-	const settings = $derived(sectionOf(path) === 'ajustes');
-	let behind = $state('');
-	$effect(() => {
-		if (!settings) behind = path;
+	onMount(() => {
+		const timer = setTimeout(() => crm.ready && void sweep(JSON.stringify(crm.data)).catch(() => undefined), 60_000);
+		return () => clearTimeout(timer);
 	});
-	/** Lo que se ve en la página: lo de la dirección, o lo de antes mientras los ajustes están abiertos. */
-	// Si se abrió la bóveda desde un bot, queda su página debajo para que solo haya una ventana de ajustes a la vez.
-	const view = $derived(settings ? behind.replace(/^(bots\/[^/]+)\/ajustes$/, '$1') : path);
-	const section = $derived(sectionOf(view));
-	const item = $derived(allItems.find((one) => one.path === section));
-	const pages = { '': Inicio, conversaciones: Conversaciones, pendientes: Pendientes, bots: Bots, integraciones: Integraciones } as const;
-	const Page = $derived(pages[section as keyof typeof pages]);
-	// Lo que no es de Plus puede ser de un plugin encendido: su página.
-	const plugin = $derived(section in pages ? undefined : plugging.paged(section));
 
-	// Junto a la página de un plugin, donde hay sitio, la conversación con el bot principal: se le habla mientras se ve
-	// lo que el plugin enseña (su navegador, su bandeja). Se cierra y se abre, y se recuerda.
-	const roomy = new MediaQuery('(width >= 80rem)');
-	const besideKept = 'vendebot-plus-chat-beside';
-	let beside = $state(localStorage.getItem(besideKept) !== 'closed');
-	$effect(() => localStorage.setItem(besideKept, beside ? 'open' : 'closed'));
-	// Y ahí lo que el plugin enseña es lo primero: el menú de Plus se recoge en un canto estrecho, de donde se vuelve a
-	// sacar (y se recuerda), para que su pantalla tenga casi todo el ancho.
-	const menuKept = 'vendebot-plus-plugin-menu';
-	let menu = $state(localStorage.getItem(menuKept) === 'open');
-	$effect(() => localStorage.setItem(menuKept, menu ? 'open' : 'closed'));
-	const tucked = $derived(!!plugin && roomy.current && !menu);
+	onMount(() => {
+		crm.tick();
+		const timer = setInterval(() => crm.tick(), 15_000);
+		return () => clearInterval(timer);
+	});
+	$effect(() => {
+		// Si hay algo que deshacer, el aviso espera.
+		if (!crm.ran || crm.last) return;
+		shell.tell(`${crm.nameOf(crm.ran.bot)} terminó una tarea programada: mira su chat en Equipo`);
+		crm.ran = undefined;
+	});
+
+	// De estar al lado del chat a verse entero, y al revés, el navegador de un bot crece o encoge desde donde está.
+	const browses = (url?: URL) => !!url && (url.pathname === '/bots/navegador' || url.searchParams.has('ver'));
+	onNavigate(({ from, to, complete }) => {
+		if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+		if (from?.url.pathname === to?.url.pathname || !browses(from?.url) || !browses(to?.url)) return;
+		return new Promise<void>((done) => {
+			document.startViewTransition(async () => {
+				done();
+				await complete;
+			});
+		});
+	});
+
+	afterNavigate(({ from, type }) => (shell.before = type === 'link' || type === 'goto' ? from?.url : undefined));
+	// El teléfono tiñe su borde de lo que hay arriba: la barra, o el papel donde no la hay.
+	$effect(() => tint(shell.phone.current));
+
+	const aside = $derived(!!(crm.deal(shell.deal) ?? crm.order(shell.sold) ?? crm.campaign(shell.campaign) ?? crm.contact(shell.contact)));
+
+	function onkeydown(event: KeyboardEvent) {
+		rememberPress(event);
+		if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+			event.preventDefault();
+			shell.searching = !shell.searching;
+		}
+	}
 </script>
 
-<svelte:window onkeydown={(event) => {
-	if (open && event.key === 'Escape' && !event.defaultPrevented) void closeMenu();
-}} />
+<svelte:window onpointerdowncapture={rememberPress} onclickcapture={rememberPress} {onkeydown} />
 
-<!-- Las piezas de botzcore (Ark UI bajo ellas) viven en la sombra de Plus: así lo saben, para sus menús y consejos. -->
-<EnvironmentProvider value={() => root}>
-
-<!-- Sin haber entrado no se enseña Vendebot, sino por dónde se entra; y hasta saber si entró, solo su marca. -->
-{#if seeing.seen.standing === 'out' || seeing.seen.standing === 'starting'}
-	<Gate waiting={seeing.seen.standing === 'starting'} />
-{:else}
-<div class="plus plus-screen relative flex">
-	<!-- Lateral fijo en escritorio -->
-	<div class={['hidden w-[var(--side)] shrink-0', !tucked && 'lg:block']}>
-		<Sidebar {path} />
-	</div>
-
-	<!-- Cajón en móvil: una hoja que se levanta sobre la página -->
-	{#if open && !desktop.current}
-		<button class="absolute inset-0 z-40 bg-[var(--scrim)] lg:hidden" tabindex="-1" aria-label="Cerrar menú al tocar afuera" onclick={() => void closeMenu()}></button>
-		<div id="plus-menu" class="plus-drawer absolute z-50 flex flex-col rounded-[var(--radius)] bg-page shadow-[var(--paper-raised)] lg:hidden" role="dialog" aria-modal="true" aria-label="Menú de Vendebot">
-			<Sidebar {path} onnavigate={() => void closeMenu(false)}>
-				{#snippet end()}
-					<button class="icon-btn" bind:this={closeButton} aria-label="Cerrar menú" onclick={() => void closeMenu()}><X class="size-5" /></button>
-				{/snippet}
-			</Sidebar>
+<div class="plus">
+{#if !shell.phone.current || !inside}
+<Bar>
+	{#snippet start()}
+		{#if inside}
+		<button type="button" class="tool" aria-label={shell.dock ? 'Cerrar el lateral' : 'Abrir el lateral'} title={shell.dock ? 'Cerrar el lateral' : 'Abrir el lateral'} aria-expanded={shell.dock} aria-controls="lateral" onclick={() => (shell.dock = !shell.dock)}>
+			<PanelLeft size={16} strokeWidth={1.75} />
+		</button>
+		<Ways />
+		{/if}
+	{/snippet}
+	{#snippet end()}
+		{#if inside}<PlaceMenu />{/if}
+		<div class="bar-actions">
+		{#if inside}<button type="button" class="tool" aria-label="Buscar" title="Buscar (Ctrl K)" aria-keyshortcuts="Control+K" onclick={() => (shell.searching = true)}><Search size={16} strokeWidth={1.75} /></button>{/if}
+		<ThemeToggle />
+		<a class="tool" href={botzcore() ?? '/'} aria-label="Ir a botzcore" title="Ir a botzcore"><LogOut size={16} strokeWidth={1.75} /></a>
 		</div>
-	{/if}
-
-	<div class="flex min-w-0 flex-1 flex-col" inert={open && !desktop.current}>
-		<!-- En Inicio, en Bots y en la página de un plugin, donde hay lateral, no hay barra: solo la conversación. El tema se cambia en la barra de Vendebot. En el móvil sigue, que de ella sale el menú. -->
-		<div class={section === '' || section === 'bots' || section === 'pendientes' || plugin ? 'lg:hidden' : 'contents'}>
-			<Topbar onmenu={openMenu} menuOpen={open} bind:menuButton title={item?.label ?? plugin?.name ?? 'VendeBot'} />
-		</div>
-		<main class="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-y-contain">
-			{#if Page}
-				{#if Page === Bots}
-					<Bots path={view} />
-				{:else if Page === Conversaciones}
-					<Conversaciones path={view} />
-				{:else}
-					<Page />
-				{/if}
-			{:else if plugin}
-				<div class="flex h-full min-h-0">
-					{#if roomy.current}
-						<!-- El canto: qué se ve junto a lo del plugin. Cada botón dice si lo suyo está a la vista. -->
-						<div class="flex shrink-0 flex-col gap-1 border-r border-line p-1.5" role="toolbar" aria-label="Qué se ve junto a {plugin.name}" aria-orientation="vertical">
-							<button class="icon-btn" class:on={menu} aria-pressed={menu} onclick={() => (menu = !menu)} aria-label={menu ? 'Recoger el menú' : 'Mostrar el menú'} title={menu ? 'Recoger el menú' : 'Mostrar el menú'}><PanelLeft class="size-4" /></button>
-							<button class="icon-btn" class:on={beside} aria-pressed={beside} onclick={() => (beside = !beside)} aria-label={beside ? 'Ocultar la conversación' : 'Conversar con tu bot aquí al lado'} title={beside ? 'Ocultar la conversación' : 'Conversar con tu bot aquí al lado'}><MessageSquare class="size-4" /></button>
-						</div>
-						{#if beside}
-							<aside class="flex w-[22rem] shrink-0 flex-col border-r border-line" aria-label="Conversación con tu bot">
-								<Inicio beside />
-							</aside>
-						{/if}
-					{/if}
-					<div class="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-y-contain">
-						{#key plugin.id}<PluginPlace id={plugin.id} place="page" path={view.split('/').filter(Boolean).slice(1).join('/')} />{/key}
-					</div>
-				</div>
-			{:else}
-				<Seccion label={item?.label} />
-			{/if}
-		</main>
-	</div>
-</div>
-<Ajustes open={settings} section={path.split('/').filter(Boolean)[1]} onclose={() => kit.open(behind)} />
+	{/snippet}
+</Bar>
 {/if}
-</EnvironmentProvider>
+
+{#if inside}
+	{#if heart.standing !== 'open' || crm.unsaved}<p class="cut-off floating" role="status">{crm.unsaved || 'Sin conexión con botzcore. Tus bots siguen cuando vuelva.'}</p>{/if}
+	{#if !shell.phone.current}<Dock />{:else if !shell.deep}<TopBar /><TabBar />{/if}
+	<main class:docked={shell.dock} class:aside><Page /></main>
+	<Side />
+	<Finder />
+	<DealForm />
+	<JobForm />
+	<NewTalk />
+	<ProductForm />
+	<OrderForm />
+	<Sending />
+	<Consult />
+	<PostForm />
+	<CampaignForm />
+	<NewBot bind:open={() => shell.making === 'bot', (to) => (shell.making = to ? 'bot' : undefined)} />
+	<CallMini />
+	<CallScreen />
+	<Settings />
+	<Undo />
+{:else}
+	<main><Gate {trouble} onagain={() => void open()} /></main>
+{/if}
+</div>
 
 <style>
-	/* En el canto, el botón de lo que está a la vista se ve pulsado. */
-	.on {
-		background-color: color-mix(in oklab, var(--color-ink) 8%, transparent);
-		color: var(--color-ink);
+	/* La página entera, por encima de la de quien lo muestra, que solo asoma si no se ocupa. */
+	.plus {
+		position: fixed;
+		inset: 0;
+		background-color: var(--color-page);
+		overflow: clip;
+	}
+	.cut-off {
+		position: fixed;
+		z-index: 30;
+		top: calc(var(--under) + 0.5rem);
+		left: 50%;
+		max-width: calc(100vw - 2rem);
+		padding: 0.5rem 0.875rem;
+		translate: -50% 0;
+		font-size: 0.8125rem;
+		text-align: center;
+	}
+	/* Sobre el papel de la página, bajo la barra, con sitio para lo que tenga a cada lado. */
+	main {
+		position: relative;
+		z-index: 2;
+		height: 100dvh;
+		padding-top: var(--under);
+		transition: padding 320ms var(--ease-fluid);
+	}
+	@media (width >= 64rem) {
+		main {
+			padding-left: 3.75rem;
+		}
+		main.docked {
+			padding-left: calc(var(--dock) + 0.75rem);
+		}
+	}
+	@media (width >= 78rem) {
+		main.aside {
+			padding-right: 25.5rem;
+		}
 	}
 </style>

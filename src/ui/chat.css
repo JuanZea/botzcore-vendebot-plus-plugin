@@ -1,0 +1,374 @@
+/*
+ * Un chat, como en WhatsApp: quién es, el fondo de dibujitos, lo que dice cada uno y donde se escribe. Lo comparten el de un
+ * cliente (Chat.svelte) y el del equipo (Room.svelte); lo que es de uno solo se queda en su archivo.
+ */
+.talking {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+	height: 100%;
+
+	> header {
+		display: flex;
+		flex: none;
+		align-items: center;
+		gap: 0.375rem;
+		height: 3.75rem;
+		padding-inline: 1rem 0.625rem;
+		border-bottom: 1px solid var(--color-line);
+
+		& > input {
+			flex: 1;
+			min-width: 0;
+		}
+	}
+	.back {
+		display: none;
+	}
+	.person {
+		display: flex;
+		flex: 1;
+		align-items: center;
+		gap: 0.75rem;
+		min-width: 0;
+		border-radius: var(--round-md);
+		text-align: left;
+		cursor: pointer;
+
+		&:focus-visible {
+			outline: 2px solid var(--color-ink);
+			outline-offset: 2px;
+		}
+		& > span:last-child {
+			display: grid;
+			min-width: 0;
+		}
+	}
+	& .person strong {
+		font-size: 0.9375rem;
+		font-weight: 600;
+	}
+	@container (width < 44rem) {
+		.back {
+			display: grid;
+		}
+		.find {
+			display: none;
+		}
+		header {
+			padding-inline: 0.375rem;
+		}
+		.person {
+			gap: 0.5rem;
+		}
+	}
+}
+
+/* El fondo: los dibujitos, quietos detrás de lo que se desliza, del color de la temática. */
+.wall {
+	position: relative;
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-height: 0;
+	background-color: var(--wall);
+	isolation: isolate;
+
+	&::before {
+		content: '';
+		position: absolute;
+		inset: 0;
+		z-index: -1;
+		background-color: var(--doodle);
+		mask: url('./dibujos.svg') 0 0 / 35rem;
+		/* En su capa: es caro de pintar, y así se pinta una vez. */
+		will-change: transform;
+		pointer-events: none;
+	}
+
+	.thread {
+		container-type: inline-size;
+		flex: 1;
+		min-height: 0;
+		overflow-y: auto;
+		overscroll-behavior: contain;
+		/* Al subir se añaden mensajes por arriba, y de que no salte se encarga el chat. */
+		overflow-anchor: none;
+		outline: none;
+	}
+	.lines {
+		display: flex;
+		flex-direction: column;
+		justify-content: flex-end;
+		gap: 0.625rem;
+		min-height: 100%;
+		--aside: clamp(1rem, 6cqi, 4rem);
+		padding: 0.75rem var(--aside);
+	}
+	.day {
+		align-self: center;
+		margin-block: 0.25rem;
+		padding: 0.25rem 0.75rem;
+		border-radius: var(--round-md);
+		background-color: var(--theirs);
+		box-shadow: 0 1px 1px rgb(0 0 0 / 0.1);
+		color: var(--color-muted);
+		font-size: 0.75rem;
+		font-weight: 500;
+	}
+	/* Lo que está haciendo un bot aquí mismo. */
+	.busy {
+		display: flex;
+		align-items: center;
+		align-self: flex-start;
+		gap: 0.375rem;
+	}
+	.none {
+		margin-block: auto;
+		text-align: center;
+		text-wrap: balance;
+	}
+	.run {
+		display: grid;
+		gap: 0.1875rem;
+	}
+	.line:has(.trouble) {
+		flex-wrap: wrap;
+	}
+	.line {
+		position: relative;
+		display: flex;
+		align-items: center;
+		gap: 0.75rem;
+
+		&.ours .bubble {
+			margin-left: auto;
+		}
+		&.chosen::before {
+			content: '';
+			position: absolute;
+			inset: -0.125rem calc(-1 * var(--aside));
+			background-color: color-mix(in oklab, var(--accent) 18%, transparent);
+			pointer-events: none;
+		}
+	}
+	/* Al elegir varios, cada renglón se toca entero. Lo del cliente se aparta para el círculo, y lo demás no se mueve. */
+	.pick {
+		position: absolute;
+		inset: -0.125rem calc(-1 * var(--aside));
+		z-index: 2;
+		display: flex;
+		align-items: center;
+		padding-left: calc(var(--aside) - 0.125rem);
+		cursor: pointer;
+		outline-offset: -2px;
+
+		&:focus-visible {
+			outline: 2px solid var(--color-ink);
+		}
+		& > span {
+			display: grid;
+			place-items: center;
+			width: 1.375rem;
+			height: 1.375rem;
+			border-radius: 50%;
+			background-color: var(--color-card);
+			box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--color-ink) 45%, transparent);
+			color: transparent;
+			transition:
+				background-color 160ms var(--ease-fluid),
+				scale 220ms var(--ease-fluid);
+		}
+		&[aria-checked='true'] > span {
+			background-color: var(--accent);
+			box-shadow: none;
+			color: var(--on-accent);
+			scale: 1.06;
+		}
+	}
+	.line:not(.ours) > :is(.bubble, .beside) {
+		transition: translate 260ms var(--ease-fluid);
+	}
+	.lines.choosing {
+		& .line:not(.ours) > :is(.bubble, .beside) {
+			translate: 2rem 0;
+		}
+		& .more {
+			display: none;
+		}
+		& .draft {
+			opacity: 0.5;
+		}
+	}
+	.bubble {
+		--ground: var(--theirs);
+		position: relative;
+		max-width: min(85%, 34rem);
+		padding: 0.375rem 0.5rem 0.375rem 0.625rem;
+		border-radius: var(--bubble);
+		background-color: var(--ground);
+		box-shadow: 0 1px 1px rgb(0 0 0 / 0.13);
+		font-size: 0.90625rem;
+		line-height: 1.375rem;
+
+		/* El pico, en el primero de los seguidos, por el lado de quien lo dice. */
+		&.tail {
+			border-top-left-radius: 0;
+
+			&::before {
+				content: '';
+				position: absolute;
+				top: 0;
+				right: 100%;
+				width: 0.5rem;
+				height: 0.75rem;
+				background-color: var(--ground);
+				clip-path: polygon(0 0, 100% 0, 100% 100%);
+			}
+		}
+	}
+	.ours .bubble {
+		--ground: var(--ours);
+
+		&.tail {
+			border-top-left-radius: var(--bubble);
+			border-top-right-radius: 0;
+
+			&::before {
+				right: auto;
+				left: 100%;
+				clip-path: polygon(0 0, 100% 0, 0 100%);
+			}
+		}
+	}
+	.called {
+		align-self: center;
+		width: fit-content;
+		margin-inline: auto;
+		display: flex;
+		align-items: center;
+		gap: 0.375rem;
+	}
+	/* Con una foto, un mapa o un producto, la burbuja es su marco. */
+	.bubble.framed {
+		padding: 0.1875rem;
+
+		& .words {
+			padding: 0.25rem 0.375rem 0.125rem 0.4375rem;
+		}
+		& .bot {
+			padding-left: 0.4375rem;
+		}
+	}
+	/* Sin palabras, la hora va donde acaba lo que hay. */
+	.bubble.silent .words {
+		min-height: 1rem;
+	}
+	.bubble.silent .meta {
+		margin-top: 0;
+	}
+	/* Un sticker va sin burbuja, y su hora, en una pastilla. */
+	.bubble.bare {
+		padding: 0;
+		background: none;
+		box-shadow: none;
+
+		&::before {
+			display: none;
+		}
+		& .meta {
+			height: 1.25rem;
+			padding-inline: 0.5rem;
+			border-radius: 999px;
+			background-color: var(--ground);
+		}
+	}
+	/* Donde se escribe, con lo demás que se puede enviar a su lado. */
+	.writes {
+		display: flex;
+		align-items: flex-end;
+		gap: 0.375rem;
+
+		& > .chat-entry {
+			flex: 1;
+			min-width: 0;
+		}
+		& > .bring {
+			flex: none;
+			width: 2.5rem;
+			height: 2.5rem;
+			margin-bottom: 0.1875rem;
+			border-radius: 50%;
+			background-color: var(--surface);
+			color: var(--color-ink);
+		}
+	}
+	.words {
+		display: flow-root;
+		overflow-wrap: anywhere;
+		white-space: pre-wrap;
+	}
+	/* Lo que no llegó al cliente: por qué, y qué hacer. */
+	.trouble {
+		display: flex;
+		flex: 0 0 100%;
+		flex-wrap: wrap;
+		justify-content: flex-end;
+		gap: 0 0.75rem;
+		margin-block: 0.25rem;
+		padding-left: 20%;
+		color: var(--color-problem);
+		font-size: 0.75rem;
+		line-height: 1.125rem;
+		text-align: right;
+		text-wrap: pretty;
+
+		& button {
+			min-height: 1.5rem;
+			color: var(--color-ink);
+			font-weight: 600;
+			cursor: pointer;
+		}
+	}
+	.unsent {
+		color: var(--color-problem);
+	}
+	.meta {
+		display: inline-flex;
+		float: right;
+		align-items: center;
+		gap: 0.1875rem;
+		height: 1rem;
+		margin: 0.5rem 0 -0.125rem 0.75rem;
+		color: color-mix(in oklab, var(--color-ink) 68%, var(--ground));
+		font-size: 0.6875rem;
+		white-space: nowrap;
+	}
+	.read {
+		color: var(--read);
+	}
+	/* La cara de quien escribe, en las plataformas que la llevan al lado (channels.css). */
+	.beside {
+		display: none;
+	}
+	.bot {
+		display: flex;
+		align-items: center;
+		gap: 0.3125rem;
+		padding-right: 1rem;
+		color: var(--color-good);
+		font-size: 0.78125rem;
+		font-weight: 600;
+		line-height: 1.25rem;
+	}
+	/* Donde se escribe: una píldora sobre los dibujitos. */
+	form {
+		--radius: 1.375rem;
+		--surface: var(--color-card);
+		flex: none;
+		padding: 0.25rem 0.75rem 0.75rem;
+	}
+}
+:root[data-wall='liso'] .wall::before {
+	display: none;
+}

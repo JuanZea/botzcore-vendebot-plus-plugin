@@ -1,0 +1,181 @@
+/*
+ * La hoja de estilos de la página: Tailwind y, encima, el aspecto de botzcore (@botzcore/ui), igual que en las demás
+ * apps de botzcore. Es la temática «botzcore»: aquí no se inventa ningún color, radio ni sombra, salvo el gris de main y lo de
+ * los chats (abajo). La otra, encima de esta, está en zeller.css.
+ */
+@import 'tailwindcss';
+@import '@botzcore/ui/look.css';
+@import './letters.css';
+@import '../ui/inbox.css';
+@import '../ui/chat.css';
+@import '../ui/channels.css';
+@import './zeller.css';
+@import './phone.css';
+
+@theme {
+	--font-sans: 'Montserrat Variable', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji';
+}
+
+body {
+	background-color: var(--color-page);
+	caret-color: var(--color-ink);
+}
+
+/* Lo de los chats: su fondo y sus dibujitos, lo que dice cada lado, el visto y lo que está sin leer. Cada temática da los suyos. */
+:root {
+	--wall: light-dark(#ececee, #1c1c1f);
+	--doodle: light-dark(rgb(31 31 35 / 0.09), rgb(231 231 234 / 0.07));
+	--theirs: light-dark(#ffffff, #2f2f34);
+	--ours: light-dark(#d8f0e2, #1d4737);
+	--bubble: 0.625rem;
+	--read: light-dark(#1a7ab8, #62bdf0);
+	--accent: light-dark(#237a53, #3fb37f);
+	--on-accent: light-dark(#ffffff, #10261b);
+}
+
+/* Aquí hay mucha letra pequeña puesta directamente sobre el papel, que oscurece el fondo: el gris de botzcore, un punto más firme. */
+:root:not([data-look='zeller']) [data-plus] main {
+	--color-muted: light-dark(#585861, #a2a2ac);
+}
+
+/* Lo que descansa sobre la página: una tarjeta como la de un mensaje de botzcore. */
+.sheet {
+	border-radius: var(--radius);
+	background-color: var(--surface);
+	box-shadow:
+		inset 0 0 0 1px var(--color-line),
+		inset 0 1px 0 var(--sheen),
+		0 1px 2px rgb(0 0 0 / 0.04),
+		0 8px 24px -16px rgb(0 0 0 / 0.25);
+}
+
+.quiet {
+	color: var(--color-muted);
+	font-size: 0.8125rem;
+	line-height: 1.25rem;
+}
+.late {
+	color: var(--color-problem);
+}
+.figures {
+	font-variant-numeric: tabular-nums;
+}
+.cut {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* Un título de página y uno de parte de ella. */
+.page-title {
+	font-size: 1.375rem;
+	font-weight: 600;
+	letter-spacing: -0.015em;
+	line-height: 1.75rem;
+	text-wrap: balance;
+}
+.part-title {
+	font-size: 0.9375rem;
+	font-weight: 600;
+	letter-spacing: -0.01em;
+	line-height: 1.375rem;
+}
+
+/* Palabras que llevan a algo. */
+.lead-to {
+	border-radius: var(--round-xs);
+	cursor: pointer;
+	text-align: left;
+	text-decoration: underline;
+	text-decoration-color: var(--color-line-strong);
+	text-underline-offset: 0.2em;
+	transition: text-decoration-color 180ms var(--ease-fluid);
+
+	&:hover {
+		text-decoration-color: currentColor;
+	}
+	&:focus-visible {
+		outline: 2px solid var(--color-ink);
+		outline-offset: 2px;
+	}
+}
+
+/* El nombre del negocio, en medio de la barra, abre los demás: como el del entorno en botzcore. */
+header.bar > .end {
+	display: contents;
+}
+header.bar .frame-environment {
+	display: inline-flex;
+	grid-column: 2;
+	grid-row: 1;
+	gap: 6px;
+	justify-self: center;
+	width: auto;
+	min-width: 0;
+	max-width: 100%;
+	padding: 0 9px;
+	color: var(--color-ink);
+	font-size: 13px;
+	font-weight: 550;
+
+	& svg {
+		flex: none;
+		opacity: 0.6;
+	}
+}
+header.bar .bar-actions {
+	display: flex;
+	grid-column: 3;
+	grid-row: 1;
+	gap: 0.25rem;
+	justify-content: flex-end;
+}
+
+/* El navegador de un bot, al pasar de estar al lado del chat a verse entero (routes/+layout.svelte). */
+::view-transition-group(navegador) {
+	animation-duration: 420ms;
+	animation-timing-function: var(--ease-fluid);
+}
+
+/* Reaccionar a un mensaje: una fila de caras encima de sus opciones (Options.svelte). */
+.reacts {
+	display: grid;
+	grid-template-columns: repeat(7, 2.25rem);
+	justify-content: space-between;
+	padding: 0.125rem;
+}
+.react {
+	display: grid;
+	place-items: center;
+	width: 2.25rem;
+	height: 2.25rem;
+	border-radius: 50%;
+	color: var(--color-muted);
+	font-size: 1.375rem;
+	line-height: 1;
+	cursor: pointer;
+	outline: none;
+	transition:
+		background-color 140ms var(--ease-fluid),
+		scale 220ms cubic-bezier(0.22, 1, 0.36, 1);
+
+	&[data-highlighted] {
+		background-color: color-mix(in oklab, var(--color-ink) 8%, transparent);
+		scale: 1.14;
+	}
+	&.on {
+		background-color: color-mix(in oklab, var(--accent) 22%, transparent);
+	}
+}
+@media (width < 48rem) {
+	.reacts {
+		grid-template-columns: repeat(7, 2.75rem);
+		padding: 0.25rem 0.5rem 0.5rem;
+	}
+	.react {
+		width: 2.75rem;
+		height: 2.75rem;
+		font-size: 1.75rem;
+	}
+}

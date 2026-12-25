@@ -1,0 +1,139 @@
+/*
+ * La temática Zeller: papel plegado. Crema y verde bosque, con la lima para lo que se pulsa o se señala; la barra y el lateral
+ * son siempre bosque, y enmarcan el papel. En oscuro el papel es carbón, y las hojas, un escalón más claras: el verde se queda donde
+ * está en claro, en el marco, en lo que propone un bot y en lo que se pulsa. Títulos en Sora y lo demás en Inter. Solo cambia tokens y unas pocas piezas: lo que
+ * hace cada pantalla no sabe qué temática lleva.
+ */
+
+:root[data-look='zeller'] {
+	--font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji';
+	--font-title: 'Sora Variable', 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+
+	--color-page: light-dark(#f2efe2, #131513);
+	--color-ink: light-dark(#0b2417, #f2efe2);
+	--color-muted: light-dark(#4d6354, #adb1a6);
+	--color-card: light-dark(#fbfaf3, #212421);
+	--color-line: light-dark(rgb(11 36 23 / 0.11), rgb(242 239 226 / 0.11));
+	--color-line-strong: light-dark(rgb(11 36 23 / 0.22), rgb(242 239 226 / 0.22));
+	--color-problem: light-dark(#a8392c, #f2a093);
+	--color-good: light-dark(#247044, #aede5f);
+	--color-warning: light-dark(#8f6410, #e6b450);
+	--color-acting: light-dark(#247044, #aede5f);
+	--color-link: light-dark(#1c5836, #cdeb8f);
+
+	--sheen: light-dark(rgb(255 255 255 / 0.5), rgb(255 255 255 / 0.05));
+	--vignette: transparent;
+	--scrim: light-dark(rgb(11 36 23 / 0.4), rgb(4 16 10 / 0.6));
+	--radius: 0.75rem;
+	--surface: var(--color-card);
+
+	--wall: light-dark(#ebe7d6, #0c0e0c);
+	--doodle: light-dark(rgb(22 71 44 / 0.13), rgb(242 239 226 / 0.065));
+	--theirs: light-dark(#fbfaf3, #2a2e2a);
+	--ours: light-dark(#d3e8b6, #1f5c39);
+	--bubble: 0.75rem;
+	--read: light-dark(#17719e, #7cd0f2);
+	--accent: light-dark(#16472c, #aede5f);
+	--on-accent: light-dark(#fbfaf3, #0e2c1c);
+
+	/* El papel es liso: sin el relieve de botzcore, y un punto más oscuro hacia abajo. */
+	& body {
+		background-image: linear-gradient(transparent 40%, light-dark(rgb(222 217 198 / 0.55), rgb(8 9 8 / 0.6)));
+
+		&::before,
+		&::after {
+			display: none;
+		}
+	}
+
+	& :is(h1, h2, .part-title, .settings-title, .settings-button.primary) {
+		font-family: var(--font-title);
+		letter-spacing: -0.02em;
+	}
+
+	/* El marco: bosque en claro y en oscuro. Con su `color-scheme`, todo lo que lleva dentro toma sus colores de oscuro. */
+	& header.bar,
+	& #lateral {
+		color-scheme: dark;
+		background-color: light-dark(#0e2c1c, #0e2c1c);
+		color: var(--color-ink);
+	}
+	& #lateral {
+		box-shadow: 0 1px 2px rgb(11 36 23 / 0.3), 0 10px 24px -14px rgb(11 36 23 / 0.6);
+
+		& .way.current {
+			background-color: #24693f;
+			color: #fbfaf3;
+
+			& .sign {
+				color: #aede5f;
+			}
+		}
+	}
+	@media (prefers-color-scheme: dark) {
+		&:not([data-theme='light']) :is(header.bar, #lateral) {
+			background-color: #153f28;
+		}
+	}
+	&[data-theme='dark'] :is(header.bar, #lateral) {
+		background-color: #153f28;
+	}
+
+	& .settings-button.primary,
+	& .settings-button.primary:hover:not(:disabled) {
+		background-color: var(--accent);
+		color: var(--on-accent);
+	}
+	& .settings-button.primary:hover:not(:disabled) {
+		background-color: color-mix(in oklab, var(--accent) 90%, var(--color-ink));
+	}
+
+	/* En el teléfono no hay marco: el bosque se queda en la gota que señala dónde se está. */
+	& .tab-bar {
+		--tab-current: light-dark(#16472c, #24693f);
+		--on-tab: #fbfaf3;
+
+		& .current svg {
+			color: #aede5f;
+		}
+		& .current .many {
+			background-color: #aede5f;
+			color: #0e2c1c;
+		}
+	}
+
+	/* Hojas que descansan una sobre otra. */
+	& .sheet {
+		box-shadow:
+			inset 0 1px 0 light-dark(rgb(255 255 255 / 0.7), rgb(255 255 255 / 0.06)),
+			0 1px 2px light-dark(rgb(11 36 23 / 0.16), rgb(0 0 0 / 0.4)),
+			0 8px 18px -12px light-dark(rgb(11 36 23 / 0.4), rgb(0 0 0 / 0.7));
+	}
+
+	/* Lo que un bot propone va en su propia hoja, verde y con la esquina doblada: es lo que espera un sí. */
+	& .offer {
+		--fold: 1.375rem;
+		position: relative;
+		border-top-right-radius: 0;
+		background: linear-gradient(to bottom left, transparent calc(var(--fold) * 0.7071), light-dark(#dfe9cb, #253d2d) 0);
+		box-shadow: none;
+		filter: drop-shadow(0 1px 1px light-dark(rgb(11 36 23 / 0.22), rgb(0 0 0 / 0.45)));
+
+		&::after {
+			content: '';
+			position: absolute;
+			top: 0;
+			right: 0;
+			width: var(--fold);
+			height: var(--fold);
+			border-bottom-left-radius: 0.25rem;
+			background: linear-gradient(to top right, light-dark(#b5cd95, #4f8a62) 50%, transparent 0);
+		}
+		& header {
+			padding-right: 1rem;
+		}
+		& .settings-input {
+			background-color: light-dark(rgb(251 250 243 / 0.75), rgb(12 14 12 / 0.45));
+		}
+	}
+}

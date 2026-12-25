@@ -10,10 +10,10 @@ import { join, resolve } from 'node:path';
 // No se usa `botzcore plugin dev`: vigila la carpeta entera y en Windows no reconoce su propio dist/ (lo compara con
 // «/» y aquí las rutas llevan «\»), así que se empaqueta a sí mismo sin parar.
 //
-//   PORT=<puerto>   dónde se sirve, si no es el 47220
+//   PORT=<puerto>   dónde se sirve, si no es el 47230
 
 const root = resolve(import.meta.dirname, '..');
-const port = Number(process.env.PORT ?? 47220);
+const port = Number(process.env.PORT ?? 47230);
 const bun = process.execPath;
 const built = join(root, 'built');
 const dist = join(root, 'dist');

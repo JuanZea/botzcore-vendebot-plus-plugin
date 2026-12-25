@@ -1,0 +1,69 @@
+import { expect, test } from 'bun:test';
+import { aboutCatalog, amount, marked, mediaOf, nameIn, report, spoken, unheard, when, type Heard } from '../src/crm/protocol.ts';
+
+const say = (data: unknown, before = 'Listo.') => `${before}\n\n\`\`\`crm\n${JSON.stringify(data)}\n\`\`\``;
+
+test('lee lo que un bot encontró en un canal', () => {
+	const got = report(say({ sesion: 'abierta', cuenta: '+57 300', chats: [{ nombre: ' Ana  Ruiz ', mensajes: [{ de: 'cliente', texto: '¿Hay sillas?', hora: '2026-12-20T10:03' }, { de: 'cliente', texto: '¿?', hora: '2026-12-20T10:03' }, { de: 'negocio', texto: 'Sí', hora: '2099-01-01T10:00' }], molestia: 140, respuesta: 'Sí, hay 4.' }] }), when('2026-12-25T12:00'))!;
+	expect(got.inside).toBe(true);
+	expect(got.chats[0].name).toBe('Ana Ruiz');
+	expect(got.chats[0].level).toBe(100);
+	const at = got.chats[0].heard.map((one) => one.at);
+	expect(at[1]).toBeGreaterThan(at[0]);
+	expect(at[2]).toBe(when('2026-12-25T12:00')!);
+});
+test('lo que no se entiende no rompe nada', () => {
+	expect(report('Sin bloque')).toBeUndefined();
+	expect(report('```crm\n{roto\n```')).toBeUndefined();
+	expect(report(say([1, 2]))).toBeUndefined();
+	expect(report(say({ chats: 'x', propuestas: [{ hace: 'borrar todo' }, null, { hace: 'mover', cliente: 'Ana', etapa: 'luna' }] }))).toEqual({ chats: [], wishes: [] });
+});
+test('las propuestas, con cantidades y fechas como se dicen aquí', () => {
+	const { wishes } = report(say({ propuestas: [{ hace: 'catálogo', producto: 'Silla', precio: '$ 1.200.000' }, { hace: 'pedido', cliente: 'Ana', productos: [{ nombre: 'Silla', cantidad: 2 }], fecha: '2027-01-05' }, { hace: 'mover', cliente: 'Ana', etapa: 'Negociación' }] }))!;
+	expect(wishes[0]).toMatchObject({ does: 'catalogo', change: { price: 1_200_000 } });
+	expect(wishes[1]).toMatchObject({ does: 'pedido', items: [{ name: 'Silla', many: 2 }] });
+	expect(wishes[2]).toMatchObject({ does: 'mover', to: 'negociacion' });
+	expect(amount('12.500')).toBe(12_500);
+	expect(amount('12,5')).toBe(12.5);
+	expect(amount('gratis')).toBeUndefined();
+});
+test('la persona no ve el bloque, ni a medio escribir', () => {
+	expect(spoken(say({ a: 1 }))).toBe('Listo.');
+	expect(spoken('Listo.\n```crm\n{"prop')).toBe('Listo.');
+});
+const by = (from: Heard['from'], text: string, kind?: string): Heard => ({ from, text, at: 1, ...(kind && { kind }) });
+test('de lo leído, solo lo que no estaba', () => {
+	const said = [{ by: 'cliente', text: 'Hola' }, { by: 'nora', text: 'Hola, ¿qué buscas?' }, { by: 'cliente', text: 'Sillas, 4' }];
+	expect(unheard(said, [by('cliente', 'hola'), by('negocio', 'Hola qué buscas'), by('cliente', 'Sillas 4'), by('cliente', '¿Hay?')]).map((one) => one.text)).toEqual(['¿Hay?']);
+	expect(unheard(said, [by('cliente', 'Sillas, 4')])).toEqual([]);
+	expect(unheard(said, [by('cliente', 'Otra cosa')])).toHaveLength(1);
+	expect(unheard([], [by('cliente', 'Hola')])).toHaveLength(1);
+	expect(unheard([...said, { by: 'cliente', text: 'ok' }], [by('cliente', 'ok'), by('cliente', 'ok')])).toHaveLength(1);
+});
+test('un «ok» de ahora no es el de esta mañana', () => {
+	const hour = 3_600_000;
+	const said = [{ by: 'cliente', text: 'ok', at: hour }, { by: 'nora', text: 'Va en camino', at: 2 * hour }];
+	expect(unheard(said, [{ from: 'cliente', text: 'ok', at: 5 * hour, timed: true }])).toHaveLength(1);
+	expect(unheard(said, [{ from: 'cliente', text: 'ok', at: hour, timed: true }])).toHaveLength(0);
+	expect(unheard(said, [{ from: 'cliente', text: 'ok', at: 5 * hour }])).toHaveLength(0);
+});
+test('un audio ya registrado no entra dos veces', () => {
+	const audio = by('cliente', 'Quiero dos', 'audio');
+	const had = { by: 'cliente', ...mediaOf(audio) };
+	expect(unheard([had], [audio])).toEqual([]);
+	expect(mediaOf(by('cliente', 'una sala', 'foto')).text).toBe('[Foto] una sala');
+});
+test('las reglas que puso el CRM se distinguen de las de la persona', () => {
+	expect(marked('[Catálogo] «Silla»: $ 10.')).toBe(true);
+	expect(marked('Saluda siempre')).toBe(false);
+	const many = Array.from({ length: 400 }, (_, at) => ({ id: `${at}`, name: `Producto número ${at}`, group: '', price: 1000 * at, about: 'x'.repeat(300), photos: [] }));
+	const tries = aboutCatalog('Catálogo', many);
+	expect(tries.at(-1)!.join('\n').length).toBeLessThan(18_000);
+	expect(tries.at(-1)!.join()).toContain('Producto número 399');
+});
+test('encuentra a alguien por su nombre, y si no está, a nadie', () => {
+	const all = [{ name: 'Ana Ruiz' }, { name: 'Andrés' }];
+	expect(nameIn(all, 'andres')?.name).toBe('Andrés');
+	expect(nameIn(all, 'Ana')?.name).toBe('Ana Ruiz');
+	expect(nameIn(all, 'Pedro')).toBeUndefined();
+});

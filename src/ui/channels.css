@@ -1,0 +1,161 @@
+/*
+ * El chat de cada plataforma, con su aspecto: se sabe por dónde se está hablando sin leerlo. Va por `data-channel`, en la
+ * conversación (Chat.svelte) y en la página del navegador del bot (Browser.svelte). El de WhatsApp es el de chat.css, con los
+ * colores de la temática; los demás llevan los de su plataforma, en claro y en oscuro, y sus propios dibujitos (scripts/dibujos.ts). El equipo no es de ninguna: se queda como estaba.
+ */
+/* Messenger, Instagram y Marketplace: burbujas muy redondas, sin pico, que se juntan cuando van seguidas, y la cara de quien escribe. */
+:is([data-channel='Messenger'], [data-channel='Instagram'], [data-channel='Marketplace']) {
+	--bubble: 1.125rem;
+	--wall: light-dark(#ffffff, #101012);
+	--theirs: light-dark(#f0f0f2, #2b2c30);
+	--accent: #0866ff;
+	--on-accent: #ffffff;
+
+	.wall {
+		.bubble {
+			--near: 0.3125rem;
+			box-shadow: none;
+
+			&.tail::before {
+				display: none;
+			}
+		}
+		.line .bubble {
+			border-radius: var(--near) var(--bubble) var(--bubble) var(--near);
+		}
+		.line.ours .bubble {
+			border-radius: var(--bubble) var(--near) var(--near) var(--bubble);
+		}
+		.line:first-child .bubble {
+			border-top-left-radius: var(--bubble);
+			border-top-right-radius: var(--bubble);
+		}
+		.line:last-child .bubble {
+			border-bottom-right-radius: var(--bubble);
+			border-bottom-left-radius: var(--bubble);
+		}
+		/* Lo nuestro, en blanco sobre el color de la plataforma: lo que lleva dentro toma sus colores de oscuro. */
+		.ours .bubble {
+			--color-ink: #ffffff;
+			--color-muted: rgb(255 255 255 / 0.85);
+			--color-good: #ffffff;
+			--read: #ffffff;
+			background: var(--fill, var(--ours));
+			color: #ffffff;
+			color-scheme: dark;
+		}
+		.ours .meta {
+			color: rgb(255 255 255 / 0.88);
+		}
+		.line:not(.ours) {
+			position: relative;
+			padding-left: 2.25rem;
+		}
+		.beside {
+			position: absolute;
+			bottom: 0;
+			left: 0;
+			display: block;
+		}
+		.line:not(.ours) > .reacted {
+			left: 2.75rem;
+		}
+		.day {
+			background: none;
+			box-shadow: none;
+		}
+	}
+	.wall .dock {
+		--out: #0866ff;
+	}
+}
+[data-channel='Messenger'] {
+	--doodle: light-dark(rgb(70 80 245 / 0.11), rgb(150 160 255 / 0.12));
+	--ours: #3a55fa;
+	--fill: linear-gradient(160deg, #7a3cf0, #0866ff 85%);
+}
+[data-channel='Instagram'] {
+	--doodle: light-dark(rgb(190 40 150 / 0.11), rgb(240 140 215 / 0.12));
+	--bubble: 1.375rem;
+	--wall: light-dark(#ffffff, #0b0b0c);
+	--theirs: light-dark(#efefef, #262626);
+	--ours: #6a45e8;
+	--fill: linear-gradient(160deg, #a52ec4, #5b51e6 75%);
+	--accent: #5b51e6;
+
+	.wall .dock {
+		--out: #8a4be0;
+	}
+}
+/* Marketplace es Facebook: su gris de página y su azul liso. */
+[data-channel='Marketplace'] {
+	--doodle: light-dark(rgb(8 80 190 / 0.12), rgb(130 180 255 / 0.1));
+	--wall: light-dark(#f0f2f5, #18191a);
+	--theirs: light-dark(#ffffff, #303133);
+	--ours: #0866ff;
+}
+
+/* El correo no son burbujas: cada mensaje es una carta, a todo lo ancho, con quién la firma. */
+[data-channel='Correo'] {
+	--doodle: light-dark(rgb(40 80 130 / 0.11), rgb(160 190 230 / 0.09));
+	--bubble: 0.5rem;
+	--wall: light-dark(#f3f4f6, #17181a);
+	--theirs: light-dark(#ffffff, #232528);
+	--ours: light-dark(#eaf1fb, #223046);
+	--read: light-dark(#1a66b8, #7db7f5);
+
+	.wall {
+		.lines {
+			gap: 0.75rem;
+		}
+		.line .bubble {
+			width: 100%;
+			max-width: 44rem;
+			margin-inline: auto;
+			padding: 0.875rem 1rem;
+			border: 1px solid var(--color-line);
+			border-radius: var(--bubble);
+			box-shadow: none;
+
+			&::before {
+				display: none;
+			}
+		}
+		.bot {
+			margin-bottom: 0.375rem;
+			color: var(--color-ink);
+			font-size: 0.875rem;
+		}
+		.day {
+			background: none;
+			box-shadow: none;
+		}
+	}
+	.wall .dock {
+		--out: oklch(0.62 0.1 255);
+	}
+}
+
+/* Las llamadas se anotan: papel liso, sin colores de nadie. */
+[data-channel='Llamada'] {
+	--doodle: light-dark(rgb(31 31 35 / 0.09), rgb(231 231 234 / 0.07));
+	--wall: light-dark(#f1f1f2, #1a1a1c);
+	--theirs: light-dark(#ffffff, #2a2a2d);
+	--ours: light-dark(#e4e4e7, #3a3a3f);
+}
+
+[data-channel='Messenger'] .wall::before {
+	mask-image: url('./dibujos-messenger.svg');
+}
+[data-channel='Instagram'] .wall::before {
+	mask-image: url('./dibujos-instagram.svg');
+}
+[data-channel='Marketplace'] .wall::before {
+	mask-image: url('./dibujos-marketplace.svg');
+}
+[data-channel='Correo'] .wall::before {
+	mask-image: url('./dibujos-correo.svg');
+}
+[data-channel='Llamada'] .wall::before {
+	mask-image: url('./dibujos-llamada.svg');
+}

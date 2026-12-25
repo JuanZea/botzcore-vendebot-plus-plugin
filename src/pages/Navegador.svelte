@@ -1,0 +1,176 @@
+<script lang="ts">
+	import { at } from '../shell/route.svelte';
+	import { page } from '$app/state';
+	import { Avatar, Blank, Button, ConfirmButton, seedOf, Segments, ToggleRow } from '@botzcore/ui';
+	import Team from '@lucide/svelte/icons/bot-message-square';
+	import ChevronLeft from '@lucide/svelte/icons/chevron-left';
+	import LogOut from '@lucide/svelte/icons/log-out';
+	import { crm } from '../crm/crm.svelte';
+	import { adsites, areaOf, permits, webs, type Contact } from '../crm/types';
+	import AdsDesk from '../ui/AdsDesk.svelte';
+	import Browser from '../ui/Browser.svelte';
+	import Channels from '../ui/Channels.svelte';
+
+	// El navegador de un bot: sus canales a un lado y, al otro, la página del que se mira, como en botzcore. Aquí entra la
+	// persona con sus cuentas, y de aquí sale lo que se registra en Conversaciones. La página
+	// la enseña Browser.svelte, que también va al lado del chat con el bot.
+	const bot = $derived(crm.data.bots.find((one) => one.id === page.url.searchParams.get('bot')));
+	const asked = $derived(page.url.searchParams.get('en'));
+	/** Un administrador de anuncios. Los de marketing empiezan por ahí. */
+	const site = $derived(adsites.find((one) => one.value === asked) ?? (!asked && bot && areaOf(bot) === 'marketing' && !bot.links?.length ? adsites[0] : undefined));
+	const paid = $derived(site && crm.adAccount(site.value));
+	const web = $derived(webs.find((one) => one.channel === asked) ?? webs.find((one) => bot?.links?.some((link) => link.channel === one.channel)) ?? webs[0]);
+	const link = $derived(bot?.links?.find((one) => one.channel === web.channel));
+
+	/** Los que han escrito por aquí, el último primero. */
+	const people = $derived(crm.talks.map((talk) => crm.contact(talk.contact)).filter((one): one is Contact => !!one && one.channel === web.channel && crm.wayOf(one)?.bot === bot));
+	/** A quiénes se puede elegir mientras está a prueba: a los que ya escribieron, y a los que ya se eligió. */
+	const known = $derived([...new Set([...people.map((one) => one.name), ...(link?.only ?? [])])]);
+
+	/** Al elegir a alguien, el bot sigue con su chat; al quitarlo, vuelve a la persona. */
+	function pick(name: string, on: boolean) {
+		const one = people.find((one) => one.name === name);
+		if (one && bot) crm.answers(one.id, on ? bot.id : 'yo');
+	}
+</script>
+
+{#if !bot}
+	<div class="none"><Blank title="Ese bot no está">{#snippet actions()}<Button label="Ver los bots" href={at(`/bots`)} />{/snippet}</Blank></div>
+{:else}
+	<div class="page">
+		<aside>
+			<header>
+				<a class="tool" href={at(`/bots`)} aria-label="Volver a los bots" title="Volver a los bots"><ChevronLeft size={18} strokeWidth={1.75} /></a>
+				<Avatar avatar={bot.look} seed={seedOf(bot.id)} size={32} mood={crm.doingOf(bot.id)?.mood ?? 'idle'} quiet still={bot.paused} />
+				<h1 class="part-title cut">Navegador de {bot.name}</h1>
+				<a class="tool talk" href={at(`/equipo?con=${bot.id}&ver=${bot.id}`)} aria-label="Hablar con {bot.name} al lado" title="Hablar con {bot.name} al lado"><Team size={17} strokeWidth={1.75} /></a>
+			</header>
+			<nav aria-label="Canales"><Channels {bot} current={site?.value ?? web.channel} /></nav>
+
+			{#if site}
+				{#if paid?.inside && paid.bot === bot.id}
+					<section aria-label="Qué hace en {site.name}">
+						<p class="settings-description">Lo que {bot.name} hace con los anuncios. Pasar de tu tope siempre te lo pregunta.</p>
+						<Segments size="small" label="Manejar anuncios" options={permits} bind:value={() => crm.can(bot.id, 'anuncios'), (to) => crm.permit(bot.id, 'anuncios', to)} />
+						<ConfirmButton size="small" icon={LogOut} label="Dejar de llevarlo" asked="¿Dejar {site.name}?" onconfirm={() => crm.closeAds(site.value)} />
+					</section>
+				{/if}
+			{:else if link?.inside}
+				<section aria-label="Cómo atiende {web.name}">
+					<ul class="settings-picks">
+						<ToggleRow name="Responder" bind:checked={link.on} aside={bot.paused ? `${bot.name} está en pausa: no responde en ningún canal.` : link.on ? link.test ? `${bot.name} contesta a quienes elijas abajo.` : `${bot.name} contesta los chats nuevos.` : 'Los chats se registran y te esperan a ti.'} />
+						{#if link.on}
+							<ToggleRow name="Modo de prueba" bind:checked={link.test} aside="Solo contesta a quienes elijas. Los demás se registran y te esperan." />
+							<ToggleRow name="Enviar sin aprobar" bind:checked={link.alone} aside={link.alone ? 'Lo que contesta sale al momento.' : 'Lo que contesta espera tu visto bueno.'} />
+						{/if}
+					</ul>
+					{#if link.on && link.test}
+						<fieldset>
+							<legend>A quiénes contesta</legend>
+							{#each known as name (name)}
+								<label><input type="checkbox" value={name} bind:group={link.only} onchange={(event) => pick(name, event.currentTarget.checked)} />{name}</label>
+							{:else}<p class="quiet">Cuando alguien escriba, lo podrás elegir aquí.</p>{/each}
+						</fieldset>
+					{/if}
+					<ConfirmButton size="small" icon={LogOut} label="Dejar de leerlo" asked="¿Dejar {web.name}?" onconfirm={() => crm.unlink(bot.id, web.channel)} />
+				</section>
+			{/if}
+		</aside>
+
+		<div class="sheet browser">{#if site}<Browser {bot} address={site.url}><AdsDesk {bot} site={site.value} /></Browser>{:else}<Browser {bot} channel={web.channel} />{/if}</div>
+	</div>
+{/if}
+
+<style>
+	.none {
+		display: grid;
+		place-items: center;
+		height: 100%;
+	}
+	.page {
+		container-type: inline-size;
+		display: grid;
+		grid-template-columns: 19rem minmax(0, 1fr);
+		gap: 1rem;
+		height: 100%;
+		padding: 0.25rem 1rem 1rem 1.25rem;
+	}
+	aside {
+		min-height: 0;
+		overflow-y: auto;
+	}
+	header {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		height: 3rem;
+		margin-bottom: 0.25rem;
+	}
+	.talk {
+		margin-left: auto;
+	}
+	section {
+		display: grid;
+		justify-items: start;
+		gap: 0.75rem;
+		margin-top: 1rem;
+		padding-top: 1rem;
+		border-top: 1px solid var(--color-line);
+
+		& > ul {
+			width: 100%;
+		}
+	}
+	fieldset {
+		display: grid;
+		gap: 0.25rem;
+		width: 100%;
+		padding-inline: 0.625rem;
+	}
+	legend {
+		padding-bottom: 0.25rem;
+		font-size: 0.8125rem;
+		font-weight: 600;
+	}
+	label {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		min-height: 2rem;
+		font-size: 0.875rem;
+		cursor: pointer;
+	}
+	input[type='checkbox'] {
+		width: 1rem;
+		height: 1rem;
+		accent-color: var(--accent);
+	}
+
+	.browser {
+		min-width: 0;
+		min-height: 0;
+		overflow: hidden;
+	}
+	@media (width < 52rem) {
+		.page {
+			grid-template-columns: minmax(0, 1fr);
+			grid-template-rows: max-content max-content;
+			height: auto;
+			min-height: 100%;
+			padding: 0.25rem 1rem 1rem;
+		}
+		aside {
+			overflow: visible;
+		}
+		.browser {
+			height: 36rem;
+		}
+	}
+	@media (width < 48rem) {
+		.page {
+			padding-top: calc(env(safe-area-inset-top) + 0.375rem);
+			overflow-y: auto;
+			height: 100%;
+		}
+	}
+</style>

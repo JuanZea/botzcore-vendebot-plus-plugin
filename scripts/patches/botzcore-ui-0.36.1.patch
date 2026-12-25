@@ -1,0 +1,343 @@
+diff --git a/index.d.ts b/index.d.ts
+index 803ceee..f5377a2 100644
+--- a/index.d.ts
++++ b/index.d.ts
+@@ -47,0 +48,3 @@ export { previewOf } from './input/preview.js';
++export { default as Whole } from './input/Whole.svelte';
++export { viewOf } from './input/attached.js';
++export { sound as companionSound } from './avatar/synth.js';
+diff --git a/index.js b/index.js
+index e9d38d4..6136b67 100644
+--- a/index.js
++++ b/index.js
+@@ -48,0 +49,3 @@ export { previewOf } from "./input/preview.js";
++export { default as Whole } from './input/Whole.svelte';
++export { viewOf } from './input/attached.js';
++export { sound as companionSound } from './avatar/synth.js';
+diff --git a/input/Input.svelte b/input/Input.svelte
+index 8b83dc1..da9c410 100644
+--- a/input/Input.svelte
++++ b/input/Input.svelte
+@@ -1 +1,2 @@
+-<script lang="ts">import ArrowUp from '@lucide/svelte/icons/arrow-up';
++<script lang="ts">import CircleFadingArrowUp from '@lucide/svelte/icons/circle-fading-arrow-up';
++import ArrowUp from '@lucide/svelte/icons/arrow-up';
+@@ -3,0 +5,2 @@ import Paperclip from '@lucide/svelte/icons/paperclip';
++import Phone from '@lucide/svelte/icons/phone';
++import PhoneOff from '@lucide/svelte/icons/phone-off';
+@@ -22 +25 @@ import { mentionsIn, withoutMention } from './mentions.js';
+-let { text = $bindable(), files = [], faces = () => undefined, face, mentionView, orders = [], onattach, ondetach, onretry, voice = false, busy, onsend, onkey, placeholder = 'Escribe un mensaje…', suggestion = '', ondismiss, field = $bindable(null), caret = $bindable(null), picked = $bindable(null), others = [], span = $bindable(0), written = $bindable(0), unable, longest, out = false, tabs, outside = $bindable(false), presence, ontap } = $props();
++let { text = $bindable(), files = [], faces = () => undefined, face, mentionView, orders = [], onattach, ondetach, onretry, voice = false, oncall, call = 'off', busy, queueMode, queueHint, onsend, onkey, placeholder = 'Escribe un mensaje…', suggestion = '', ondismiss, field = $bindable(null), caret = $bindable(null), picked = $bindable(null), others = [], span = $bindable(0), written = $bindable(0), unable, longest, out = false, tabs, outside = $bindable(false), presence, ontap } = $props();
+@@ -33,0 +37 @@ const beyond = $derived(overLength(text.trim(), longest));
++const queuing = $derived(queueMode === true && !busy);
+@@ -70 +74 @@ const taking = $derived(recording.state !== 'idle');
+-const speaks = $derived(voice && !!onattach && able);
++const speaks = $derived(voice && call === 'off' && !!onattach && able);
+@@ -129 +133 @@ $effect(() => {
+-            presence?.sent();
++            if (!(queueMode !== undefined && queue)) presence?.sent();
+@@ -245 +249,4 @@ function fit() {
+-    const between = across - (onattach ? tool + inset + 0.25 * rem : rem) - (tool + 2 * inset + 0.125 * rem) - spoken;
++    const within = card.closest('form');
++    const beside = !!within && card.getBoundingClientRect().left - within.getBoundingClientRect().left >= tool + 2 * inset - 1;
++    const called = oncall && onattach && !beside ? tool + 0.25 * rem : 0;
++    const between = across - (onattach ? tool + inset + 0.25 * rem : rem) - (tool + 2 * inset + 0.125 * rem) - spoken - called;
+@@ -249,2 +256 @@ function fit() {
+-    const within = card.closest('form');
+-    roomy = !!within && card.getBoundingClientRect().left - within.getBoundingClientRect().left >= tool + 2 * inset - 1;
++    roomy = beside;
+@@ -305,0 +312 @@ function send(queue) {
++    queue = queue || queuing;
+@@ -312 +319 @@ function send(queue) {
+-    if (ready)
++    if (ready && !(queueMode !== undefined && queue))
+@@ -364 +371 @@ $effect(() => {
+-<div class="dock" class:attaches={!!onattach} class:speaks class:out class:wide class:rowed style:--gutter="{gutter}px">
++<div class="dock" class:attaches={!!onattach} class:speaks class:calls={!!oncall} class:roomy class:out class:wide class:rowed style:--gutter="{gutter}px">
+@@ -483,0 +491,19 @@ $effect(() => {
++	{#if oncall}
++		<div class="corner start call" transition:fade={{ duration: 180 }}>
++			<button
++				type="button"
++				class="clip"
++				class:ringing={call === 'connecting'}
++				class:halt={call === 'on'}
++				aria-label={call === 'off' ? 'Llamar' : call === 'connecting' ? 'Cancelar la llamada' : 'Colgar'}
++				aria-pressed={call !== 'off'}
++				onmousedown={(event) => event.preventDefault()}
++				disabled={taking}
++				onclick={() => oncall?.()}
++			>
++				<span class="icon" class:away={call === 'on'}><Phone size={16} strokeWidth={1.75} /></span>
++				<span class="icon" class:away={call !== 'on'}><PhoneOff size={16} strokeWidth={1.75} /></span>
++			</button>
++		</div>
++	{/if}
++
+@@ -535,0 +562,3 @@ $effect(() => {
++		{#if queueHint && queuing && !unable}
++			<span class="tip queue-hint" role="status"><span class="tip-detail">{queueHint}</span></span>
++		{/if}
+@@ -545 +574,2 @@ $effect(() => {
+-						aria-label={taking ? 'Enviar la nota de voz' : busy ? 'Detener' : 'Enviar'}
++						aria-label={taking ? 'Enviar la nota de voz' : busy ? 'Detener' : queuing ? 'Enviar a la cola' : 'Enviar'}
++						title={queuing && !queueHint ? 'Enviar a la cola' : undefined}
+@@ -553 +583 @@ $effect(() => {
+-								if (recording.state === 'going') void noted(true);
++								if (recording.state === 'going') void noted(true, queuing || event.ctrlKey || event.metaKey);
+@@ -556,0 +587,5 @@ $effect(() => {
++							if (queuing || (queueMode !== undefined && (event.ctrlKey || event.metaKey))) {
++								event.preventDefault();
++								send(true);
++								return;
++							}
+@@ -567 +602 @@ $effect(() => {
+-						<span class="icon" class:away={busy && !taking}><ArrowUp size={18} strokeWidth={1.75} /></span>
++						<span class="icon" class:away={busy && !taking}>{#if queuing}<CircleFadingArrowUp size={18} strokeWidth={1.75} />{:else}<ArrowUp size={18} strokeWidth={1.75} />{/if}</span>
+@@ -638,0 +674,5 @@ $effect(() => {
++	/* With no room beside the card, what makes a call stands in it too, after what attaches, and what is written starts clear of both. */
++	.dock.attaches.calls:not(.roomy, .rowed) {
++		--lead: calc(2 * var(--tool) + var(--inset) + 0.5rem);
++	}
++
+@@ -643,0 +684,9 @@ $effect(() => {
++	.queue-hint {
++		position: absolute;
++		bottom: calc(100% + 0.25rem);
++		right: var(--inset);
++		width: max-content;
++		max-width: min(16rem, 80vw);
++		white-space: normal;
++	}
++
+@@ -644,0 +694 @@ $effect(() => {
++		position: relative;
+@@ -681,0 +732,32 @@ $effect(() => {
++	.corner.start.call {
++		translate: calc(var(--tool) + 0.25rem) 0;
++	}
++
++	.dock:not(.attaches) .corner.start.call {
++		translate: 0 0;
++	}
++
++	.dock.roomy .corner.start.call {
++		translate: -100% 0;
++	}
++
++	.dock.roomy.wide .corner.start.call {
++		translate: -100% calc(-1 * (var(--tool) + 0.25rem));
++	}
++
++	.dock.roomy .corner.start.call .clip {
++		border-color: var(--color-line-strong);
++	}
++
++	/* Being set up, it beats; on, it is of the tone of what ends something. */
++	.clip.ringing {
++		color: var(--color-ink);
++		animation: beat 1.1s ease-in-out infinite;
++	}
++
++	@media (prefers-reduced-motion: reduce) {
++		.clip.ringing {
++			animation: none;
++		}
++	}
++
+diff --git a/input/Input.svelte.d.ts b/input/Input.svelte.d.ts
+index 3d37f4b..56e6635 100644
+--- a/input/Input.svelte.d.ts
++++ b/input/Input.svelte.d.ts
+@@ -26,0 +27,2 @@ type Props = {
++    oncall?: () => void;
++    call?: 'off' | 'connecting' | 'on';
+@@ -28,0 +31,2 @@ type Props = {
++    queueMode?: boolean;
++    queueHint?: string;
+diff --git a/input/field.js b/input/field.js
+index 3bb4c15..7880493 100644
+--- a/input/field.js
++++ b/input/field.js
+@@ -673 +673,2 @@ export async function write(parent, asked) {
+-            at.append(this.rest);
++            const preview = at.appendChild(document.createElement('span'));
++            preview.textContent = this.rest.replace(/[\r\n]+/g, ' ');
+@@ -724 +725 @@ export async function write(parent, asked) {
+-        '.cm-placeholder': { color: 'var(--color-muted)', opacity: '0.8' },
++        '.cm-placeholder': { color: 'var(--color-muted)', opacity: '0.8', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' },
+@@ -727 +728,12 @@ export async function write(parent, asked) {
+-        '.field-ghost': { color: 'var(--color-muted)', opacity: '0.7' },
++        // Anchor at the caret without changing line wrapping. Only the preview
++        // shrinks, leaving the acceptance key clear of the composer controls.
++        '.field-ghost, .cm-placeholder': {
++            position: 'absolute', marginRight: trail,
++            width_webkit: '-webkit-fill-available', width_moz: '-moz-available', width: 'stretch'
++        },
++        '.field-ghost': {
++            display: 'inline-flex', alignItems: 'center', containerType: 'inline-size',
++            color: 'var(--color-muted)', opacity: '0.7'
++        },
++        '.field-ghost > span': { whiteSpace: 'pre', overflow: 'hidden', textOverflow: 'ellipsis' },
++        '@container (width < 5rem)': { '.field-ghost-key': { display: 'none' } },
+@@ -832 +844,2 @@ export async function write(parent, asked) {
+-                { key: 'Mod-Enter', run: send(true) },
++                { key: 'Ctrl-Enter', run: send(true) },
++                { key: 'Meta-Enter', run: send(true) },
+diff --git a/thread/Markdown.svelte b/thread/Markdown.svelte
+index 8723c1c..afc1e58 100644
+--- a/thread/Markdown.svelte
++++ b/thread/Markdown.svelte
+@@ -66,18 +65,0 @@ onDestroy(() => letBlocks(coded));
+-	/* While it is written, each block that begins comes up into place. */
+-	.growing .block {
+-		animation: chat-block-in 320ms var(--ease-fluid);
+-	}
+-
+-	@keyframes chat-block-in {
+-		from {
+-			opacity: 0;
+-			transform: translateY(0.25rem);
+-		}
+-	}
+-
+-	@media (prefers-reduced-motion: reduce) {
+-		.growing .block {
+-			animation: none;
+-		}
+-	}
+-
+diff --git a/thread/Thread.svelte b/thread/Thread.svelte
+index d8e04b9..02aa67f 100644
+--- a/thread/Thread.svelte
++++ b/thread/Thread.svelte
+@@ -22 +22 @@ import { viewOf } from '../input/attached.js';
+-let { messages, replying, presence, empty, face, onfork, onquote, actionsFor, messageTool, inline, decorate, activity, after } = $props();
++let { messages, replying, presence, empty, face, onfork, onquote, actionsFor, messageTool, inline, decorate, activity, response, between, contextAt, replyFile, after } = $props();
+@@ -27,25 +27,2 @@ let list = $state(null);
+-// How much of the reply is on show. It comes in pieces of any size, a word or a paragraph at once: it is
+-// shown letter by letter instead, the faster the more there is still to show, so that it reads as written
+-// and never falls far behind.
+-let shown = $state(0);
+-// The companion already shows that the bot is working. Give its reply a
+-// row only once there is text to show, preserving Markdown indentation.
+-const written = $derived.by(() => {
+-    const text = replying?.slice(0, shown);
+-    return text?.trimStart() ? text : undefined;
+-});
+-$effect(() => {
+-    if (replying === undefined) {
+-        shown = 0;
+-        return;
+-    }
+-    const all = replying.length;
+-    if (shown >= all)
+-        return;
+-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+-        shown = all;
+-        return;
+-    }
+-    const frame = requestAnimationFrame(() => (shown = Math.min(all, shown + Math.max(1, Math.ceil((all - shown) / 12)))));
+-    return () => cancelAnimationFrame(frame);
+-});
++// Render the latest provider snapshot, including replacements after a steer.
++const written = $derived(replying?.trimStart() ? replying : undefined);
+@@ -275 +252 @@ function messageAt(event) {
+-        return;
++        return contextAt?.(event);
+@@ -439 +416 @@ function tipOf() {
+-{#snippet filed(files: Filed[], of: string)}
++{#snippet filed(files: Filed[], of: string, reply = false)}
+@@ -446 +423,8 @@ function tipOf() {
+-					{#if file.whole && file.type.startsWith('audio/')}
++					{#if reply && replyFile}
++						{#snippet recording()}
++							{#if file.whole}<span data-audio={nth}><Sound src={file.whole} name={file.name} /></span>{/if}
++						{/snippet}
++						{@render replyFile(of, nth, view, (origin: HTMLElement) => {
++							if (file.whole && !opened.some((one) => one.key === key)) opened.push({ key, file, origin });
++						}, recording)}
++					{:else if file.whole && file.type.startsWith('audio/')}
+@@ -477,0 +462 @@ function tipOf() {
++			{@render between?.('')}
+@@ -499,1 +500,1 @@
+-								{#if turn.said.text}<span class="words" data-message={turn.said.id} class:long={held && (tall ?? 0) > 56} style:--tall={tall ? `${tall}px` : undefined}>{#each piecesIn(turn.said.text) as piece, nth (nth)}{#if piece.link}<Link link={piece.link} />{:else if inline}{@render inline(piece.text ?? '')}{:else}{piece.text}{/if}{/each}</span>{/if}
++								{#if turn.said.text}<span class="words" data-message={turn.said.id} class:long={held && (tall ?? 0) > 56} style:--tall={tall ? `${tall}px` : undefined}>{#each piecesIn(turn.said.text) as piece, nth (nth)}{#if piece.link}<Link link={piece.link} />{:else if inline}{@render inline(piece.text ?? '', turn.said.id)}{:else}{piece.text}{/if}{/each}</span>{/if}
+@@ -507,0 +493 @@ function tipOf() {
++					{#if turn.said}{@render between?.(turn.said.id)}{/if}
+@@ -520 +506 @@ function tipOf() {
+-									<div class="reply" data-message={message.id} onclick={(event) => openShown(event, message.id)} onkeydown={(event) => openShown(event, message.id)}><Markdown text={message.text} {decorate} /></div>
++									<div class="reply" data-message={message.id} onclick={(event) => openShown(event, message.id)} onkeydown={(event) => openShown(event, message.id)}>{#if response}{@render response(message.text, message.id, turn.said?.id)}{:else}<Markdown text={message.text} {decorate} />{/if}</div>
+@@ -523 +509 @@ function tipOf() {
+-								{#if message.files?.length}<div class="given">{@render filed(message.files, message.id)}</div>{/if}
++								{#if message.files?.length}<div class="given">{@render filed(message.files, message.id, true)}</div>{/if}
+@@ -540,0 +527 @@ function tipOf() {
++						{@render between?.(message.id)}
+@@ -543 +530 @@ function tipOf() {
+-						<div class="message bot" in:fade={{ duration: 200 }}>
++						<div class="message bot">
+@@ -546 +533 @@ function tipOf() {
+-								<div class="reply" bind:this={tail}><Markdown text={written} growing {decorate} /></div>
++								<div class="reply" bind:this={tail}>{#if response}{@render response(written, undefined, turn.said?.id)}{:else}<Markdown text={written} growing {decorate} />{/if}</div>
+diff --git a/thread/Thread.svelte.d.ts b/thread/Thread.svelte.d.ts
+index b51663e..33f5ecb 100644
+--- a/thread/Thread.svelte.d.ts
++++ b/thread/Thread.svelte.d.ts
+@@ -53,1 +53,1 @@
+-    inline?: Snippet<[string]>;
++    inline?: Snippet<[string, string]>;
+@@ -56,0 +57,4 @@ type Props = {
++    between?: Snippet<[string]>;
++    replyFile?: Snippet<[string, number, import('../input/attached.js').View | undefined, (origin: HTMLElement) => void, Snippet]>;
++    contextAt?: (event: MouseEvent) => { quote?: () => void; copy?: () => void; remove?: () => void; removeLabel?: string } | undefined;
++    response?: Snippet<[string, string | undefined, string | undefined]>;
+diff --git a/thread/ThreadMenu.svelte b/thread/ThreadMenu.svelte
+index 738719c..6731ab6 100644
+--- a/thread/ThreadMenu.svelte
++++ b/thread/ThreadMenu.svelte
+@@ -145 +145 @@ function owned(event) {
+-					{#each ([['edit', 'Editar y reenviar', Pencil], ['select', 'Seleccionar mensajes', Select], ['remove', 'Eliminar mensaje', Trash]] as const) as [key, label, Icon]}
++					{#each ([['edit', 'Editar y reenviar', Pencil], ['select', 'Seleccionar mensajes', Select], ['remove', actions.removeLabel ?? 'Eliminar mensaje', Trash]] as const) as [key, label, Icon]}
+diff --git a/avatar/Avatar.svelte b/avatar/Avatar.svelte
+--- a/avatar/Avatar.svelte
++++ b/avatar/Avatar.svelte
+@@ -303,10 +303,10 @@
+     // A tap on the miniature always gets a fresh giggle, even in a run
+     // of quick taps. The large, soft body still needs vigorous tickling.
+-    if (!soft && !onburst) {
++    clicks = tally(clicks, fuse.within);
++    if (!soft && !onburst && (!wideBurst || clicks.length < fuse.times)) {
+         tickle = 0.12 + Math.random() * 0.26;
+         return fit('laughing', 720);
+     }
+-    clicks = tally(clicks, fuse.within);
+     if (clicks.length < fuse.times) {
+         if (life && !antic && mood === 'idle' && event.timeStamp >= nextTap) {
+             life.emote(clicks.length % 2 ? 'curious' : 'wink', 550);
+diff --git a/avatar/life.js b/avatar/life.js
+--- a/avatar/life.js
++++ b/avatar/life.js
+@@ -927,4 +927,5 @@
+             .set(sway, { x: 0, y: 0 }, pop)
+             .set(one('.burst'), { opacity: 1 }, pop)
++            .call(() => { if (wideBurst) root.dispatchEvent(new Event('bot-burst', { bubbles: true })); }, [], pop)
+             .fromTo(one('.flash'), { scale: 0.5, opacity: 1 }, { scale: 2.45, opacity: 0, duration: 0.23, ease: 'power2.out' }, pop)
+             .fromTo(one('.ring'), { scale: 1, opacity: 0.95 }, { scale: 4.7, opacity: 0, duration: 0.42, ease: 'power2.out' }, pop);
+diff --git a/side/Context.svelte b/side/Context.svelte
+--- a/side/Context.svelte
++++ b/side/Context.svelte
+@@ -11,3 +11,3 @@
+ let tall = $state();
+-const percent = new Intl.NumberFormat('es', { style: 'percent', maximumFractionDigits: 0 });
++const percent = new Intl.NumberFormat('es', { style: 'percent', maximumFractionDigits: 0, roundingMode: 'ceil' });
+ const short = new Intl.NumberFormat('es', { notation: 'compact', maximumFractionDigits: 1 });
+diff --git a/side/ContextRing.svelte b/side/ContextRing.svelte
+--- a/side/ContextRing.svelte
++++ b/side/ContextRing.svelte
+@@ -3,4 +3,4 @@
+ const share = $derived(used !== undefined && window ? Math.min(1, Math.max(0, used / window)) : undefined);
+-// Round, and never 0 while something is there: a conversation begun is not empty.
+-const figure = $derived(share === undefined ? '' : String(Math.max(used ? 1 : 0, Math.round(share * 100))));
++// Multiply the token count first so exact integer percentages stay exact.
++const figure = $derived(used === undefined || !window ? '' : String(Math.min(100, Math.max(0, Math.ceil(used * 100 / window)))));
+ // The circle the share is drawn along, from the top and clockwise.

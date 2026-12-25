@@ -1,0 +1,1225 @@
+import { lookOf, mentionsIn } from '@botzcore/ui';
+import { untrack } from 'svelte';
+import { plain } from '../ui/plain';
+import { gistOf } from './gist';
+import { heart, type BotTold } from '../shell/heart.svelte';
+import { aboutClient, brief } from './brief';
+import { merge } from './merge';
+import { guide, mediaOf, marked, nameIn, report, spoken as shown, unheard, type ChatRead, type Report, type Wish } from './protocol';
+import { TooMuch, type Vault } from './vault';
+import { moodOf, pressing, read as readIn, rushOf, type Mood } from './mood';
+import { daysTo, due as dueOn, money, plural } from './said';
+import { salesOf } from './results';
+import { table, tradeOf, type Kind } from './kinds';
+import { type About, type Ad, type AdSite, areaOf, outletOf, siteOf, isOpen, isWeb, phases, stageName, steps, type Bot, type Business, type Campaign, type Change, type Channel, type Chore, type Contact, type Data, type Deal, type Deed, type Doing, type Event, type Happening, type Item, type Job, type Link, type Media, type Order, type Owner, type Permit, type Post, type Product, type Results, type Proposal, type Room, type Screen, type Stage, type Step, type Talk, type Task, type Web } from './types';
+
+// Lo que sabe el CRM del negocio en que se está, y lo que se puede hacer con ello. Se guarda en el motor de la persona (vault.ts), así
+// que es lo mismo en todos sus equipos. Lo que toca al mundo de fuera (escribirle a un cliente, publicar, cambiar un anuncio) no
+// se hace aquí: se deja apuntado en `chores`, y de ahí lo toman los bots (work.svelte.ts).
+
+/** Un negocio del que aún no se sabe nada. */
+export const empty = (kind?: Kind): Data => ({ business: { ...(kind && { kind }), about: '', web: '', phone: '', place: '', hours: '', facts: [] }, products: [], orders: [], campaigns: [], posts: [], ads: [], adAccounts: [], rooms: [], jobs: [], results: { since: Date.now() }, bots: [], contacts: [], deals: [], talks: [], tasks: [], events: [], proposals: [], chores: [] });
+/** Un aviso que no se deshace: lo que se quiso hacer y no se pudo. */
+export const paces = [2, 5, 10, 15, 30, 60];
+
+const fresh = () => crypto.randomUUID();
+/** Agrupa por algo, para no recorrer la lista entera cada vez que se pregunta por uno. */
+function grouped<One>(all: One[], by: (one: One) => string | undefined): Map<string, One[]> {
+	const out = new Map<string, One[]>();
+	for (const one of all) {
+		const key = by(one);
+		if (key === undefined) continue;
+		const had = out.get(key);
+		if (had) had.push(one);
+		else out.set(key, [one]);
+	}
+	return out;
+}
+const none: never[] = [];
+type DistributiveOmit<One, Key extends PropertyKey> = One extends unknown ? Omit<One, Key> : never;
+
+class Crm {
+	data = $state<Data>(empty());
+	/** Si ya se leyó lo guardado: antes, no hay nada que enseñar ni que guardar. */
+	ready = $state(false);
+	/** Lo último que se hizo, cómo estaba todo antes y cómo quedó, para poder deshacerlo. */
+	last = $state.raw<{ said: string; before: Data; after: Data }>();
+
+	#vault?: Vault;
+	/** Cómo estaba la última vez que coincidió con lo guardado, y por cuál versión iba. */
+	#base?: Data;
+	#rev = 0;
+	#saved = '';
+	/** Dónde queda, en este navegador, lo que no dio tiempo a guardar al irse. */
+	#left = '';
+
+	/** Trae lo guardado del negocio. `kind`, a qué se dedica si es nuevo. */
+	async begin(vault: Vault, place: string, kind?: Kind): Promise<void> {
+		this.#vault = vault;
+		this.#left = `vendebot-plus:pendiente:${place}`;
+		const had = await vault.read();
+		const kept = had ? ({ ...empty(), ...(JSON.parse(had.text) as Data) } as Data) : undefined;
+		this.#rev = had?.rev ?? 0;
+		this.#base = kept;
+		this.#saved = had?.text ?? '';
+		let data = kept ?? empty(kind);
+		try {
+			const left = JSON.parse(localStorage.getItem(this.#left) ?? 'null') as { rev: number; data: Data } | null;
+			if (left?.data?.contacts) data = merge(kept, left.data, data);
+			localStorage.removeItem(this.#left);
+		} catch {
+			// Lo que quedó a medias no se entiende: vale lo guardado.
+		}
+		this.data = data;
+		this.ready = true;
+	}
+
+	/**
+	 * Lo que se guarda, escrito. Lo dicho no cambia una vez dicho: de cada conversación solo se vuelve a escribir lo suyo si creció o
+	 * cambió algo de ella, y así guardar cuesta lo mismo con diez mensajes que con diez mil.
+	 */
+	#written = new WeakMap<object, { of: string; as: string }>();
+	#write(): string {
+		const { talks, rooms, ...rest } = this.data;
+		const each = (all: { said: { id: string }[] }[]) =>
+			`[${all
+				.map((one) => {
+					const { said, ...its } = one;
+					const of = `${JSON.stringify(its)}${said.length}${said.at(-1)?.id}`;
+					const had = this.#written.get(one);
+					if (had?.of === of) return had.as;
+					const as = untrack(() => JSON.stringify(one));
+					this.#written.set(one, { of, as });
+					return as;
+				})
+				.join()}]`;
+		return `${JSON.stringify(rest).slice(0, -1)},"talks":${each(talks)},"rooms":${each(rooms ?? [])}}`;
+	}
+	/** Por qué no se está guardando, si no se está. */
+	unsaved = $state('');
+	#due = false;
+	#timer: ReturnType<typeof setTimeout> | undefined;
+	#busy = false;
+	/** Guarda cuando pare de cambiar un momento, y no en mitad de una animación. */
+	save() {
+		if (!this.ready) return;
+		void this.#write();
+		this.#due = true;
+		if (this.#timer) return;
+		this.#timer = setTimeout(() => {
+			this.#timer = undefined;
+			if ('requestIdleCallback' in window) requestIdleCallback(() => void this.sync(), { timeout: 1000 });
+			else void this.sync();
+		}, 1800);
+	}
+	/** Al irse de la página: lo que falte por guardar se deja en este navegador, que contesta al momento, y se guarda al volver. */
+	flush = () => {
+		if (!this.ready || !this.#due) return;
+		try {
+			localStorage.setItem(this.#left, `{"rev":${this.#rev},"data":${untrack(() => this.#write())}}`);
+		} catch {
+			// No cabe: se pierde como mucho lo de los últimos segundos.
+		}
+		void this.sync();
+	};
+	/** Se pone de acuerdo con lo guardado: trae lo que cambió en otro sitio y deja lo de aquí. */
+	async sync(): Promise<void> {
+		const vault = this.#vault;
+		if (!vault || !this.ready || this.#busy) return;
+		this.#busy = true;
+		try {
+			if ((await vault.rev()) > this.#rev) {
+				const got = await vault.read();
+				if (got && got.rev > this.#rev) {
+					const theirs = JSON.parse(got.text) as Data;
+					const mine = $state.snapshot(this.data) as Data;
+					this.data = merge(this.#base, mine, theirs);
+					this.#base = theirs;
+					this.#rev = got.rev;
+					this.#saved = got.text;
+				}
+			}
+			this.#due = false;
+			for (;;) {
+				const text = untrack(() => this.#write());
+				if (text === this.#saved) break;
+				try {
+					this.#rev = await vault.write(text, this.#rev);
+				} catch (wrong) {
+					// Lo más viejo que se dijo es lo que pesa: se deja ir, y lo demás se queda entero.
+					if (wrong instanceof TooMuch && this.#trim()) continue;
+					throw wrong;
+				}
+				this.#base = JSON.parse(text) as Data;
+				this.#saved = text;
+				break;
+			}
+			this.unsaved = '';
+			localStorage.removeItem(this.#left);
+		} catch (wrong) {
+			this.#due = true;
+			this.unsaved = wrong instanceof TooMuch ? 'Ya no cabe más en botzcore: elimina fotos o conversaciones viejas.' : heart.standing === 'open' ? 'botzcore no guardó el último cambio. Se volverá a intentar.' : 'Sin conexión con botzcore: lo que cambies se guardará cuando vuelva.';
+		} finally {
+			this.#busy = false;
+		}
+	}
+	#trim(): boolean {
+		const longest = Math.max(0, ...this.data.talks.map((one) => one.said.length), ...(this.data.rooms ?? []).map((one) => one.said.length));
+		if (longest <= 30) return false;
+		const most = Math.floor(longest * 0.6);
+		for (const one of [...this.data.talks, ...(this.data.rooms ?? [])]) if (one.said.length > most) one.said.splice(0, one.said.length - most);
+		return true;
+	}
+
+	/** Hace algo que se puede deshacer, y dice qué fue. */
+	#act(said: string, change: () => void) {
+		const before = $state.snapshot(this.data) as Data;
+		change();
+		this.last = { said, before, after: $state.snapshot(this.data) as Data };
+	}
+	/** Quita lo que se hizo, y nada más: lo que llegó desde entonces se queda. */
+	undo() {
+		const { before, after } = this.last ?? {};
+		// Lo que un bot ya está haciendo por esto no se puede echar atrás.
+		if (after?.chores?.some((one) => !before?.chores?.some((had) => had.id === one.id) && !this.data.chores?.some((now) => now.id === one.id && !now.since))) {
+			this.last = undefined;
+			this.wrong = 'Ya no se puede deshacer: el bot ya lo está haciendo.';
+			return;
+		}
+		if (this.last) this.data = merge(this.last.after, $state.snapshot(this.data) as Data, this.last.before);
+		this.last = undefined;
+	}
+	/** Empieza de cero con lo del negocio. Los bots se quedan: son de botzcore. */
+	restart() {
+		this.#act('Se vació el CRM', () => (this.data = { ...empty(this.data.business?.kind), bots: this.data.bots }));
+	}
+	/** Todo lo que hay, para llevárselo. */
+	copy = (): string => JSON.stringify($state.snapshot(this.data), null, '\t');
+
+	readonly #deals = $derived(new Map(this.data.deals.map((one) => [one.id, one])));
+	readonly #contacts = $derived(new Map(this.data.contacts.map((one) => [one.id, one])));
+	deal = (id?: string | null) => (id ? this.#deals.get(id) : undefined);
+	contact = (id?: string | null) => (id ? this.#contacts.get(id) : undefined);
+	/** Un bot, aunque ya no esté: lo que hizo sigue siendo suyo. */
+	bot = (id: string) => this.data.bots.find((one) => one.id === id) ?? this.data.past?.find((one) => one.id === id);
+	/** Cómo se llama quien hizo o lleva algo. */
+	nameOf = (owner: Owner) => (owner === 'yo' ? 'Tú' : (this.bot(owner)?.name ?? 'Cliente'));
+
+	readonly #byContact = $derived(grouped(this.data.deals, (one) => one.contact));
+	dealsOf = (contact: string): Deal[] => this.#byContact.get(contact) ?? none;
+	readonly #byDeal = $derived(grouped([...this.data.tasks].sort((a, b) => Number(a.done) - Number(b.done) || a.due - b.due), (one) => one.deal));
+	tasksOf = (deal: string): Task[] => this.#byDeal.get(deal) ?? none;
+	eventsOf = (deal: string) => this.events.filter((one) => one.deal === deal);
+	/** Lo que pasó en las ventas, lo último primero. */
+	readonly events = $derived<Happening[]>(this.data.events.map((one) => ({ ...one, contact: this.deal(one.deal)?.contact ?? '' })).sort((a, b) => b.at - a.at));
+	/** Lo último que pasó en todas partes, también lo que se dijo. */
+	lately = (many: number): Happening[] =>
+		[...this.events.slice(0, many), ...this.talks.slice(0, many).flatMap((talk) => talk.said.slice(-many).map((one) => ({ ...one, kind: 'mensaje' as const, contact: talk.contact })))].sort((a, b) => b.at - a.at).slice(0, many);
+	/** Cuándo pasó algo por última vez con cada contacto. */
+	readonly #lasts = $derived.by(() => {
+		const out = new Map<string, number>();
+		for (const one of this.events) if (!out.has(one.contact)) out.set(one.contact, one.at);
+		for (const talk of this.data.talks) out.set(talk.contact, Math.max(out.get(talk.contact) ?? 0, talk.said.at(-1)?.at ?? 0));
+		return out;
+	});
+	lastOf = (contact: Contact) => this.#lasts.get(contact.id) || contact.since;
+
+	/** Las conversaciones, la que se movió la última primero. */
+	readonly talks = $derived([...this.data.talks].sort((a, b) => (b.said.at(-1)?.at ?? 0) - (a.said.at(-1)?.at ?? 0)));
+	readonly #talking = $derived(new Map(this.data.talks.map((one) => [one.contact, one])));
+	talkOf = (contact?: string) => (contact ? this.#talking.get(contact) : undefined);
+	/** El mensaje que un bot le mandaría a ese contacto y espera el visto bueno. */
+	readonly #drafts = $derived(new Map(this.data.proposals.filter((one) => one.does === 'mensaje').map((one) => [this.aboutOf(one)?.id, one] as const).reverse()));
+	draftFor = (contact: string) => this.#drafts.get(contact);
+	/** De quién es lo que un bot propone. */
+	aboutOf = (one: Proposal) => this.contact(one.contact ?? this.deal(one.deal)?.contact);
+	/** Si una conversación espera a la persona: por un mensaje que aprobar, o porque lo último lo dijo el cliente y responde ella, o un bot en pausa. */
+	waits = (talk: Talk) => !!this.draftFor(talk.contact) || ((talk.who === 'yo' || !!this.bot(talk.who)?.paused) && talk.said.at(-1)?.by === 'cliente');
+	/** Lo siguiente que hay que hacer en una venta. */
+	nextOf = (deal: string) => this.tasksOf(deal).find((one) => !one.done);
+	/** La hora, que pasa: la paciencia y la prisa dependen de ella. */
+	now = $state(Date.now());
+	readonly #moods = $derived(new Map(this.data.contacts.map((one) => [one.id, moodOf(one, this.talkOf(one.id), { orders: (this.data.orders ?? []).filter((order) => order.contact === one.id), tasks: this.dealsOf(one.id).flatMap((deal) => this.tasksOf(deal.id)) }, this.now)])));
+	/** Cómo está un cliente ahora. */
+	moodOf = (contact?: string): Mood | undefined => (contact ? this.#moods.get(contact) : undefined);
+	rushOf = (task: Task) => rushOf(task, this.moodOf(this.deal(task.deal)?.contact), this.now);
+	/** Si una tarea va con lo más urgente: las atrasadas, siempre. */
+	presses = (task: Task) => daysTo(task.due) < 0 || this.rushOf(task) >= pressing;
+	/** Un bot vuelve a leer cómo está un cliente: lo hace cada vez que le escribe, y cada vez que entra en su chat. */
+	#feel(contact: string, by: Owner) {
+		const who = this.data.contacts.find((one) => one.id === contact);
+		if (who) who.mood = readIn(this.talkOf(contact), by);
+	}
+	/** La persona corrige lo que se leyó. Vale hasta que el cliente vuelva a escribir. */
+	judge(contact: string, level: number) {
+		const who = this.data.contacts.find((one) => one.id === contact);
+		if (who) who.mood = { level, why: 'Lo dijiste tú', by: 'yo', at: Date.now() };
+	}
+	readonly pending = $derived(this.data.tasks.filter((one) => !one.done).sort((a, b) => a.due - b.due));
+	/** Las que tocan ya: las de hoy y las atrasadas. */
+	readonly soon = $derived(this.pending.filter((one) => daysTo(one.due) <= 0));
+
+	#log(deal: string, by: Owner, kind: Event['kind'], text: string) {
+		this.data.events.push({ id: fresh(), deal, at: Date.now(), by, kind, text });
+	}
+	#put(deal: Deal, stage: Stage) {
+		deal.stage = stage;
+		this.#log(deal.id, 'yo', 'etapa', stage === 'perdido' ? 'Se marcó como perdida' : `Pasó a ${stageName(stage)}`);
+	}
+
+	move(id: string, stage: Stage) {
+		const deal = this.deal(id);
+		if (!deal || deal.stage === stage) return;
+		this.#act(`«${deal.title}» pasó a ${stageName(stage)}`, () => this.#put(deal, stage));
+	}
+	hand(id: string, owner: Owner) {
+		const deal = this.deal(id);
+		if (deal) deal.owner = owner;
+	}
+	remove(id: string) {
+		const deal = this.deal(id);
+		if (!deal) return;
+		this.#act(`Se eliminó «${deal.title}»`, () => {
+			for (const list of ['tasks', 'events', 'proposals'] as const) this.data[list] = this.data[list].filter((one) => one.deal !== id) as never;
+			this.data.deals = this.data.deals.filter((one) => one.id !== id);
+		});
+	}
+
+	approve(id: string) {
+		const one = this.data.proposals.find((one) => one.id === id);
+		if (!one) return;
+		this.#act(`Aprobaste lo de ${this.nameOf(one.bot)}`, () => {
+			this.#carry(one);
+			this.data.proposals = this.data.proposals.filter((other) => other.id !== id);
+		});
+	}
+	/** Hace lo que un bot propuso, o lo que puede hacer sin proponerlo. */
+	#carry(one: Proposal) {
+		const deal = this.deal(one.deal);
+		const about = this.aboutOf(one);
+		if (one.does === 'mover') {
+			const its = deal ?? (about && this.deal(this.create({ title: `Venta de ${about.name}`, amount: 0, stage: 'nuevo', owner: one.bot }, about.id)));
+			if (its) this.#put(its, one.to);
+		}
+		if (one.does === 'tarea') this.data.tasks.push({ id: fresh(), deal: deal?.id ?? '', text: one.task, due: one.due, done: false });
+		if (one.does === 'mensaje' && about) this.#say(about.id, one.bot, one.draft.trim());
+		if (one.does === 'pedido' && about) this.#sell({ contact: about.id, deal: one.deal, items: one.items, due: one.due, with: one.with, seats: one.seats }, one.bot);
+		if (one.does === 'catalogo') {
+			const product = this.product(one.product);
+			if (product) Object.assign(product, one.change, { changed: { by: one.bot, at: Date.now() } });
+		}
+		if (one.does === 'negocio') {
+			const fact = this.data.business?.facts.find((other) => other.id === one.fact);
+			const changed = { by: one.bot, at: Date.now() };
+			if (fact) Object.assign(fact, { text: one.text, changed });
+			else this.data.business?.facts.push({ id: fresh(), title: one.fact, text: one.text, changed });
+		}
+		if (one.does === 'anuncios') {
+			this.#retune(one.ad, one.change);
+		}
+		if (one.does === 'publicar') (this.data.posts ??= []).push({ ...one.post, text: one.post.text.trim(), id: fresh(), by: one.bot, at: Math.max(one.post.at, Date.now()) });
+	}
+	/** Hasta dónde llega un bot con algo. */
+	can = (id: string, deed: Deed): Permit => {
+		const bot = this.bot(id);
+		return bot?.never?.includes(deed) ? 'no' : bot?.alone?.includes(deed) ? 'solo' : 'pide';
+	};
+	permit(id: string, deed: Deed, to: Permit) {
+		const bot = this.data.bots.find((one) => one.id === id);
+		if (!bot) return;
+		bot.alone = [...(bot.alone ?? []).filter((one) => one !== deed), ...(to === 'solo' ? [deed] : [])];
+		bot.never = [...(bot.never ?? []).filter((one) => one !== deed), ...(to === 'no' ? [deed] : [])];
+	}
+	/** Lo que un bot quiere hacer, según lo que se le deje: lo hace, lo propone, o nada. */
+	offer(one: Proposal): Permit {
+		let may = this.can(one.bot, one.does);
+		// Pasar del tope de gasto lo decide siempre la persona, aunque el bot pueda hacer lo demás solo.
+		if (may === 'solo' && one.does === 'anuncios' && this.exceeds(one.ad, one.change)) may = 'pide';
+		if (may === 'solo') this.#act(`${this.nameOf(one.bot)} hizo un cambio`, () => this.#carry(one));
+		if (may === 'pide') this.data.proposals.push(one);
+		return may;
+	}
+
+	/** Las campañas: las que están en marcha, primero. */
+	readonly campaigns = $derived([...(this.data.campaigns ?? [])].sort((a, b) => phases.findIndex((one) => one.value === a.phase) - phases.findIndex((one) => one.value === b.phase) || b.from - a.from).sort((a, b) => Number(b.phase === 'marcha') - Number(a.phase === 'marcha')));
+	campaign = (id?: string | null) => (id ? this.data.campaigns?.find((one) => one.id === id) : undefined);
+	readonly #brought = $derived(grouped(this.data.contacts, (one) => one.campaign));
+	/** Lo vendido, venta por venta, con lo que hizo el CRM en cada una. */
+	readonly sales = $derived(salesOf(this.data));
+	#gotten(people: Contact[]) {
+		const its = new Set(people.map((one) => one.id));
+		return { people, open: people.flatMap((one) => this.dealsOf(one.id)).filter(isOpen), won: this.sales.filter((one) => its.has(one.contact)).reduce((sum, one) => sum + one.amount, 0) };
+	}
+	/** Lo que trajo una campaña, un anuncio o una publicación: quiénes llegaron, sus ventas en juego y lo que ya compraron. */
+	broughtBy = (id: string) => this.#gotten(this.#brought.get(id) ?? none);
+	readonly #byAd = $derived(grouped(this.data.contacts, (one) => one.ad));
+	broughtByAd = (id: string) => this.#gotten(this.#byAd.get(id) ?? none);
+	readonly #byPost = $derived(grouped(this.data.contacts, (one) => one.post));
+	broughtByPost = (id: string) => this.#gotten(this.#byPost.get(id) ?? none);
+	/** Por dónde llegó alguien, si se sabe: el nombre de la campaña, el anuncio o la publicación. */
+	originOf(contact?: Contact): string | undefined {
+		if (!contact) return;
+		const post = this.post(contact.post);
+		return this.campaign(contact.campaign)?.name ?? this.ad(contact.ad)?.name ?? (post && `${outletOf(post.outlet).label}: ${this.product(post.product)?.name ?? post.text}`);
+	}
+
+	ad = (id?: string) => (id ? this.data.ads?.find((one) => one.id === id) : undefined);
+	/** Los anuncios: los encendidos, primero. */
+	readonly ads = $derived([...(this.data.ads ?? [])].sort((a, b) => Number(b.on) - Number(a.on) || b.spent - a.spent));
+	adAccount = (site: AdSite) => this.data.adAccounts?.find((one) => one.site === site);
+	/** Lo que gastan al día los anuncios encendidos de un sitio. */
+	dailyOf = (site: AdSite) => (this.data.ads ?? []).filter((one) => one.site === site && one.on).reduce((sum, one) => sum + one.daily, 0);
+	/** Si un cambio en un anuncio haría gastar más que el tope que puso la persona. Sin tope, cualquier subida lo pasa. */
+	exceeds(id: string, change: Partial<Pick<Ad, 'on' | 'daily'>>): boolean {
+		const ad = this.ad(id);
+		if (!ad) return false;
+		const now = ad.on ? ad.daily : 0;
+		const next = (change.on ?? ad.on) ? (change.daily ?? ad.daily) : 0;
+		return next > now && this.dailyOf(ad.site) - now + next > (this.adAccount(ad.site)?.cap ?? 0);
+	}
+	/** Le encarga al bot que lleva esa cuenta un cambio en un anuncio. En la ficha se ve cuando él lo confirma. */
+	#retune(id: string, change: Partial<Pick<Ad, 'on' | 'daily'>>) {
+		const ad = this.ad(id);
+		const bot = ad && this.adAccount(ad.site)?.bot;
+		if (!ad) return;
+		ad.trouble = bot ? undefined : 'Ningún bot lleva esta cuenta';
+		if (!bot) return;
+		const had = this.data.chores?.find((one) => one.does === 'anuncio' && one.ad === id && !one.since);
+		if (had?.does === 'anuncio') Object.assign(had.change, change);
+		else this.#give({ bot, does: 'anuncio', ad: id, change }, 8000);
+	}
+	/** El cambio de un anuncio que aún no se ha hecho. */
+	changing = (id: string) => this.data.chores?.find((one) => one.does === 'anuncio' && one.ad === id);
+	/** Cambia un anuncio la persona. */
+	tune(id: string, change: Partial<Pick<Ad, 'on' | 'daily'>>) {
+		const ad = this.ad(id);
+		if (!ad) return;
+		this.#act(change.on === false ? `Pausaste «${ad.name}»` : change.on ? `Encendiste «${ad.name}»` : `«${ad.name}» gasta ${money(change.daily!)} al día`, () => this.#retune(id, change));
+	}
+	/** Abre un administrador de anuncios en el navegador de un bot. Solo lo lleva uno: dos subirían el gasto a la vez. */
+	openAds(site: AdSite, bot: string, account: string) {
+		const had = this.adAccount(site);
+		if (had) Object.assign(had, { bot, account });
+		else (this.data.adAccounts ??= []).push({ site, bot, account, inside: false });
+		this.#give({ bot, does: 'leer', site });
+	}
+	/** Lo que un bot leyó en un administrador de anuncios. */
+	tookAds(site: AdSite, got: Report) {
+		const link = this.adAccount(site);
+		if (!link) return;
+		Object.assign(link, { seen: Date.now(), trouble: undefined, ...(got.account && { account: got.account }), ...(got.inside !== undefined && { inside: got.inside }) });
+		if (got.inside === false || !got.ads) return;
+		for (const one of got.ads) {
+			const had = this.data.ads?.find((ad) => ad.site === site && plain(ad.name) === plain(one.name));
+			if (had) Object.assign(had, one);
+			else (this.data.ads ??= []).push({ id: fresh(), site, ...one });
+		}
+	}
+	closeAds(site: AdSite) {
+		this.#act(`Ya no se lleva ${siteOf(site).name}`, () => (this.data.adAccounts = (this.data.adAccounts ?? []).filter((one) => one.site !== site)));
+	}
+	/** Guarda una campaña, nueva o de las que hay. Su id. */
+	launch(what: Omit<Campaign, 'id' | 'room'>, id?: string): string {
+		this.data.campaigns ??= [];
+		const had = this.campaign(id);
+		if (had) Object.assign(had, what);
+		else this.data.campaigns.unshift({ ...what, id: (id = fresh()) });
+		return id!;
+	}
+	/** Quita una campaña. Lo publicado y lo que trajo se quedan; lo que faltaba por salir, no. */
+	withdraw(id: string) {
+		const one = this.campaign(id);
+		if (!one) return;
+		this.#act(`Se eliminó «${one.name}»`, () => {
+			this.data.campaigns = this.data.campaigns!.filter((other) => other.id !== id);
+			this.data.posts = (this.data.posts ?? []).filter((post) => post.campaign !== id || post.done);
+			for (const who of this.data.contacts) if (who.campaign === id) who.campaign = undefined;
+			for (const ad of this.data.ads ?? []) if (ad.campaign === id) ad.campaign = undefined;
+		});
+	}
+	/** El grupo en que se habla de una campaña: quien la lleva, con los de ventas. Se hace la primera vez. Su id. */
+	huddle(id: string): string | undefined {
+		const one = this.campaign(id);
+		if (!one) return;
+		if (one.room && this.data.rooms?.some((room) => room.id === one.room)) return one.room;
+		const bots = this.data.bots.filter((bot) => bot.id === one.owner || areaOf(bot) === 'marketing' || areaOf(bot) === 'ventas').map((bot) => bot.id);
+		if (bots.length) one.room = this.gather(one.name, bots);
+		return one.room;
+	}
+	post = (id?: string) => this.data.posts?.find((one) => one.id === id);
+	/** Programa una publicación, o cambia la que se dice. */
+	publish(what: Pick<Post, 'campaign' | 'product' | 'outlet' | 'text' | 'photo' | 'at'>, id?: string) {
+		const had = this.post(id);
+		if (had) Object.assign(had, what);
+		else (this.data.posts ??= []).push({ ...what, id: fresh(), by: 'yo' });
+	}
+	unpublish(id: string) {
+		if (this.post(id)) this.#act('Se eliminó la publicación', () => (this.data.posts = this.data.posts!.filter((one) => one.id !== id)));
+	}
+
+	/** El catálogo. Lo comparten todos los bots del negocio. */
+	readonly #products = $derived(new Map((this.data.products ?? []).map((one) => [one.id, one])));
+	product = (id?: string | null) => (id ? this.#products.get(id) : undefined);
+	readonly groups = $derived([...new Set((this.data.products ?? []).map((one) => one.group).filter(Boolean))]);
+	/** Guarda un producto, nuevo o de los que hay. */
+	stockUp(what: Omit<Product, 'id' | 'changed'>, id?: string) {
+		this.data.products ??= [];
+		const had = this.product(id);
+		const changed = { by: 'yo', at: Date.now() };
+		if (had) Object.assign(had, what, { stock: what.stock, changed });
+		else this.data.products.unshift({ ...what, id: fresh(), changed });
+	}
+	discard(id: string) {
+		const one = this.product(id);
+		if (!one) return;
+		this.#act(`Se eliminó «${one.name}» del catálogo`, () => {
+			this.data.products = this.data.products!.filter((other) => other.id !== id);
+			this.data.proposals = this.data.proposals.filter((other) => !(other.does === 'catalogo' && other.product === id));
+		});
+	}
+	/** El producto del que se habla en un texto: el que más palabras de su nombre tiene en él. */
+	named = (text: string): Product | undefined => {
+		const said = new Set(plain(text).split(/[^\p{L}\p{N}]+/u).map((word) => word.replace(/e?s$/, '')));
+		const scored = (this.data.products ?? [])
+			.filter((one) => !one.hidden)
+			.map((one) => ({ one, hits: plain(one.name).split(/\s+/).filter((word) => word.length > 3 && said.has(word.replace(/e?s$/, ''))).length }))
+			.sort((a, b) => b.hits - a.hits);
+		return scored[0]?.hits ? scored[0].one : undefined;
+	};
+	/** Cómo se le cuenta un producto a alguien. */
+	pitch = (one: Product) => `${one.name}: ${money(one.price)}. ${!this.trade.stock ? (one.minutes ? `Dura ${one.minutes} minutos.` : '') : one.stock === undefined ? 'Se hace por encargo.' : one.stock ? `Hay ${one.stock} en existencia.` : 'Ahora está agotado.'} ${one.about}`.trim();
+
+	/** Los pedidos, el último primero. */
+	/** Con qué se compara lo que se vende (results.ts). */
+	compare(what: Results) {
+		this.data.results = what;
+	}
+	/** Cómo se dice y cómo se ve lo que vende este negocio. */
+	readonly trade = $derived(tradeOf(this.data.business?.kind));
+	/** Si lo que vende tiene fotos: si no, no se le guarda sitio. */
+	readonly pictured = $derived(this.trade.stock || !!this.data.products?.some((one) => one.photos.length));
+	/** Las palabras de un pedido: las del negocio, o las de una reserva. */
+	sayOf = (one?: Pick<Order, 'seats'>) => (one?.seats ? table : this.trade.order);
+	/** Cómo se llama el paso en que está. */
+	stepOf = (one: Pick<Order, 'seats' | 'step'>, step: Step = one.step) => this.sayOf(one).steps[step] ?? steps.find((other) => other.value === step)!.label;
+	titleOf = (one: Pick<Order, 'seats' | 'number'>) => {
+		const { one: word } = this.sayOf(one);
+		return `${word[0].toUpperCase()}${word.slice(1)} ${one.number}`;
+	};
+	/** Si falta que la paguen: ni una prueba, ni una cita que aún no llega, ni una mesa sin nada pedido. */
+	owes = (one: Order) => !one.paid && one.step !== 'cancelado' && one.items.length > 0 && !(this.trade.value === 'citas' && one.step !== 'entregado') && !(this.trade.value === 'suscripcion' && one.step === 'nuevo');
+	/** Cómo va el pago, dicho en corto. */
+	payOf = (one: Order) => (one.paid ? 'Pagado' : this.owes(one) ? 'Por cobrar' : this.trade.value === 'suscripcion' ? 'En prueba' : 'Paga al venir');
+	/** Si aún está en curso. */
+	going = (one: Order) => one.step !== 'entregado' && one.step !== 'cancelado';
+	/** Una suscripción que se paga otro mes: cuenta como otra venta. */
+	renew(id: string) {
+		const one = this.order(id);
+		if (!one) return;
+		this.#act(`Se renovó la de ${this.contact(one.contact)?.name ?? 'este cliente'}`, () => {
+			const next = new Date(Math.max(one.due ?? 0, Date.now() - 31 * 86_400_000));
+			next.setMonth(next.getMonth() + 1);
+			Object.assign(one, { due: next.getTime(), paid: true, renewed: [...(one.renewed ?? []), Date.now()] });
+		});
+	}
+	/** Otra cita que se cruza con esta: el mismo que atiende, a la misma hora. */
+	clash(what: Pick<Order, 'items' | 'due' | 'with'>, id?: string): Order | undefined {
+		if (!what.due || !what.with) return;
+		const long = (items: Item[]) => Math.max(15, items.reduce((sum, one) => sum + (this.product(one.product)?.minutes ?? 30) * one.many, 0)) * 60_000;
+		const until = what.due + long(what.items);
+		return this.data.orders?.find((one) => one.id !== id && this.going(one) && one.with === what.with && one.due && one.due < until && one.due + long(one.items) > what.due!);
+	}
+	readonly orders = $derived([...(this.data.orders ?? [])].sort((a, b) => b.at - a.at));
+	order = (id?: string | null) => (id ? this.data.orders?.find((one) => one.id === id) : undefined);
+	/** Quita del catálogo lo que se lleva un pedido, o lo devuelve. */
+	#take(items: Item[], back = false) {
+		for (const { product: id, many } of items) {
+			const one = this.product(id);
+			if (one?.stock !== undefined) one.stock = Math.max(0, one.stock + (back ? many : -many));
+		}
+	}
+	#sell(what: Pick<Order, 'contact' | 'deal' | 'items' | 'due'> & Partial<Order>, by: Owner): string {
+		const id = fresh();
+		this.data.orders ??= [];
+		const number = Math.max(1000, ...this.data.orders.map((one) => one.number)) + 1;
+		this.data.orders.push({ step: 'nuevo', paid: false, ...what, id, number, at: Date.now(), by });
+		this.#take(what.items);
+		if (what.deal) this.#log(what.deal, by, 'nota', `Se registró: ${this.titleOf({ number, seats: what.seats }).toLowerCase()}`);
+		return id;
+	}
+	/** Registra un pedido, o cambia uno. Su id. */
+	sell(what: Pick<Order, 'contact' | 'deal' | 'items' | 'due' | 'paid' | 'note'> & Partial<Pick<Order, 'with' | 'seats'>>, id?: string): string {
+		const had = this.order(id);
+		if (!had) return this.#sell(what, 'yo');
+		if (had.step !== 'cancelado') {
+			this.#take(had.items, true);
+			this.#take(what.items);
+		}
+		Object.assign(had, what);
+		return had.id;
+	}
+	carry(id: string, step: Step) {
+		const one = this.order(id);
+		if (!one || one.step === step) return;
+		this.#act(`${this.titleOf(one)}: ${this.stepOf(one, step).toLowerCase()}`, () => {
+			if (step === 'cancelado') this.#take(one.items, true);
+			else if (one.step === 'cancelado') this.#take(one.items);
+			one.step = step;
+		});
+	}
+	unsell(id: string) {
+		const one = this.order(id);
+		if (!one) return;
+		this.#act(`Se eliminó: ${this.titleOf(one).toLowerCase()}`, () => {
+			if (one.step !== 'cancelado' && one.step !== 'entregado') this.#take(one.items, true);
+			this.data.orders = this.data.orders!.filter((other) => other.id !== id);
+		});
+	}
+	dismiss(id: string) {
+		const one = this.data.proposals.find((one) => one.id === id);
+		if (one) this.#act(`Descartaste lo de ${this.nameOf(one.bot)}`, () => (this.data.proposals = this.data.proposals.filter((other) => other.id !== id)));
+	}
+
+	/** El bot que respondería a un contacto con el que aún no se habla: uno con su canal abierto, si no está a prueba. */
+	#answering = (channel?: Channel) => this.data.bots.find((bot) => !bot.paused && bot.links?.some((one) => one.channel === channel && one.inside && one.on && !one.test));
+	/** Por qué navegador va lo que se habla con un contacto: por el que entró; si no, por el de quien responde o el de otro que lo tenga. Nada, si su canal no va por ninguno. */
+	wayOf = (contact: Contact): { bot: Bot; link: Link } | undefined => {
+		const talk = this.talkOf(contact.id);
+		const having = this.data.bots.flatMap((bot) => (bot.links ?? []).filter((one) => one.channel === contact.channel).map((link) => ({ bot, link })));
+		return having.find((one) => one.bot.id === talk?.via) ?? having.find((one) => one.bot.id === talk?.who) ?? having.find((one) => one.link.inside) ?? having[0];
+	};
+	/** Si a un contacto no se le puede escribir desde aquí, porque ningún bot tiene abierto su canal. */
+	cutOff = (contact: Contact) => isWeb(contact.channel) && !this.wayOf(contact)?.link.inside;
+
+	/** Le encarga algo a un bot. `wait`, lo que se deja para arrepentirse. */
+	#give(what: DistributiveOmit<Chore, 'id' | 'at'>, wait = 0) {
+		(this.data.chores ??= []).push({ ...what, id: fresh(), at: Date.now() + wait } as Chore);
+	}
+	/** Le encarga que lea un canal ya, o que mire si su sesión está abierta. */
+	look(bot: string, channel: Web, enter = false) {
+		const does = enter ? 'entrar' : 'revisar';
+		if (!this.data.chores?.some((one) => one.bot === bot && one.does === does && one.channel === channel)) this.#give({ bot, does, channel });
+	}
+	/** Le encarga que lea las cuentas de anuncios de un sitio. */
+	readAds(site: AdSite) {
+		const link = this.adAccount(site);
+		if (link && !this.data.chores?.some((one) => one.does === 'leer' && one.site === site)) this.#give({ bot: link.bot, does: 'leer', site });
+	}
+	/** Si algo se está mirando ahora, o va a mirarse. */
+	looking = (bot: string, channel: Web | AdSite) => !!this.data.chores?.some((one) => one.bot === bot && (((one.does === 'entrar' || one.does === 'revisar') && one.channel === channel) || (one.does === 'leer' && one.site === channel)));
+	/** Un canal nuevo de un bot, a prueba: todavía no responde a nadie. Se abre en su navegador, y la cuenta la pone la persona ahí. */
+	link(id: string, channel: Web) {
+		const bot = this.data.bots.find((one) => one.id === id);
+		if (!bot) return;
+		if (!bot.links?.some((one) => one.channel === channel)) bot.links = [...(bot.links ?? []), { channel, account: '', inside: false, on: true, test: true, only: [], alone: false }];
+		this.look(id, channel, true);
+	}
+	/** Deja de leer un canal. La sesión sigue abierta en el navegador del bot, y lo que se habló se queda. */
+	unlink(id: string, channel: Web) {
+		const bot = this.data.bots.find((one) => one.id === id);
+		if (bot) this.#act(`${bot.name} ya no lleva ${channel}`, () => (bot.links = (bot.links ?? []).filter((one) => one.channel !== channel)));
+	}
+	/** Lo que un bot leyó en un chat de un canal: se registra lo que faltaba, con el contacto creado si es nuevo. */
+	hear(id: string, channel: Web, chat: ChatRead) {
+		const link = this.data.bots.find((one) => one.id === id)?.links?.find((one) => one.channel === channel);
+		const digits = chat.phone.replace(/\D/g, '').slice(-10);
+		let who = this.data.contacts.find((one) => one.channel === channel && ((digits.length > 6 && one.phone.replace(/\D/g, '').slice(-10) === digits) || plain(one.name) === plain(chat.name)));
+		const chosen = !!link?.only.some((name) => plain(name) === plain(chat.name));
+		const mine = !!link?.on && (!link.test || chosen);
+		if (!who) {
+			if (!chat.heard.length) return;
+			const id = fresh();
+			this.data.contacts.push({ id, name: chat.name, company: '', channel, phone: chat.phone, email: '', since: chat.heard[0].at });
+			who = this.data.contacts.at(-1)!;
+			// Quien escribe por Marketplace lo hace desde una publicación: la última que salió.
+			if (channel === 'Marketplace') who.post = (this.data.posts ?? []).filter((one) => one.outlet === 'Marketplace' && one.done).sort((a, b) => b.at - a.at)[0]?.id;
+		}
+		if (!this.talkOf(who.id)) this.data.talks.push({ contact: who.id, who: mine ? id : 'yo', unread: 0, said: [] });
+		const talk = this.talkOf(who.id)!;
+		talk.via = id;
+		const before = talk.said.at(-1)?.at ?? 0;
+		const news = unheard(talk.said, chat.heard);
+		for (const [nth, one] of news.entries()) talk.said.push({ id: fresh(), at: Math.max(one.at, before + nth + 1), by: one.from === 'cliente' ? 'cliente' : 'yo', ...mediaOf(one) });
+		const tail = news.length - 1 - news.findLastIndex((one) => one.from !== 'cliente');
+		talk.unread = tail === news.length ? talk.unread + tail : tail;
+		if (news.length && chat.level !== undefined) who.mood = { level: chat.level, why: chat.why ?? '', by: id, at: Date.now() };
+		else if (news.length) this.#feel(who.id, id);
+		if (!chat.reply || !mine || talk.who !== id || this.bot(id)?.paused || talk.said.at(-1)?.by !== 'cliente') return;
+		if (link!.alone) this.#say(who.id, id, chat.reply);
+		else {
+			// Si escribió otra vez antes de aprobarle lo anterior, vale la respuesta de ahora.
+			this.data.proposals = this.data.proposals.filter((one) => !(one.does === 'mensaje' && one.bot === id && one.contact === who.id));
+			this.data.proposals.push({ id: fresh(), bot: id, contact: who.id, at: Date.now(), said: `${who.name.split(' ')[0]} escribió por ${channel} y preparé esta respuesta.`, does: 'mensaje', draft: chat.reply });
+		}
+	}
+	/** Lo que un bot pide, con los nombres que él conoce, hecho una propuesta. Qué fue de ella, o por qué no se entiende. */
+	wish(bot: string, one: Wish): Permit | 'perdida' {
+		const contact = one.who ? nameIn(this.data.contacts, one.who) : undefined;
+		if (one.who && !contact && one.does !== 'tarea') return 'perdida';
+		const deal = contact && this.dealsOf(contact.id).find(isOpen);
+		const base = { id: fresh(), bot, at: Date.now(), said: one.by || 'Me pareció que hacía falta.', ...(contact && { contact: contact.id }), ...(deal && { deal: deal.id }) };
+		if (one.does === 'mensaje') return contact!.id && this.draftFor(contact!.id) ? 'perdida' : this.offer({ ...base, does: 'mensaje', draft: one.text });
+		if (one.does === 'mover') return deal?.stage === one.to ? 'perdida' : this.offer({ ...base, does: 'mover', to: one.to });
+		if (one.does === 'tarea') return this.offer({ ...base, does: 'tarea', task: one.text, due: one.due });
+		if (one.does === 'pedido') {
+			const items = one.items.map((it): Item => {
+				const product = nameIn(this.data.products ?? [], it.name);
+				return { ...(product && { product: product.id }), name: product?.name ?? it.name, price: product?.price ?? it.price ?? 0, many: it.many };
+			});
+			return this.offer({ ...base, does: 'pedido', items, due: one.due, with: one.with, seats: one.seats });
+		}
+		if (one.does === 'catalogo') {
+			const product = nameIn(this.data.products ?? [], one.product);
+			return product ? this.offer({ ...base, does: 'catalogo', product: product.id, change: one.change }) : 'perdida';
+		}
+		if (one.does === 'negocio') {
+			const fact = (this.data.business?.facts ?? []).find((it) => plain(it.title) === plain(one.fact));
+			return this.offer({ ...base, does: 'negocio', fact: fact?.id ?? one.fact, text: one.text });
+		}
+		if (one.does === 'publicar') {
+			const product = one.product ? nameIn(this.data.products ?? [], one.product) : undefined;
+			return this.offer({ ...base, does: 'publicar', post: { outlet: one.outlet, text: one.text, at: one.at, product: product?.id, photo: product?.photos[0] } });
+		}
+		if (one.does === 'anuncios') {
+			const ad = nameIn(this.data.ads ?? [], one.ad);
+			return ad ? this.offer({ ...base, does: 'anuncios', ad: ad.id, change: { ...(one.on !== undefined && { on: one.on }), ...(one.daily !== undefined && { daily: one.daily }) } }) : 'perdida';
+		}
+		return 'perdida';
+	}
+	/** Dónde se dejó el navegador de cada bot, en esta página. */
+	screens = $state<Record<string, Screen>>({});
+	/** El bot cuyo navegador se está mirando. */
+	watched = $state<string>();
+	/** Si la persona lleva ahora el navegador de un bot. */
+	holds = (id: string) => (this.data.bots.find((one) => one.id === id)?.held ?? 0) > this.now;
+	/** Lo último que un bot escribió por su navegador. */
+	#latest(id: string) {
+		let last: { contact: Contact; at: number } | undefined;
+		for (const talk of this.data.talks) {
+			const contact = this.contact(talk.contact);
+			const at = talk.said.findLast((one) => one.by === id)?.at;
+			if (contact && at && at > (last?.at ?? 0) && this.wayOf(contact)?.bot.id === id) last = { contact, at };
+		}
+		return last;
+	}
+	latestOf = (id: string) => this.#latest(id);
+	/** Dónde está el navegador de un bot: donde se dejó o, si no se ha tocado, en el último chat en que escribió. */
+	screenOf = (id: string): Screen | undefined => {
+		const now = this.#choreOf(id);
+		if (now && 'channel' in now) return { channel: now.channel };
+		if (now && 'contact' in now) {
+			const channel = this.contact(now.contact)?.channel;
+			if (isWeb(channel)) return { channel, contact: now.contact };
+		}
+		if (this.screens[id]) return this.screens[id];
+		const last = this.#latest(id);
+		if (last && isWeb(last.contact.channel)) return { channel: last.contact.channel, contact: last.contact.id };
+		const links = this.bot(id)?.links ?? [];
+		const link = links.find((one) => one.inside) ?? links[0];
+		return link && { channel: link.channel };
+	};
+	visit(id: string, channel: Web, contact?: string) {
+		this.screens[id] = { channel, contact };
+	}
+	/** La persona toma el navegador de un bot, media hora como mucho, y lo devuelve: entonces él sigue con lo que tenía por hacer. */
+	take(id: string, on = true) {
+		const bot = this.data.bots.find((one) => one.id === id);
+		if (bot) bot.held = on ? Date.now() + 30 * 60_000 : undefined;
+	}
+	/** Lo que un bot está haciendo de lo que se le encargó. */
+	#choreOf = (id: string) => this.data.chores?.find((one) => one.bot === id && one.since);
+	#wordsOf(one: Chore): Doing {
+		const name = 'contact' in one ? (this.contact(one.contact)?.name.split(' ')[0] ?? 'un cliente') : '';
+		switch (one.does) {
+			case 'enviar':
+				return { mood: 'talking', words: `Escribiéndole a ${name}` };
+			case 'reaccionar':
+				return { mood: 'handling', words: `Reaccionando a ${name}` };
+			case 'revisar':
+				return { mood: 'searching', words: `Leyendo ${one.channel}` };
+			case 'entrar':
+				return { mood: 'handling', words: `Abriendo ${one.channel}` };
+			case 'publicar':
+				return { mood: 'handling', words: 'Publicando' };
+			case 'leer':
+				return { mood: 'searching', words: `Leyendo ${siteOf(one.site).name}` };
+			case 'anuncio':
+				return { mood: 'handling', words: 'Cambiando un anuncio' };
+			case 'tarea':
+				return { mood: 'thinking', words: 'Haciendo una tarea programada' };
+		}
+	}
+	/** El bot que está ahora en el chat de un contacto, desde su navegador, y qué hace ahí. */
+	busyWith = (contact: string): ({ id: string; name: string } & Doing) | undefined => {
+		const one = this.data.chores?.find((it) => it.since && 'contact' in it && it.contact === contact);
+		const bot = one && this.bot(one.bot);
+		return bot && { id: bot.id, name: bot.name, ...this.#wordsOf(one) };
+	};
+
+	// Los bots son de botzcore: su nombre, su cara y sus reglas los guarda él, y se cambian igual desde Vendebot. Aquí se tiene además
+	// a qué se dedica cada uno, sus canales y sus permisos.
+
+	/** Cómo los contó botzcore la última vez: lo que aquí sea distinto es que lo cambió la persona, y se le dice. */
+	#known = new Map<string, { name: string; look: string; rules: string }>();
+	static #plainRules = (rules: string) => rules.split('\n').map((one) => one.trim()).filter((one) => one && !marked(one));
+	/** Se pone al día con los bots que hay. */
+	meetBots(told: BotTold[]) {
+		for (const one of told) {
+			const look = lookOf({ id: one.id, look: one.look ?? null });
+			const now = { name: one.name, look: JSON.stringify(look), rules: Crm.#plainRules(one.rules).join('\n') };
+			const had = this.data.bots.find((bot) => bot.id === one.id);
+			const was = this.#known.get(one.id);
+			if (!had) this.data.bots.push({ id: one.id, name: one.name, does: '', look, rules: Crm.#plainRules(one.rules), links: [], alone: [], ...this.#hired.get(one.id) });
+			else {
+				if (was?.name !== now.name) had.name = now.name;
+				if (was?.look !== now.look) had.look = look;
+				if (was?.rules !== now.rules) had.rules = Crm.#plainRules(one.rules);
+			}
+			this.#known.set(one.id, now);
+		}
+		for (const bot of [...this.data.bots]) if (!told.some((one) => one.id === bot.id)) this.#gone(bot);
+	}
+	/** Le cuenta a botzcore lo que se cambió aquí de sus bots. */
+	async tellBots(): Promise<void> {
+		for (const bot of this.data.bots) {
+			const known = this.#known.get(bot.id);
+			const told = heart.bots.find((one) => one.id === bot.id);
+			if (!known || !told) continue;
+			const look = JSON.stringify(bot.look);
+			const rules = (bot.rules ?? []).join('\n');
+			try {
+				if (bot.name !== known.name) await heart.rename(bot.id, (known.name = bot.name));
+				if (look !== known.look) await heart.look(bot.id, (known.look = look));
+				if (rules !== known.rules) {
+					known.rules = rules;
+					await heart.rule(bot.id, [rules, ...told.rules.split('\n').filter(marked)].filter(Boolean).join('\n'));
+				}
+			} catch (wrong) {
+				// Vuelve a como lo tiene botzcore.
+				this.#known.delete(bot.id);
+				this.meetBots(heart.bots);
+				this.wrong = wrong instanceof Error ? wrong.message : 'botzcore no guardó el cambio.';
+			}
+		}
+	}
+	/** Algo que se quiso hacer y no se pudo, para decirlo. */
+	wrong = $state('');
+	/** Lo que se dijo de un bot al crearlo, hasta que botzcore lo cuente. */
+	#hired = new Map<string, Pick<Bot, 'does' | 'area' | 'look'>>();
+	/** Crea un bot en botzcore. Su id. */
+	async hire(what: Pick<Bot, 'name' | 'does' | 'look' | 'area'>): Promise<string> {
+		const id = await heart.create(what.name);
+		const its = { does: what.does, area: what.area, look: what.look };
+		this.#hired.set(id, its);
+		const had = this.data.bots.find((one) => one.id === id);
+		if (had) Object.assign(had, its);
+		return id;
+	}
+	/** Elimina un bot de botzcore, con lo que se habló con él. No se deshace. */
+	async fire(id: string): Promise<void> {
+		const bot = this.data.bots.find((one) => one.id === id);
+		if (!bot) return;
+		await heart.remove(id);
+		this.last = undefined;
+		this.#gone(bot);
+	}
+	/** Un bot que ya no está: sus chats y sus ventas pasan a la persona, y lo que proponía se retira. */
+	#gone(bot: Bot) {
+		const { id } = bot;
+		this.#known.delete(id);
+		this.data.past = [...(this.data.past ?? []).filter((one) => one.id !== id), bot];
+		this.data.bots = this.data.bots.filter((one) => one.id !== id);
+		for (const talk of this.data.talks) if (talk.who === id) talk.who = 'yo';
+		for (const deal of this.data.deals) if (deal.owner === id) deal.owner = 'yo';
+		this.data.proposals = this.data.proposals.filter((one) => one.bot !== id);
+		this.data.jobs = (this.data.jobs ?? []).filter((one) => one.bot !== id);
+		for (const one of this.data.campaigns ?? []) if (one.owner === id) one.owner = 'yo';
+		// Sus cuentas de anuncios se van con su navegador; los anuncios siguen donde están.
+		this.data.adAccounts = (this.data.adAccounts ?? []).filter((one) => one.bot !== id);
+		for (const one of this.data.chores ?? []) if (one.bot === id && one.does === 'enviar') this.#fail(one, 'El bot por el que salía ya no está');
+		this.data.chores = (this.data.chores ?? []).filter((one) => one.bot !== id);
+		// Sus chats a solas se van con él; de los grupos solo sale, y uno que se queda sin nadie se va también.
+		this.data.rooms = (this.data.rooms ?? []).filter((one) => one.id !== id).map((one) => ({ ...one, bots: one.bots.filter((bot) => bot !== id) })).filter((one) => one.bots.length);
+	}
+
+	/** Las tareas programadas que aún tienen que hacerse, la que toca antes primero; y las que ya no, la última primero. */
+	readonly planned = $derived((this.data.jobs ?? []).filter((one) => !one.done).sort((a, b) => Number(!!a.paused) - Number(!!b.paused) || a.at - b.at));
+	readonly ended = $derived((this.data.jobs ?? []).filter((one) => one.done).sort((a, b) => (b.runs.at(-1)?.at ?? b.at) - (a.runs.at(-1)?.at ?? a.at)));
+	/** La última que se hizo y de la que se pidió aviso. */
+	ran = $state.raw<{ bot: string; task: string }>();
+	job = (id?: string) => this.data.jobs?.find((one) => one.id === id);
+
+	/** Programa una tarea, o cambia la que se dice: vuelve entonces a estar por hacerse. */
+	plan(what: Pick<Job, 'bot' | 'task' | 'rhythm' | 'at' | 'minutes' | 'until' | 'contact' | 'notify'>, id?: string) {
+		this.data.jobs ??= [];
+		const had = this.job(id);
+		if (had) Object.assign(had, { ...what, done: false, paused: false, missed: undefined });
+		else this.data.jobs.push({ ...what, id: fresh(), runs: [] });
+	}
+	unplan(id: string) {
+		if (this.job(id)) this.#act('Se eliminó la tarea programada', () => (this.data.jobs = this.data.jobs!.filter((one) => one.id !== id)));
+	}
+	hold(id: string, paused: boolean) {
+		const job = this.job(id);
+		if (!job) return;
+		job.paused = paused;
+		if (!paused && job.at <= Date.now()) this.forward(job);
+	}
+	/** Pasa una tarea a su próxima vez, o la da por terminada si no hay otra. */
+	forward(job: Job) {
+		const now = Date.now();
+		if (job.rhythm === 'once') return void (job.done = true);
+		const when = new Date(job.at);
+		if (job.rhythm === 'interval') {
+			const step = Math.max(job.minutes ?? 60, 15) * 60_000;
+			when.setTime(job.at + Math.max(1, Math.floor((now - job.at) / step) + 1) * step);
+		} else do when.setDate(when.getDate() + (job.rhythm === 'weekly' ? 7 : 1)); while (when.getTime() <= now);
+		if (job.until && when.getTime() > job.until) job.done = true;
+		else job.at = when.getTime();
+	}
+	/** Le encarga que la haga ahora, sin mover cuándo le toca. */
+	run(id: string) {
+		const job = this.job(id);
+		if (job && !this.running(id)) this.#give({ bot: job.bot, does: 'tarea', job: id });
+	}
+	/** Si se está haciendo, o está a punto. */
+	running = (id: string) => !!this.data.chores?.some((one) => one.does === 'tarea' && one.job === id);
+	/** Lo que dejó una tarea al hacerse: queda en el chat del bot. */
+	ranJob(id: string, text: string) {
+		const job = this.job(id);
+		if (!job) return;
+		job.runs = [...job.runs.slice(-19), { at: Date.now(), text }];
+		job.missed = undefined;
+		const room = this.#room(job.bot);
+		room.said.push({ id: fresh(), at: Date.now(), by: job.bot, text: `${job.task}\n\n${text}` });
+		room.unread = (room.unread ?? 0) + 1;
+		if (job.notify) this.ran = { bot: job.bot, task: job.task };
+	}
+	/** Encarga lo que ya toca: tareas programadas y publicaciones. Lo de hace más de tres horas, o de un bot en pausa, se deja pasar y se dice. */
+	due() {
+		const now = Date.now();
+		for (const post of this.data.posts ?? []) {
+			if (post.done || post.trouble || post.at > now || (post.campaign && this.campaign(post.campaign)?.phase !== 'marcha')) continue;
+			if (this.data.chores?.some((one) => one.does === 'publicar' && one.post === post.id)) continue;
+			const bot = this.#publisher(post);
+			if (!bot) post.trouble = 'Ningún bot tiene cómo publicarla';
+			else if (now - post.at > 12 * 3_600_000) post.trouble = 'El CRM estaba cerrado a su hora';
+			else this.#give({ bot, does: 'publicar', post: post.id });
+		}
+		for (const job of this.data.jobs ?? []) {
+			if (job.done || job.paused || job.at > now) continue;
+			if (now - job.at > 3 * 3_600_000 || this.bot(job.bot)?.paused) job.missed = job.at;
+			else this.run(job.id);
+			this.forward(job);
+		}
+	}
+	/** Quién publica algo: quien lo propuso, quien lleva su campaña, el que tiene esa red abierta, o uno de marketing. */
+	#publisher(post: Post): string | undefined {
+		const able = this.data.bots.filter((one) => !one.paused && this.can(one.id, 'publicar') !== 'no');
+		const web = outletOf(post.outlet).mark;
+		return (able.find((one) => one.id === post.by) ?? able.find((one) => one.id === this.campaign(post.campaign)?.owner) ?? able.find((one) => one.links?.some((link) => link.channel === web && link.inside)) ?? able.find((one) => areaOf(one) === 'marketing'))?.id;
+	}
+	/** Intenta otra vez una publicación que no salió, ahora. */
+	republish(id: string) {
+		const post = this.post(id);
+		if (post) Object.assign(post, { trouble: undefined, at: Date.now() });
+	}
+	/** Da por hecho lo que hizo un bot, o dice por qué no se pudo. */
+	settle(chore: Chore, out: { did: boolean; why?: string; unsure?: boolean }) {
+		this.data.chores = (this.data.chores ?? []).filter((one) => one.id !== chore.id);
+		if (chore.does === 'enviar') {
+			const one = this.talkOf(chore.contact)?.said.findLast((it) => it.id === chore.said);
+			if (out.did && one) Object.assign(one, { state: undefined, trouble: undefined });
+			else if (!out.did) this.#fail(chore, out.why, out.unsure);
+			this.#touch(chore.contact);
+		}
+		if (chore.does === 'reaccionar' && !out.did) this.wrong = `No se pudo reaccionar: ${out.why ?? 'el bot no lo consiguió'}`;
+		if (chore.does === 'publicar') {
+			const post = this.post(chore.post);
+			if (post) Object.assign(post, out.did ? { done: true, trouble: undefined } : { trouble: out.unsure ? 'No se sabe si salió: míralo en la red' : (out.why ?? 'El bot no lo consiguió') });
+		}
+		if (chore.does === 'anuncio') {
+			const ad = this.ad(chore.ad);
+			if (ad) Object.assign(ad, out.did ? { ...chore.change, trouble: undefined } : { trouble: out.unsure ? 'No se sabe si se cambió: míralo en su página' : (out.why ?? 'El bot no lo consiguió') });
+		}
+	}
+	#touch(contact: string) {
+		const talk = this.talkOf(contact);
+		if (talk) talk.touched = Date.now();
+	}
+	#fail(chore: Extract<Chore, { does: 'enviar' }>, why = 'El bot no lo consiguió', unsure = false) {
+		const one = this.talkOf(chore.contact)?.said.findLast((it) => it.id === chore.said);
+		if (one) Object.assign(one, { state: unsure ? 'duda' : 'fallo', trouble: why });
+		this.#touch(chore.contact);
+	}
+
+	/** Las conversaciones del equipo: los grupos y, de cada bot, la suya, se haya empezado o no; la que se movió la última, primero. */
+	readonly rooms = $derived.by((): Room[] => {
+		const all = this.data.rooms ?? [];
+		const alone = this.data.bots.filter((bot) => !all.some((one) => one.id === bot.id)).map((bot): Room => ({ id: bot.id, bots: [bot.id], said: [] }));
+		return [...all, ...alone].sort((a, b) => (b.said.at(-1)?.at ?? 0) - (a.said.at(-1)?.at ?? 0));
+	});
+	/** Quién está contestando en una conversación del equipo, y en qué va: lee, repasa, consulta a otro, escribe. */
+	typing = $state.raw<{ room: string; bot: string } & Doing>();
+	/** Lo que hace ahora un bot, esté donde esté: contestando al equipo o en su navegador. Nada, si no hace nada. */
+	/** Quién habla, o a quién se le habla, en la llamada que hay (ui/call.svelte.ts). */
+	voicing = $state.raw<{ bots: string[] } & Doing>();
+	doingOf = (id: string): Doing | undefined => {
+		if (this.voicing?.bots.includes(id) && this.voicing.mood === 'conferring') return this.voicing;
+		if (this.typing?.bot === id) return this.typing;
+		if (this.voicing?.bots.includes(id)) return this.voicing;
+		const one = this.#choreOf(id);
+		return one && this.#wordsOf(one);
+	};
+	#room(id: string): Room {
+		this.data.rooms ??= [];
+		if (!this.data.rooms.some((one) => one.id === id)) this.data.rooms.push({ id, bots: [id], said: [] });
+		return this.data.rooms.find((one) => one.id === id)!;
+	}
+	/** Cambia un grupo, o hace uno si no se dice cuál. Su id. */
+	gather(name: string, bots: string[], id?: string): string {
+		this.data.rooms ??= [];
+		const had = this.data.rooms.find((one) => one.id === id);
+		if (had) Object.assign(had, { name, bots });
+		else this.data.rooms.push({ id: (id = fresh()), name, bots, said: [] });
+		return id!;
+	}
+	/** Quita un grupo, o vacía la conversación con un bot. */
+	leave(id: string) {
+		const room = this.data.rooms?.find((one) => one.id === id);
+		if (room) this.#act(room.name ? `Se eliminó «${room.name}»` : 'Se vació la conversación', () => (this.data.rooms = this.data.rooms!.filter((one) => one.id !== id)));
+	}
+	looked(id: string) {
+		const room = this.data.rooms?.find((one) => one.id === id);
+		if (room?.unread) room.unread = 0;
+	}
+	/** Le habla la persona al equipo. Contestan los que nombra; si no nombra a nadie, el del chat, o todos los del grupo. */
+	ask(id: string, text: string, spoken = false, about?: About) {
+		const room = this.#room(id);
+		const named = [...new Set(mentionsIn(text).map((one) => one.ref))].filter((one) => this.data.bots.some((bot) => bot.id === one));
+		room.bots = [...new Set([...room.bots, ...named])];
+		room.said.push({ id: fresh(), at: Date.now(), by: 'yo', text, ...(spoken && { spoken }), ...(about && { about }) });
+		void this.#replies(id, named.length ? named : room.name ? [...room.bots] : [id], text, spoken, about);
+	}
+	/** Algo que dice un bot en una llamada sin que se le pregunte: el saludo. */
+	greet(id: string, bot: string, text: string) {
+		this.#room(id).said.push({ id: fresh(), at: Date.now(), by: bot, text, spoken: true });
+	}
+	tick = () => (this.now = Date.now());
+	/** Deja dicho en la conversación que hubo una llamada, y cuánto duró. */
+	called(id: string, seconds: number) {
+		this.#room(id).said.push({ id: fresh(), at: Date.now(), by: 'yo', text: '', call: seconds });
+	}
+	/**
+	 * Contestan por turnos: cada uno lee lo que dijeron los demás desde la última vez que habló. Si uno nombra a otro del grupo, a
+	 * ese le toca después, y así se ponen de acuerdo entre ellos; hasta un tope, para que no sigan solos sin fin.
+	 */
+	async #replies(id: string, bots: string[], asked: string, spoken = false, about?: About) {
+		const turns = [...bots];
+		const most = bots.length + 4;
+		for (let at = 0; at < turns.length && at < most; at++) {
+			const one = turns[at];
+			const room = this.data.rooms?.find((other) => other.id === id);
+			if (!room || !this.data.bots.some((bot) => bot.id === one)) continue;
+			const where = room.name ? `Grupo · ${room.name}`.slice(0, 80) : 'Equipo';
+			const told = heart.told(one, where);
+			const before = told.length - 1 - told.findLastIndex((text) => text.includes('<como_usar_el_crm>'));
+			// Lo que se dijo en el grupo desde la última vez que él habló.
+			const from = room.said.findLastIndex((line) => line.by === one) + 1;
+			const others = room.name ? room.said.slice(Math.max(from, room.said.length - 20)).filter((line) => line.text) : [];
+			const text = [
+				...(!told.length || before >= 12 || !told.some((text) => text.includes('<como_usar_el_crm>')) ? [guide] : []),
+				`<crm>\n${brief(this.data, one)}\n</crm>`,
+				...(about ? [`<cliente_del_que_se_habla>\n${aboutClient(this.data, about)}\n</cliente_del_que_se_habla>`] : []),
+				...(room.name
+					? [`Estás en el grupo «${room.name}» con ${new Intl.ListFormat('es').format(room.bots.filter((bot) => bot !== one).map((bot) => `@[${this.nameOf(bot)}](bot:${bot})`))} y la persona del negocio. Si necesitas algo de otro bot, nómbralo así. Si ya está todo dicho, contesta en una frase.`, `<grupo>\n${others.map((line) => `${line.by === 'yo' ? 'La persona' : this.nameOf(line.by)}: ${line.text}`).join('\n')}\n</grupo>`]
+					: [asked]),
+				...(spoken ? ['Esto es una llamada: contesta en una o dos frases, para decirse en voz alta, sin listas ni símbolos.'] : [])
+			].join('\n\n');
+			this.typing = { room: id, bot: one, mood: 'thinking', words: 'Pensando' };
+			const watching = setInterval(() => {
+				if (this.typing?.bot === one && heart.talkOf(one, where)?.replying && this.typing.mood !== 'talking') this.typing = { room: id, bot: one, mood: 'talking', words: 'Escribiendo' };
+			}, 300);
+			let said: string;
+			let rule: string | undefined;
+			try {
+				const answer = await heart.turn(one, where, text);
+				const got = report(answer);
+				const lost = (got?.wishes ?? []).filter((wish) => wish.does !== 'regla' && this.wish(one, wish) === 'perdida').length;
+				const wanted = got?.wishes.find((wish) => wish.does === 'regla');
+				rule = wanted?.does === 'regla' ? wanted.text : undefined;
+				said = shown(answer) || (got?.wishes.length ? 'Te lo dejé propuesto en «Hoy».' : 'No tengo nada que añadir.');
+				if (lost) said += `\n\n(${lost === 1 ? 'Una de sus propuestas no se pudo registrar' : `${lost} de sus propuestas no se pudieron registrar`}: nombra a alguien o algo que no está en el CRM, o ya estaba.)`;
+			} catch (wrong) {
+				said = `No pude contestar. ${wrong instanceof Error ? wrong.message : ''}`.trim();
+			} finally {
+				clearInterval(watching);
+				this.typing = undefined;
+			}
+			const now = this.data.rooms?.find((other) => other.id === id);
+			if (!now) return;
+			now.said.push({ id: fresh(), at: Date.now(), by: one, text: said, ...(spoken && { spoken }), ...(rule && { rule }) });
+			now.unread = (now.unread ?? 0) + 1;
+			if (now.name) for (const { ref } of mentionsIn(said)) if (ref !== one && now.bots.includes(ref) && !turns.slice(at + 1).includes(ref)) turns.push(ref);
+		}
+	}
+	/** Si unos bots ya siguen una regla. */
+	knows = (bots: string[], rule: string) => bots.every((id) => this.bot(id)?.rules?.includes(rule));
+	/** Le da una regla a unos bots, a los que no la tengan. */
+	teach(bots: string[], rule: string) {
+		const who = this.data.bots.filter((one) => bots.includes(one.id) && !one.rules?.includes(rule));
+		if (who.length) this.#act(`Nueva regla de ${who.map((one) => one.name).join(' y ')}`, () => who.forEach((one) => (one.rules = [...(one.rules ?? []), rule])));
+	}
+
+	/** Alguien de quien se sabe el nombre y el teléfono: el contacto que ya es, o uno nuevo. Su id. */
+	meet(name: string, phone: string): string {
+		const digits = phone.replace(/\D/g, '');
+		const had = this.data.contacts.find((one) => digits && one.phone.replace(/\D/g, '') === digits);
+		if (had) return had.id;
+		const id = fresh();
+		this.data.contacts.push({ id, name, company: '', channel: 'WhatsApp', phone, email: '', since: Date.now() });
+		return id;
+	}
+	/** La conversación con un contacto, que empieza con lo primero que se dice o se decide de ella. */
+	#talk(contact: string): Talk {
+		if (!this.talkOf(contact)) this.data.talks.push({ contact, who: this.#answering(this.contact(contact)?.channel)?.id ?? 'yo', unread: 0, said: [] });
+		return this.talkOf(contact)!;
+	}
+	/** Dice algo a un cliente. Por un canal que va en un navegador, sale cuando el bot que lo lleva lo envía. */
+	#say(contact: string, by: Owner, text: string, to?: string, media?: Media[], wait = 8000) {
+		const talk = this.#talk(contact);
+		const who = this.contact(contact);
+		const id = fresh();
+		const web = isWeb(who?.channel);
+		const way = web && who ? this.wayOf(who) : undefined;
+		const out = !web ? {} : way?.link.inside ? { state: 'saliendo' as const } : { state: 'fallo' as const, trouble: way ? `${who!.channel} está cerrado en el navegador de ${way.bot.name}` : `Ningún bot lleva ${who!.channel}` };
+		talk.said.push({ id, at: Date.now(), by, text, ...(to && { to }), ...(media?.length && { media }), ...out });
+		if (out.state === 'saliendo') this.#give({ bot: way!.bot.id, does: 'enviar', contact, said: id }, wait);
+	}
+	/** Vuelve a enviar algo que no salió; o, si se vio que sí había salido, lo da por enviado. */
+	resend(contact: string, id: string, did = false) {
+		const who = this.contact(contact);
+		const one = this.talkOf(contact)?.said.findLast((it) => it.id === id);
+		if (!who || !one) return;
+		const way = this.wayOf(who);
+		if (did) Object.assign(one, { state: undefined, trouble: undefined });
+		else if (!way) this.wrong = `Ningún bot lleva ${who.channel}. Conéctalo en Bots.`;
+		else {
+			Object.assign(one, { state: 'saliendo', trouble: undefined });
+			this.#give({ bot: way.bot.id, does: 'enviar', contact, said: id });
+		}
+		this.#touch(contact);
+	}
+	/** Le escribe la persona: desde entonces responde ella, y el bot no habla por encima. */
+	/** Reacciona a un mensaje, cambia la reacción o, si es la misma, la quita. */
+	react(contact: string, id: string, emoji: string) {
+		const talk = this.#talk(contact);
+		const one = talk.said.findLast((said) => said.id === id);
+		if (!one) return;
+		const had = one.reactions?.find((it) => it.by !== 'cliente');
+		const rest = one.reactions?.filter((it) => it.by === 'cliente') ?? [];
+		const off = had?.emoji === emoji;
+		one.reactions = off ? rest : [...rest, { by: 'yo', emoji }];
+		talk.touched = Date.now();
+		const who = this.contact(contact);
+		const way = who && this.wayOf(who);
+		if (!way?.link.inside) return;
+		// Si cambia de idea antes de que salga, solo sale lo último.
+		this.data.chores = (this.data.chores ?? []).filter((it) => !(it.does === 'reaccionar' && it.said === id && !it.since));
+		this.#give({ bot: way.bot.id, does: 'reaccionar', contact, said: id, emoji, off }, 3000);
+	}
+	write(contact: string, text: string, to?: string, media?: Media[]) {
+		const talk = this.#talk(contact);
+		const bot = talk.who === 'yo' ? undefined : this.nameOf(talk.who);
+		const send = () => {
+			this.#say(contact, 'yo', text, to, media, bot ? 8000 : 500);
+			talk.who = 'yo';
+		};
+		if (bot) this.#act(`Ahora respondes tú, y ${bot} no escribirá aquí`, send);
+		else send();
+	}
+	answers(contact: string, who: Owner) {
+		this.#talk(contact).who = who;
+	}
+	seen(contact: string) {
+		const talk = this.talkOf(contact);
+		if (talk?.unread) talk.unread = 0;
+		if (talk?.marked) talk.marked = false;
+	}
+	/** La deja como no leída, para volver a ella. */
+	mark(contact: string) {
+		this.#talk(contact).marked = true;
+	}
+	favor(contact: string) {
+		const talk = this.#talk(contact);
+		talk.favorite = !talk.favorite;
+	}
+	/** Quita lo que se dijo, y la conversación queda; o la quita entera. El contacto y sus ventas no se tocan. */
+	empty(contact: string) {
+		this.#act('Se vació la conversación', () => (this.#talk(contact).said = []));
+	}
+	drop(contact: string) {
+		this.#act('Se eliminó la conversación', () => (this.data.talks = this.data.talks.filter((one) => one.contact !== contact)));
+	}
+	/** Guarda en una venta algo que se dijo: como tarea para hoy, o como nota. */
+	keep(as: 'tarea' | 'nota', id: string, text: string) {
+		const deal = this.deal(id);
+		if (!deal) return;
+		this.#act(`${as === 'tarea' ? 'Tarea para hoy' : 'Nota'} en «${deal.title}»`, () => (as === 'tarea' ? this.addTask(id, text.slice(0, 140), new Date().setHours(17, 0, 0, 0)) : this.note(id, text)));
+	}
+
+	/** La da por hecha, o deja de darla. No hace falta deshacerlo aparte: se vuelve a tocar su casilla. */
+	finish(id: string, done: boolean) {
+		const task = this.data.tasks.find((one) => one.id === id);
+		if (!task || task.done === done) return;
+		this.last = undefined;
+		task.done = done;
+		task.doneAt = done ? Date.now() : undefined;
+		if (!this.deal(task.deal)) return;
+		const text = `Hecho: ${task.text}`;
+		if (done) return this.#log(task.deal, 'yo', 'tarea', text);
+		const at = this.data.events.findLastIndex((one) => one.deal === task.deal && one.kind === 'tarea' && one.text === text);
+		if (at >= 0) this.data.events.splice(at, 1);
+	}
+	/** Pasa una tarea a otro día. */
+	delay(id: string, to: number) {
+		const task = this.data.tasks.find((one) => one.id === id);
+		if (task) this.#act(`Tarea para ${daysTo(to) > 1 ? `el ${dueOn(to)}` : dueOn(to).toLowerCase()}`, () => (task.due = to));
+	}
+	/** La marca como urgente, o deja de marcarla. */
+	press(id: string) {
+		const task = this.data.tasks.find((one) => one.id === id);
+		if (task) task.urgent = !task.urgent;
+	}
+	dropTask(id: string) {
+		this.#act('Se eliminó la tarea', () => (this.data.tasks = this.data.tasks.filter((one) => one.id !== id)));
+	}
+	/** Sin venta (`deal` vacío), es una tarea suelta de la persona. */
+	addTask(deal: string, text: string, due: number) {
+		this.data.tasks.push({ id: fresh(), deal, text, due, done: false });
+	}
+	note(deal: string, text: string) {
+		this.#log(deal, 'yo', 'nota', text);
+	}
+
+	/** Crea una venta, y a su cliente si es nuevo. Su id. */
+	create(what: Pick<Deal, 'title' | 'amount' | 'stage' | 'owner'>, who: string | Pick<Contact, 'name' | 'company' | 'channel' | 'phone' | 'email'>): string {
+		const now = Date.now();
+		let contact = who;
+		if (typeof contact !== 'string') {
+			const id = fresh();
+			this.data.contacts.push({ ...contact, id, since: now });
+			contact = id;
+		}
+		const id = fresh();
+		this.data.deals.push({ ...what, id, contact, since: now });
+		this.#log(id, 'yo', 'creado', 'La creaste tú');
+		return id;
+	}
+	edit(id: string, what: Pick<Deal, 'title' | 'amount'>) {
+		const deal = this.deal(id);
+		if (deal) Object.assign(deal, what);
+	}
+}
+
+export const crm = new Crm();
