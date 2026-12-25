@@ -330,7 +330,7 @@
 				<Face who="cliente" of={contact.id} name={contact.name} size={shell.phone.current ? 36 : 40} mood={crm.moodOf(contact.id)} />
 				<span>
 					<strong class="cut">{contact.name}</strong>
-					<span class="quiet cut">{[contact.company, way ? `${contact.channel} de ${way.bot.name}` : contact.channel].filter(Boolean).join(' · ')}</span>
+					<span class="quiet cut">{[contact.company, contact.channel].filter(Boolean).join(' · ')}</span>
 				</span>
 			</button>
 			{#if shell.phone.current}
@@ -417,13 +417,15 @@
 					{#each jobs as job (job.label)}<button type="button" class="act" title={job.label} disabled={!chosen.size} onclick={job.does}><job.icon size={18} strokeWidth={1.75} /><span>{job.label}</span></button>{/each}
 				</div>
 			{/if}
-			<form inert={choosing} class={{ away: choosing, inner: toBot }} style:--tint={helper && tintOf(helper.look)} onsubmit={(event) => (event.preventDefault(), toBot ? comment() : send())}>
+			{#snippet whom()}
 				{#if helper}
 					<div class="whom" role="group" aria-label="A quién le escribes">
-						<button type="button" aria-pressed={!toBot} title="Le llega a {contact.name} por {contact.channel}" onclick={() => turnTo(false)}><ChannelMark channel={contact.channel} size={15} /><span class="cut">Responder a {contact.name}</span></button>
-						<button type="button" aria-pressed={toBot} title="{first} no lo ve" onclick={() => turnTo(true)}><Face who={helper.id} size={17} /><span class="cut">Comentar a {helper.name}</span></button>
+						<button type="button" aria-pressed={!toBot} aria-label="Responder a {contact.name}" title="Le llega a {contact.name} por {contact.channel}" onclick={() => turnTo(false)}><ChannelMark channel={contact.channel} size={12} /><span class="cut">Responder{toBot || shell.phone.current ? '' : ` a ${contact.name}`}</span></button>
+						<button type="button" aria-pressed={toBot} aria-label="Comentar a {helper.name}" title="{first} no lo ve" onclick={() => turnTo(true)}><Face who={helper.id} size={13} /><span class="cut">Comentar{toBot ? ` a ${helper.name}` : ''}</span></button>
 					</div>
 				{/if}
+			{/snippet}
+			<form inert={choosing} class={{ away: choosing, inner: toBot }} style:--tint={helper && tintOf(helper.look)} onsubmit={(event) => (event.preventDefault(), toBot ? comment() : send())}>
 				{#if answering}
 					<div class="answering">
 						<p class="quote"><strong>{answering.by === 'cliente' ? first : crm.nameOf(answering.by)}</strong><span><Gist one={answering} /></span></p>
@@ -438,12 +440,12 @@
 						<a class="lead-to" href={at(way ? `/bots/navegador?bot=${way.bot.id}&en=${contact.channel}` : '/bots')}>{way ? 'Entrar' : 'Ver los bots'}</a>
 					</p>
 				{/if}
-				<div class={['reply-row', { alone: toBot }]}>
+				<div class={['reply-row', { tabbed: helper }]}>
 					{#if toBot && helper}
-						<div class="chat-entry"><Input bind:text={aside} bind:field busy={false} out unable={crm.typing?.room === helper.id ? `${helper.name} está contestando` : undefined} onsend={() => comment()} placeholder="Coméntale algo a {helper.name}…" /><HoldNote empty={!aside.trim()} hearer="bot" onnote={(media) => comment([media])} /></div>
+						<div class="chat-entry"><Input bind:text={aside} bind:field busy={false} tabs={whom} unable={crm.typing?.room === helper.id ? `${helper.name} está contestando` : undefined} onsend={() => comment()} placeholder="Coméntale algo a {helper.name}…" /><HoldNote empty={!aside.trim()} hearer="bot" onnote={(media) => comment([media])} /></div>
 					{:else}
 						<Options class="tool bring" label="Enviar un producto, un contacto o la ubicación" groups={sends} onact={bring}>{#snippet trigger()}<Plus size={20} strokeWidth={2} />{/snippet}</Options>
-						<div class="chat-entry"><Input bind:text bind:field busy={false} out {files} onattach={attach} ondetach={detach} unable={preparing ? 'Se está preparando lo que adjuntaste' : undefined} onsend={send} placeholder="Escribe un mensaje por {contact.channel}…" />{#if can.voice}<HoldNote empty={!text.trim() && !files.length} hearer="cliente" onnote={(media) => (crm.write(contact.id, '', answering?.id, [media]), (answering = undefined))} />{/if}</div>
+						<div class="chat-entry"><Input bind:text bind:field busy={false} out tabs={whom} {files} onattach={attach} ondetach={detach} unable={preparing ? 'Se está preparando lo que adjuntaste' : undefined} onsend={send} placeholder="Escribe un mensaje por {contact.channel}…" />{#if can.voice}<HoldNote empty={!text.trim() && !files.length} hearer="cliente" onnote={(media) => (crm.write(contact.id, '', answering?.id, [media]), (answering = undefined))} />{/if}</div>
 					{/if}
 				</div>
 			</form>

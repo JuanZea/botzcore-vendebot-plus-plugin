@@ -16,7 +16,6 @@
 	import Reach from './Reach.svelte';
 	import { Sight } from './seeing.svelte';
 	import SightView from './Sight.svelte';
-	import Skipped from './Skipped.svelte';
 	import Proposal from './Proposal.svelte';
 
 	// Lo que se ve de un canal: la página de la cuenta del negocio, en directo, y lo que espera el visto bueno para salir por ahí. Todos
@@ -123,7 +122,6 @@
 		{#if seat}<div class="screen"><SightView {seat} {sight} label="Página de {account}" waiting="Abriendo {account}…" /></div>{/if}
 		{#if drafts[0]}<div class="draft"><Proposal proposal={drafts[0]} inside /></div>{/if}
 		{#if link.reads}
-			<div class="left-out"><Skipped bot={bot.id} channel={web.channel} /></div>
 			<div class="foot">
 				<p class="quiet" role="status">{looking ? `Leyendo ${web.name}…` : bot.paused ? `No lee nada: ${bot.name} está en pausa.` : `${reach} Mira la lista cada pocos segundos mientras Plus esté abierto.`}</p>
 				<Button size="small" icon={Refresh} label={looking ? 'Leyendo…' : 'Leer ahora'} disabled={looking || sight.mine || bot.paused} onclick={readNow} />
@@ -261,14 +259,6 @@
 		padding: 0.75rem;
 		border-top: 1px solid var(--color-line);
 		overflow-y: auto;
-	}
-	.left-out {
-		flex: none;
-		border-top: 1px solid var(--color-line);
-
-		&:empty {
-			display: none;
-		}
 	}
 	.foot {
 		display: flex;

@@ -6,7 +6,7 @@ import type { Reads, Skipped } from './types';
 // Abrir un chat lo marca como leído, y la cuenta puede ser la personal: ante la duda, se queda cerrado y se le enseña a la persona.
 
 /** Un chat, como sale en la lista. */
-export type Row = { name: string; unread: number; muted?: boolean; time: string; /** Si tiene foto de perfil. */ photo?: boolean; /** La carpeta en que está, si no es la de siempre. */ folder?: string; /** Una huella de lo último que dice su fila. */ tail?: string };
+export type Row = { name: string; unread: number; muted?: boolean; time: string; /** Si tiene foto de perfil. */ photo?: boolean; /** La carpeta en que está, si no es la de siempre. */ folder?: string; /** Una huella de lo último que dice su fila. */ tail?: string; /** Y lo que dice, donde hace falta enseñarlo. */ said?: string; /** Si ahora mismo están escribiendo: su fila dice eso y no lo último. */ typing?: boolean };
 /** Un mensaje, como lo da el programa. */
 export type Raw = { id: string; out: boolean; text: string; at: string; kind?: string };
 /** Cómo estaba cada chat la última vez, por una seña de su nombre: así no se guardan los nombres de quien no es cliente. */
@@ -25,7 +25,9 @@ export function keyOf(name: string): string {
 const agoes = /^(?:hace\s+)?(\d+)\s*(segundos?|seg|s|minutos?|min|m|horas?|h|dias?|d|semanas?|sem|w|hours?|days?|weeks?)\.?(?:\s+ago)?$/;
 const spans: Record<string, number> = { s: 1000, m: 60_000, h: 3_600_000, d: 86_400_000, w: 604_800_000 };
 const relative = (text: string) => /^(?:ahora|now|hace un momento|justo ahora)$/.test(plain(text)) || agoes.test(plain(text));
-const signOf = (row: Row) => (row.tail !== undefined ? `${row.unread}|${row.tail}` : !row.time || relative(row.time) ? `${row.unread}` : `${row.unread}|${row.time}`);
+const signOf = (row: Row) => [row.unread, row.tail, relative(row.time) ? '' : row.time].filter((one) => one !== undefined && one !== '').join('|');
+/** Si está como la última vez. La seña de la 0.8.0 no llevaba la hora y la huella a la vez: también vale, para no volver a abrirlo todo. */
+const asBefore = (row: Row, had?: string) => had !== undefined && (row.typing || had === signOf(row) || (row.tail !== undefined && (had === signOf({ ...row, tail: undefined }) || had === signOf({ ...row, time: '' }))));
 const digits = (text: string) => text.replace(/\D/g, '');
 /** Un número sin guardar sale como número: quien escribe así es un posible cliente. */
 export const isNumber = (name: string) => /^[+\d\s().\-\u2010-\u2015\u200e\u200f\u202a-\u202e\u2060-\u2069]+$/.test(name) && digits(name).length >= 7;
@@ -115,7 +117,7 @@ export function sorting(what: { rows: Row[]; reads: Reads; seen?: Seen; /** Si e
 		const known = what.knows(row.name);
 		if (chosen.includes(name)) {
 			// Los que se eligieron se traen aunque ya estén leídos.
-			if (!known || what.seen?.[keyOf(row.name)] !== signOf(row)) out.open.push(row.name);
+			if (!asBefore(row, what.seen?.[keyOf(row.name)])) out.open.push(row.name);
 			continue;
 		}
 		if (what.reads.what === 'elegidos' || row.muted || ignored.includes(name)) continue;
@@ -123,20 +125,40 @@ export function sorting(what: { rows: Row[]; reads: Reads; seen?: Seen; /** Si e
 		const at = dayOf(row.time, now, !!what.seen);
 		// Donde la lista no dice la hora, lo que cambió desde la última vez que se miró llegó después.
 		const late = at !== undefined ? at >= what.reads.since - 60_000 : !!what.all && !!what.seen;
-		if (what.seen ? what.seen[keyOf(row.name)] === signOf(row) : !row.unread) continue;
+		if (what.seen ? asBefore(row, what.seen[keyOf(row.name)]) : !row.unread) continue;
 		if (!late) continue;
 		if (known) out.open.push(row.name);
 		else if (!row.unread) continue;
 		else if (what.all || isNumber(row.name)) out.open.push(row.name);
-		else out.skipped.push({ name: row.name, at, why: 'Lo tienes guardado: puede ser alguien tuyo o un grupo' });
+		else out.skipped.push({ name: row.name, at, said: row.said, unread: row.unread });
 	}
 	return out;
 }
 /** Cómo queda la lista, menos lo que faltó por leer: eso se vuelve a mirar. */
 export const seenIn = (rows: Row[], left: string[], was: Seen = {}): Seen => {
-	const now = rows.filter((row) => !left.includes(row.name)).map((row) => [keyOf(row.name), signOf(row)] as const);
+	const now = rows.filter((row) => !left.includes(row.name)).map((row) => [keyOf(row.name), row.typing ? (was[keyOf(row.name)] ?? signOf(row)) : signOf(row)] as const);
 	const before = Object.entries(was).filter(([key]) => !rows.some((row) => keyOf(row.name) === key)).slice(-80);
 	return Object.fromEntries([...before, ...now]);
 };
 /** Lo que se acaba de leer ya no está sin leer. */
 export const asRead = (rows: Row[], names: string[]): Row[] => rows.map((row) => (names.includes(row.name) ? { ...row, unread: 0 } : row));
+/** Los que se enseñan sin abrir, al día con lo que dice la lista. `read`, los que ya se abrieron; `groups`, los que resultaron ser un grupo; `lost`, los que no se pudo. */
+export function unopened(what: { had: Skipped[]; fresh: Skipped[]; rows: Row[]; read: string[]; groups: string[]; lost: Map<string, string>; now?: number }): Skipped[] {
+	const now = what.now ?? Date.now();
+	const has = (names: string[], name: string) => names.some((one) => plain(one) === plain(name));
+	const kept = what.had
+		.filter((one) => !has(what.read, one.name) || has(what.groups, one.name))
+		.map((one): Skipped => {
+			const row = what.rows.find((it) => plain(it.name) === plain(one.name));
+			const more = !!row && !row.typing && (row.said !== one.said || row.unread > (one.unread ?? 0));
+			const why = what.lost.get(one.name);
+			const { wanted, ...rest } = one;
+			return {
+				...rest,
+				...(row && { unread: row.unread }),
+				...(more && { said: row.said, at: dayOf(row.time, now, true) ?? one.at }),
+				...(has(what.groups, one.name) ? { group: true } : why ? { why } : wanted && { wanted })
+			};
+		});
+	return [...kept, ...what.fresh.filter((one) => !has(kept.map((it) => it.name), one.name) && !has(what.read, one.name))].sort((a, b) => (b.at ?? 0) - (a.at ?? 0)).slice(0, 40);
+}

@@ -97,7 +97,7 @@ export type Reads = { what: 'elegidos' | 'nuevos'; chats: string[]; since: numbe
 /** Lo que se ve de un chat desde la lista, sin abrirlo: de quién es y cuántos mensajes tiene sin leer. */
 export type Pending = { name: string; unread: number; when?: string };
 /** Un chat con algo nuevo que el bot dejó sin abrir, y por qué. */
-export type Skipped = { name: string; /** Cuándo escribió. */ at?: number; why: string };
+export type Skipped = { name: string; /** Cuándo escribió. */ at?: number; /** Por qué no se pudo traer. */ why?: string; /** Lo último que dice, tal como sale en la lista. */ said?: string; unread?: number; /** La persona pidió traerlo. */ wanted?: boolean; /** Al abrirlo se vio que es un grupo. */ group?: boolean };
 /** Una sesión del negocio: en qué máquina, y con qué perfil de navegador. */
 export type Seat = { machine: string; profile: string };
 export type Link = { /** Cómo estaba la lista la última vez que se miró. Sin él, es de cuando los canales iban por la pantalla de cada bot. */ quick?: { on: boolean; seen?: Record<string, string> }; /** Lo que vio en la última lectura y no abrió. */ skipped?: Skipped[]; /** Los que la persona no quiere ver ahí. */ ignored?: string[]; /** Si su chat en botzcore ya empezó limpio para lo que se eligió. En `false`, hay que limpiarlo antes de leer. */ clean?: boolean; /** Sin elegirlo, no abre ninguno. */ reads?: Reads; /** Los pendientes que se vieron la última vez que se miró la lista. */ pending?: { at: number; chats: Pending[] }; channel: Web; account: string; inside: boolean; on: boolean; test: boolean; only: string[]; alone: boolean; /** Cuándo se leyó por última vez, y por qué no se pudo, si no se pudo. */ seen?: number; trouble?: string };

@@ -1,5 +1,6 @@
 import { SvelteSet } from 'svelte/reactivity';
 import type { BotzcoreKit, Machine } from '../shell/plugin';
+import { pause } from './pace';
 import type { Raw, Row } from './skim';
 import { accountOf, inboxOf, type Seat, type Web } from './types';
 
@@ -20,7 +21,6 @@ export class Refused extends Error {}
 /** La cuenta está sin entrar ahí. */
 export class Shut extends Error {}
 
-const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
 const within = <T>(asked: Promise<T>, ms: number): Promise<T> =>
 	new Promise((done, failed) => {
 		const late = setTimeout(() => failed(new Error('El equipo tardó demasiado en contestar')), ms);

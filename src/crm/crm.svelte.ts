@@ -6,6 +6,7 @@ import { gistOf, wordsOf } from './gist';
 import { desk, heart, planned, Unsure, type BotTold } from '../shell/heart.svelte';
 import { aboutClient, brief } from './brief';
 import { merge } from './merge';
+import { keyOf } from './skim';
 import { renewed } from './renewed';
 import { before, given, guide, hearing, mediaOf, marked, nameIn, report, spoken as shown, untold, wantsScreen, type ChatRead, type Report, type Wish } from './protocol';
 import { TooMuch, type Vault } from './vault';
@@ -13,7 +14,7 @@ import { moodOf, pressing, read as readIn, rushOf, type Mood } from './mood';
 import { daysTo, due as dueOn, money, plural, firstOf } from './said';
 import { salesOf } from './results';
 import { table, tradeOf, type Kind } from './kinds';
-import { accountOf, ours, type Account, type About, type Ad, type AdSite, areaOf, outletOf, siteOf, isOpen, isWeb, phases, stageName, steps, type Bot, type Business, type Campaign, type Change, type Channel, type Chore, type Contact, type Data, type Deal, type Deed, type Doing, type Event, type Happening, type Item, type Job, type Link, type Media, type Order, type Owner, type Permit, type Post, type Product, type Results, type Reads, type Said, type Proposal, type Room, type Screen, type Seat, type Stage, type Step, type Talk, type Task, type Web } from './types';
+import { accountOf, ours, type Account, type About, type Ad, type AdSite, areaOf, outletOf, siteOf, isOpen, isWeb, phases, stageName, steps, type Bot, type Business, type Campaign, type Change, type Channel, type Chore, type Contact, type Data, type Deal, type Deed, type Doing, type Event, type Happening, type Item, type Job, type Link, type Media, type Order, type Owner, type Permit, type Post, type Product, type Results, type Reads, type Said, type Proposal, type Room, type Screen, type Seat, type Stage, type Step, type Talk, type Task, type Web, type Skipped } from './types';
 
 // Lo que sabe el CRM del negocio en que se está, y lo que se puede hacer con ello. Se guarda en el motor de la persona (vault.ts), así
 // que es lo mismo en todos sus equipos. Lo que toca al mundo de fuera (escribirle a un cliente, publicar, cambiar un anuncio) no
@@ -40,6 +41,7 @@ function grouped<One>(all: One[], by: (one: One) => string | undefined): Map<str
 const none: never[] = [];
 type DistributiveOmit<One, Key extends PropertyKey> = One extends unknown ? Omit<One, Key> : never;
 
+export type Unopened = Skipped & { id: string; bot: string; channel: Web };
 class Crm {
 	data = $state<Data>(empty());
 	/** Si ya se leyó lo guardado: antes, no hay nada que enseñar ni que guardar. */
@@ -235,6 +237,11 @@ class Crm {
 
 	/** Las conversaciones, la que se movió la última primero. */
 	readonly talks = $derived([...this.data.talks].sort((a, b) => (b.said.at(-1)?.at ?? 0) - (a.said.at(-1)?.at ?? 0)));
+	/** Quien escribió y aún no se ha abierto, por si no es un cliente: sale en la lista con lo que se ve sin abrirlo. */
+	readonly unopened = $derived.by((): Unopened[] => {
+		const all = this.data.bots.flatMap((bot) => (bot.links ?? []).filter((link) => link.inside).flatMap((link) => (link.skipped ?? []).filter((one) => one.at !== undefined).map((one) => ({ ...one, id: `${keyOf(one.name)}-${link.channel}`, bot: bot.id, channel: link.channel }))));
+		return [...new Map(all.reverse().map((one) => [one.id, one])).values()].sort((a, b) => b.at! - a.at!);
+	});
 	readonly #talking = $derived(new Map(this.data.talks.map((one) => [one.contact, one])));
 	talkOf = (contact?: string) => (contact ? this.#talking.get(contact) : undefined);
 	/** El mensaje que un bot le mandaría a ese contacto y espera el visto bueno. */
@@ -632,20 +639,21 @@ class Crm {
 		if (link.quick) link.quick.seen = undefined;
 		if (this.reads(id, channel)) this.look(id, channel);
 	}
-	/** Trae un chat que el bot dejó sin abrir: desde ahora, también lee ese. */
+	/** Abre uno de los que se dejaron cerrados, y lo registra. */
 	bring(id: string, channel: Web, name: string) {
 		const link = this.data.bots.find((one) => one.id === id)?.links?.find((one) => one.channel === channel);
-		if (!link?.reads) return;
-		link.reads = { ...link.reads, chats: [...link.reads.chats, name] };
-		link.skipped = link.skipped?.filter((one) => one.name !== name);
+		const one = link?.skipped?.find((it) => it.name === name);
+		if (!one) return;
+		Object.assign(one, { wanted: true, why: undefined });
 		this.look(id, channel);
 	}
-	/** No vuelve a mostrar un chat entre los que el bot no abre. */
 	ignore(id: string, channel: Web, name: string) {
 		const link = this.data.bots.find((one) => one.id === id)?.links?.find((one) => one.channel === channel);
 		if (!link) return;
-		link.ignored = [...(link.ignored ?? []).filter((one) => one !== name), name].slice(-40);
-		link.skipped = link.skipped?.filter((one) => one.name !== name);
+		this.#act(`${name} ya no se muestra`, () => {
+			link.ignored = [...(link.ignored ?? []).filter((one) => one !== name), name].slice(-40);
+			link.skipped = link.skipped?.filter((one) => one.name !== name);
+		});
 	}
 	/** Vuelve al principio en un canal: el bot para, olvida lo que se le encargó y vuelve a preguntar qué abre. La sesión y lo registrado se quedan. */
 	async afresh(id: string, channel: Web): Promise<void> {
@@ -861,8 +869,10 @@ class Crm {
 		const bot = this.data.bots.find((one) => one.id === id);
 		if (bot) bot.held = on ? Date.now() + 30 * 60_000 : undefined;
 	}
+	/** Lo que hizo la persona y solo va saliendo: no es cosa del bot, aunque el canal lo lleve él. */
+	#byHand = (one: Chore) => (one.does === 'enviar' ? this.talkOf(one.contact)?.said.findLast((it) => it.id === one.said)?.by === 'yo' : one.does === 'reaccionar');
 	/** Lo que hace ahora. Lo que va por las cuentas del negocio cuenta solo si el bot no está con otra cosa. */
-	#choreOf = (id: string) => this.data.chores?.find((one) => one.bot === id && one.since && !ours.includes(one.does)) ?? this.data.chores?.find((one) => one.bot === id && one.since);
+	#choreOf = (id: string) => this.data.chores?.find((one) => one.bot === id && one.since && !ours.includes(one.does)) ?? this.data.chores?.find((one) => one.bot === id && one.since && !this.#byHand(one));
 	#wordsOf(one: Chore): Doing {
 		const name = 'contact' in one ? firstOf(this.contact(one.contact)?.name ?? 'un cliente') : '';
 		switch (one.does) {
@@ -890,7 +900,7 @@ class Crm {
 	}
 	/** El bot que está ahora con el chat de un contacto, y qué hace ahí. */
 	busyWith = (contact: string): ({ id: string; name: string } & Doing) | undefined => {
-		const one = this.data.chores?.find((it) => it.since && 'contact' in it && it.contact === contact);
+		const one = this.data.chores?.find((it) => it.since && 'contact' in it && it.contact === contact && !this.#byHand(it));
 		const bot = one && this.bot(one.bot);
 		return bot && { id: bot.id, name: bot.name, ...this.#wordsOf(one) };
 	};

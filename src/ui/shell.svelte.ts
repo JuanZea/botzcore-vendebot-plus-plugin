@@ -20,7 +20,7 @@ class Shell {
 	/** En el teléfono, si lo abierto ocupa la pantalla entera, sin la barra de abajo: un chat o el navegador de un bot. */
 	get deep() {
 		const { pathname, searchParams } = page.url;
-		return pathname === '/bots/navegador' || (['/conversaciones', '/equipo'].includes(pathname) && !!searchParams.get('con'));
+		return pathname === '/bots/navegador' || (['/conversaciones', '/equipo'].includes(pathname) && !!(searchParams.get('con') || searchParams.get('sin')));
 	}
 	/** De dónde se vino, si fue yendo hacia delante. */
 	before?: URL;

@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { untold } from '../src/crm/protocol.ts';
-import { asRead, clock, dayOf, heardIn, isNumber, keyOf, same, seenIn, sorting, type Row } from '../src/crm/skim.ts';
+import { asRead, clock, dayOf, heardIn, isNumber, keyOf, same, seenIn, sorting, unopened, type Row } from '../src/crm/skim.ts';
 
 const now = new Date(2026, 11, 25, 16, 30).getTime();
 const since = new Date(2026, 11, 25, 16, 0).getTime();
@@ -93,4 +93,32 @@ test('la seña que cambia de un día a otro no se guarda', () => {
 	const [one, two] = heardIn([{ id: 'visible:ab', out: false, text: 'Hola', at: '', kind: 'texto' }, { id: 'id:1', out: true, text: 'Buenas', at: '', kind: 'texto' }] as Parameters<typeof heardIn>[0]);
 	expect(one.id).toBeUndefined();
 	expect(two.id).toBe('id:1');
+});
+test('en WhatsApp, lo nuevo del chat abierto se nota sin que salga como sin leer', () => {
+	const fila = (unread: number, time: string, tail?: string, typing?: boolean): Row => ({ name: 'Ana', unread, time, ...(tail && { tail }), ...(typing && { typing }) });
+	const look = (row: Row, seen: ReturnType<typeof seenIn>) => sorting({ rows: [row], reads: { ...nuevos, since: now - 86_400_000 }, seen, knows: () => true, now }).open;
+	const seen = seenIn([fila(0, '4:20 p. m.', 'a')], []);
+	expect(look(fila(0, '4:20 p. m.', 'a'), seen)).toEqual([]);
+	expect(look(fila(0, '4:20 p. m.', 'b'), seen)).toEqual(['Ana']);
+	expect(look(fila(0, '4:21 p. m.', 'a'), seen)).toEqual(['Ana']);
+	// Mientras escribe, la fila dice eso: ni se abre ni se olvida cómo estaba.
+	const typing = fila(0, '4:20 p. m.', 'z', true);
+	expect(look(typing, seen)).toEqual([]);
+	expect(seenIn([typing], [], seen)).toEqual(seen);
+	// La seña que dejó la 0.8.0, sin huella: no se vuelve a abrir lo que ya se había visto.
+	expect(look(fila(0, '4:20 p. m.', 'a'), seenIn([fila(0, '4:20 p. m.')], []))).toEqual([]);
+});
+test('quien se deja sin abrir sale con lo último que dice, al día, y se va al traerlo', () => {
+	const fila = (name: string, unread: number, time: string, said: string): Row => ({ name, unread, time, said, tail: said });
+	const { skipped } = sorting({ rows: [fila('Mamá', 1, '16:29', 'llámame')], reads: nuevos, knows: none, now });
+	expect(skipped).toMatchObject([{ name: 'Mamá', said: 'llámame', unread: 1 }]);
+	const next = (had: typeof skipped, rows: Row[], more = {}) => unopened({ had, fresh: [], rows, read: [], groups: [], lost: new Map(), now, ...more });
+	expect(next(skipped, [fila('Mamá', 2, '16:30', '¿estás?')])).toMatchObject([{ said: '¿estás?', unread: 2 }]);
+	expect(next(skipped, [fila('Mamá', 0, '16:29', 'llámame')])).toMatchObject([{ said: 'llámame', unread: 0, at: skipped[0].at }]);
+	const wanted = [{ ...skipped[0], wanted: true }];
+	expect(next(wanted, [])[0].wanted).toBe(true);
+	expect(next(wanted, [], { read: ['Mamá'] })).toEqual([]);
+	expect(next(wanted, [], { read: ['Mamá'], groups: ['Mamá'] })[0]).toMatchObject({ group: true });
+	expect(next(wanted, [], { lost: new Map([['Mamá', 'No se pudo']]) })[0]).toMatchObject({ why: 'No se pudo' });
+	expect('wanted' in next(wanted, [], { read: ['Mamá'], groups: ['Mamá'] })[0]).toBe(false);
 });

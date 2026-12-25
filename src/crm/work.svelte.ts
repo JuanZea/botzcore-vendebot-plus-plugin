@@ -8,10 +8,11 @@ import { fileOf } from './files';
 import { gistOf, named } from './gist';
 import { places } from './places.svelte';
 import { faces } from './faces.svelte';
+import { pause } from './pace';
 import { quick, Refused, Shut, unsent, type Sent } from './quick.svelte';
-import { asRead, heardIn, isNumber, keyOf, same, seenIn, sorting, type Row } from './skim';
+import { asRead, heardIn, isNumber, keyOf, same, seenIn, sorting, unopened, type Row } from './skim';
 import { aboutBusiness, aboutCatalog, answering, guide, lookingAds, marks, posting, report, spoken, tuning, type Report, given, wantsScreen } from './protocol';
-import { accountOf, carries, isWeb, ours, siteOf, webs, type Account, type Bot, type Chore, type Link, type Said, type Web } from './types';
+import { accountOf, carries, isWeb, ours, siteOf, webs, type Account, type Bot, type Chore, type Link, type Said, type Skipped, type Web } from './types';
 import { Shift, type Kept } from './vault';
 
 // Lo que se hace de verdad mientras el CRM está abierto. Leer los canales y enviar lo aprobado va por las cuentas del negocio
@@ -48,28 +49,67 @@ class Work {
 		this.#shift = new Shift(kept, browser());
 		const over = new AbortController();
 		// En un mismo navegador, una pestaña; entre equipos, uno.
+		// Entre pestañas del mismo navegador, trabaja la que se ve: la escondida se lo deja en cuanto acaba lo que tenga a medias.
+		const line = 'BroadcastChannel' in window ? new BroadcastChannel(`vendebot-plus:${place}`) : undefined;
+		let wanted = false;
+		let waiting = true;
+		if (line) line.onmessage = () => (wanted = true);
+		const yields = () => wanted && document.hidden && !this.#busy.size;
+		// Un teléfono se duerme al salir de la app: deja el turno para que siga otro equipo sin esperar a que se le pase.
+		const pocket = matchMedia('(pointer: coarse)').matches;
+		const asleep = () => pocket && document.hidden;
+		const hidden = () => {
+			if (!asleep() || !this.here || this.#busy.size) return;
+			this.here = false;
+			void this.#shift?.leave().catch(() => undefined);
+		};
+		document.addEventListener('visibilitychange', hidden);
 		const work = async () => {
+			waiting = false;
 			while (!this.#stopped) {
+				if (yields()) break;
+				if (asleep() && !this.here) {
+					await pause(1500);
+					continue;
+				}
 				const mine = heart.standing === 'open' && (await this.#shift!.hold().catch(() => false));
 				if (mine && !this.here) this.#resume();
 				this.here = mine;
 				// Sin línea se vuelve a mirar enseguida; con el turno en otro equipo, cada diez segundos; siendo de aquí, se renueva cada treinta.
 				const rounds = mine ? 20 : heart.standing === 'open' ? 7 : 1;
-				for (let nth = 0; nth < rounds && !this.#stopped; nth++) {
+				for (let nth = 0; nth < rounds && !this.#stopped && !yields() && !(asleep() && !this.here); nth++) {
 					if (this.here) this.#step();
-					await new Promise((done) => setTimeout(done, 1500));
+					await pause(1500);
 				}
 			}
+			this.here = false;
+			wanted = false;
+			waiting = true;
 		};
-		if ('locks' in navigator) void navigator.locks.request(`vendebot-plus:${place}`, { signal: over.signal }, work).catch(() => undefined);
-		else void work();
+		const turns = async () => {
+			while (!this.#stopped) {
+				if ('locks' in navigator) await navigator.locks.request(`vendebot-plus:${place}`, { signal: over.signal }, work);
+				else await work();
+				// Lo acaba de dejar: que lo tome quien lo pidió.
+				await pause(300);
+			}
+		};
+		void turns().catch(() => undefined);
 		// Lo que cambió en otro equipo, y lo que falte por guardar.
-		const following = setInterval(() => document.visibilityState === 'visible' || this.here ? void crm.sync() : undefined, 8000);
+		const follow = async () => {
+			while (!this.#stopped) {
+				if (waiting && !document.hidden) line?.postMessage('');
+				if (!document.hidden || this.here) void crm.sync();
+				await pause(this.here ? 8000 : 2500);
+			}
+		};
+		void follow();
 		return () => {
 			this.#stopped = true;
 			this.here = false;
 			over.abort();
-			clearInterval(following);
+			line?.close();
+			document.removeEventListener('visibilitychange', hidden);
 			void this.#shift?.leave().catch(() => undefined);
 		};
 	}
@@ -354,7 +394,7 @@ class Work {
 		const key = `${id}|${link.channel}`;
 		const last = this.#looked.get(key);
 		const seat = crm.seatOf(link.channel);
-		if (!seat || quick.taken.has(seat.profile) || this.#busy.has(lane) || Date.now() - (last?.at ?? 0) < (link.trouble ? 60_000 : 8000)) return;
+		if (!seat || quick.taken.has(seat.profile) || this.#busy.has(lane) || Date.now() - (last?.at ?? 0) < (link.trouble ? 15_000 : 2500)) return;
 		this.#busy.add(lane);
 		void this.#skim(id, link.channel)
 			.catch((wrong) => {
@@ -367,6 +407,8 @@ class Work {
 			.finally(() => {
 				this.#looked.set(key, { read: 0, ...this.#looked.get(key), at: Date.now() });
 				this.#busy.delete(lane);
+				// En una pestaña escondida no hay ratos libres en que se guarde solo.
+				if (document.hidden) void crm.sync();
 			});
 	}
 	/** Mira la lista, abre lo que toca, lo registra y le deja al bot solo lo de pensar. */
@@ -388,9 +430,14 @@ class Work {
 		const far = reads.chats.filter((name) => !rows.some((row) => plain(row.name) === plain(name)) && !knows(name) && !had.seen?.[keyOf(name)]);
 		const { open, skipped } = sorting({ rows, reads, seen: had.seen, knows, ignored: link.ignored, all: channel !== 'WhatsApp' });
 		const last = this.#looked.get(key);
-		if (last?.open && !open.includes(last.open) && rows.some((one) => one.name === last.open && one.tail === undefined) && knows(last.open) && Date.now() - last.read > 30_000) open.push(last.open);
+		if (last?.open && !open.includes(last.open) && rows.some((one) => one.name === last.open && (one.tail === undefined || channel === 'WhatsApp')) && knows(last.open) && Date.now() - last.read > 30_000) open.push(last.open);
 		open.push(...far);
+		// Los que se dejaron sin abrir y la persona pidió traer, primero.
+		const asked = (link.skipped ?? []).filter((one) => one.wanted).map((one) => one.name);
+		open.unshift(...asked.filter((name) => !open.includes(name)));
 		const waits: string[] = [];
+		const groups: string[] = [];
+		const refused = new Map<string, string>();
 		const lost: string[] = [];
 		const read: string[] = [];
 		for (const name of open.slice(0, 12)) {
@@ -401,13 +448,17 @@ class Work {
 			try {
 				chat = await quick.read(seat, channel, name, known ? 20 : 30);
 			} catch (wrong) {
-				if (!far.includes(name) || !(wrong instanceof Refused)) throw wrong;
-				lost.push(name);
+				if (!(far.includes(name) || asked.includes(name)) || !(wrong instanceof Refused)) throw wrong;
+				if (asked.includes(name)) refused.set(name, `No se pudo traer. ${wrong.message}.`);
+				else lost.push(name);
 				continue;
 			}
 			read.push(name);
 			this.#looked.set(key, { at: Date.now(), open: name, read: Date.now() });
-			if (chat.group) continue;
+			if (chat.group) {
+				groups.push(name);
+				continue;
+			}
 			const who = whose.find((one) => same(name, one));
 			const heard = heardIn(chat.messages);
 			const said = crm.hear(id, channel, { name: who?.name ?? name, phone: who?.phone || (isNumber(name) ? name : ''), heard, older: known || channel !== 'WhatsApp' ? undefined : chat.messages.length >= 30 });
@@ -424,7 +475,8 @@ class Work {
 		// Solo se guarda si cambió algo: la lista se mira cada pocos segundos.
 		if (JSON.stringify(seen) !== JSON.stringify(now.quick.seen)) now.quick.seen = seen;
 		if (now.trouble || read.length || Date.now() - (now.seen ?? 0) > 120_000) Object.assign(now, { seen: Date.now(), trouble: undefined });
-		if (skipped.length || read.length) now.skipped = [...skipped, ...(now.skipped ?? []).filter((one) => !skipped.some((it) => plain(it.name) === plain(one.name)))].filter((one) => !read.some((it) => plain(it) === plain(one.name))).slice(0, 15);
+		const shown = unopened({ had: $state.snapshot(now.skipped ?? []) as Skipped[], fresh: skipped, rows, read, groups, lost: refused });
+		if (JSON.stringify(shown) !== JSON.stringify(now.skipped ?? [])) now.skipped = shown;
 		if (waits.length) crm.ponder(id, channel, waits);
 	}
 	/** La foto de perfil de los clientes que ya están aquí, solo de quien la tiene. */

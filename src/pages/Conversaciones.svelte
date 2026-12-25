@@ -3,6 +3,7 @@
 	import { ago, Blank, SearchField, type Mood } from '@botzcore/ui';
 	import Check from '@lucide/svelte/icons/check';
 	import Heart from '@lucide/svelte/icons/heart';
+	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { crm } from '../crm/crm.svelte';
 	import type { Contact, Talk } from '../crm/types';
@@ -11,9 +12,10 @@
 	import Face from '../ui/Face.svelte';
 	import InkRim from '../ui/InkRim.svelte';
 	import Options from '../ui/Options.svelte';
-	import Skipped from '../ui/Skipped.svelte';
+	import Unopened from '../ui/Unopened.svelte';
 	import Gist from '../ui/Gist.svelte';
 	import { wordsOf } from '../crm/gist';
+	import { same } from '../crm/skim';
 	import { near } from '../ui/near';
 	import { plain } from '../ui/plain';
 	import { shell } from '../ui/shell.svelte';
@@ -45,14 +47,32 @@
 		});
 	});
 
+	/** Quien escribió y aún no se ha abierto: va entre las demás, donde le toca por la hora. */
+	const closed = $derived.by(() => {
+		if (which !== 'todas' && which !== 'nuevas') return [];
+		const words = plain(asked).split(/\s+/).filter(Boolean);
+		return crm.unopened.filter((one) => (which === 'todas' || one.unread) && words.every((word) => plain(`${one.name} ${one.channel} ${one.said ?? ''}`).includes(word)));
+	});
+	const rows = $derived([...listed.map((talk) => ({ talk, at: talk.said.at(-1)?.at ?? 0 })), ...closed.map((one) => ({ one, at: one.at! }))].sort((a, b) => b.at - a.at));
+
 	/** Cuántas se pintan: las demás, al ir llegando a ellas. */
 	let shown = $state(30);
 	let width = $state(0);
 	const both = $derived(width >= 704);
 	const con = $derived(page.url.searchParams.get('con'));
 	const chosen = $derived(crm.contact(con));
+	const sin = $derived(page.url.searchParams.get('sin'));
+	const late = $derived(sin ? crm.unopened.find((one) => one.id === sin) : undefined);
+	// En cuanto se trae, ya es un chat como los demás: se pasa a él.
+	let last: { name: string; channel: string } | undefined;
+	$effect(() => {
+		if (late) return void (last = { name: late.name, channel: late.channel });
+		if (!sin || !crm.ready) return;
+		const who = last && crm.data.contacts.find((one) => one.channel === last!.channel && same(last!.name, one) && crm.talkOf(one.id));
+		void goto(who ? `/conversaciones?con=${who.id}` : '/conversaciones?con=', { reset: false });
+	});
 	// Con sitio para las dos, al llegar se abre la última que se movió; cerrada (`con` vacío), ninguna.
-	const open = $derived(chosen ?? (both && con === null ? crm.contact(crm.talks[0]?.contact) : undefined));
+	const open = $derived(late ? undefined : chosen ?? (both && con === null && !sin ? crm.contact(crm.talks[0]?.contact) : undefined));
 
 	// El clic derecho en la lista: las opciones de la conversación sobre la que se hizo.
 	let over = $state<Contact>();
@@ -60,29 +80,40 @@
 </script>
 
 <div class="inbox" bind:clientWidth={width}>
-	{#if !crm.talks.length && !chosen}
+	{#if !crm.talks.length && !crm.unopened.length && !chosen}
 		<div class="nothing first">
 			<Blank title="Aún no hay conversaciones">Lo que te escriban tus clientes aparecerá aquí. También puedes empezar tú, desde la ficha de un contacto.</Blank>
-			<Skipped />
 		</div>
 	{:else}
 		<div class="sheet window">
-			<div class={['list', { away: !both && open && !shell.phone.current }]} inert={!both && !!open}>
+			<div class={['list', { away: !both && (open || late) && !shell.phone.current }]} inert={!both && !!(open || late)}>
 				<header>
 					<h1 class="page-title">Conversaciones</h1>
 					<SearchField bind:value={asked} label="Buscar conversaciones" placeholder="Buscar un chat o un mensaje" />
 					<div class="kinds" role="group" aria-label="Cuáles se ven">
 						{#each kinds as one (one.value)}
-							{@const many = one.value === 'todas' ? 0 : crm.talks.filter(one.has).length}
+							{@const many = one.value === 'todas' ? 0 : crm.talks.filter(one.has).length + (one.value === 'nuevas' ? crm.unopened.filter((it) => it.unread).length : 0)}
 							<button type="button" class="chip" aria-pressed={which === one.value} onclick={() => (which = one.value)}>{one.label}{#if many}<span class="figures">{many}</span>{/if}</button>
 						{/each}
 					</div>
 				</header>
-				<Skipped />
 				<Options label="Opciones del chat" groups={over ? optionsOf(over, over === open) : []} onact={(value) => over && act(value, over, over === open)}>
 					{#snippet area(props)}
 						<ul {...props} oncontextmenucapture={point} onpointerdowncapture={point}>
-							{#each listed.slice(0, shown) as talk (talk.contact)}
+							{#each rows.slice(0, shown) as row ('talk' in row ? row.talk.contact : row.one.id)}
+								{#if 'one' in row}
+									{@const one = row.one}
+									<li>
+										<a href={at(`/conversaciones?sin=${one.id}`)} class={{ current: late?.id === one.id, unread: one.unread }} aria-current={late?.id === one.id ? 'true' : undefined}>
+											<span class="who"><Face who="cliente" name={one.name} size={48} /><span class="from"><ChannelMark channel={one.channel} size={18} /></span></span>
+											<span class="what">
+												<span class="top"><span class="name cut">{one.name}</span><time datetime={new Date(one.at!).toISOString()}>{ago(one.at!, Date.now()).replace('hace ', '')}</time></span>
+												<span class="under"><span class="last cut">{one.said ?? 'Mensaje nuevo'}</span>{#if one.unread}<span class="many figures" title="Sin leer">{one.unread}</span>{/if}</span>
+											</span>
+										</a>
+									</li>
+								{:else}
+								{@const talk = row.talk}
 								{@const who = crm.contact(talk.contact)}
 								{@const last = talk.said.at(-1)}
 								{@const unread = talk.unread || talk.marked}
@@ -109,15 +140,18 @@
 										{#if busy}<InkRim bot={busy.id} mood={busy.mood} />{/if}
 									</li>
 								{/if}
+								{/if}
 							{:else}
 								<li><Blank small title={asked.trim() ? `Nada con «${asked.trim()}»` : kind.none}>{asked.trim() ? 'Busca por nombre, empresa o algo que se haya dicho.' : which === 'favoritas' ? 'Añádelos desde las opciones de cada chat.' : 'Tus bots llevan el resto.'}</Blank></li>
 							{/each}
-							{#if shown < listed.length}{#key shown}<li {@attach near(() => (shown += 40))}></li>{/key}{/if}
+							{#if shown < rows.length}{#key shown}<li {@attach near(() => (shown += 40))}></li>{/key}{/if}
 						</ul>
 					{/snippet}
 				</Options>
 			</div>
-			{#if open}
+			{#if late}
+				<div class="open" transition:slide={shell.phone.current}><Unopened one={late} /></div>
+			{:else if open}
 				<div class="open" transition:slide={shell.phone.current}>{#key open.id}<Chat contact={open} />{/key}</div>
 			{:else if both}
 				<div class="open nothing"><Blank title="Elige una conversación">O empieza una desde la ficha de un contacto.</Blank></div>
@@ -126,17 +160,3 @@
 	{/if}
 </div>
 
-<style>
-	/* Lo que falta y lo que se dejó sin abrir, juntos y en el centro. */
-	.first {
-		align-content: center;
-		gap: 1.5rem;
-
-		& :global(.skipped) {
-			width: min(34rem, 100% - 2rem);
-			border: 0;
-			border-radius: 0.75rem;
-			background-color: var(--color-card);
-		}
-	}
-</style>
