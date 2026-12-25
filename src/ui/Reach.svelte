@@ -19,7 +19,7 @@
 	const id = $props.id();
 
 	const ways = $derived([
-		{ value: 'nuevos', label: 'Empezar desde ahora', about: `Lee lo que llegue a partir de este momento. ${bot.name} decide quién parece cliente: en una cuenta personal podría abrir algún chat tuyo.` },
+		{ value: 'nuevos', label: 'Empezar desde ahora', about: link.quick?.on ? 'Abre lo que escriban desde ahora los números sin guardar y los clientes que ya están aquí. A quien tengas guardado en tu agenda no lo abre: te lo enseña para que decidas.' : `Lee lo que llegue a partir de este momento. ${bot.name} decide quién parece cliente: en una cuenta personal podría abrir algún chat tuyo.` },
 		{ value: 'elegidos', label: 'Solo los chats que yo elija', about: 'No abre ningún otro, ni siquiera si llega algo nuevo. Es lo mejor para una cuenta personal.' }
 	] as const);
 	const pending = $derived(link.pending?.chats ?? []);

@@ -6,7 +6,7 @@ import { gistOf, wordsOf } from './gist';
 import { desk, heart, planned, Unsure, type BotTold } from '../shell/heart.svelte';
 import { aboutClient, brief } from './brief';
 import { merge } from './merge';
-import { before, given, guide, hearing, mediaOf, marked, nameIn, report, spoken as shown, unheard, wantsScreen, type ChatRead, type Report, type Wish } from './protocol';
+import { before, given, guide, hearing, mediaOf, marked, nameIn, report, spoken as shown, untold, wantsScreen, type ChatRead, type Report, type Wish } from './protocol';
 import { TooMuch, type Vault } from './vault';
 import { moodOf, pressing, read as readIn, rushOf, type Mood } from './mood';
 import { daysTo, due as dueOn, money, plural } from './said';
@@ -632,6 +632,7 @@ class Crm {
 		link.hold = undefined;
 		link.pending = undefined;
 		link.skipped = undefined;
+		if (link.quick) link.quick.seen = undefined;
 		if (this.reads(id, channel)) this.look(id, channel);
 	}
 	/** Trae un chat que el bot dejó sin abrir: desde ahora, también lee ese. */
@@ -655,7 +656,8 @@ class Crm {
 		if (!link) return;
 		link.reads = link.pending = link.late = link.skipped = link.trouble = link.hold = undefined;
 		link.clean = false;
-		const its = (one: Chore) => one.bot === id && (one.does === 'revisar' || one.does === 'listar') && one.channel === channel;
+		if (link.quick) link.quick.seen = undefined;
+		const its = (one: Chore) => one.bot === id && (one.does === 'revisar' || one.does === 'listar' || one.does === 'contestar') && one.channel === channel;
 		if (this.data.chores?.some((one) => its(one) && one.since)) this.halt(id);
 		link.hold = undefined;
 		this.data.chores = (this.data.chores ?? []).filter((one) => !its(one));
@@ -684,8 +686,10 @@ class Crm {
 		const talk = this.talkOf(contact);
 		const who = this.contact(contact);
 		if (!talk || !who) return;
-		const news = before(talk.said, chat.heard);
-		talk.said.unshift(...news.map((one): Said => ({ id: fresh(), at: one.at, by: one.from === 'cliente' ? 'cliente' : 'yo', ...mediaOf(one) })));
+		const has = new Set(talk.said.flatMap((one) => one.wa ?? []));
+		const from = chat.heard.findIndex((one) => one.id && has.has(one.id));
+		const news = before(talk.said, from < 0 ? chat.heard : chat.heard.slice(0, from));
+		talk.said.unshift(...news.map((one): Said => ({ id: fresh(), ...(one.id && { wa: one.id }), at: one.at, by: one.from === 'cliente' ? 'cliente' : 'yo', ...mediaOf(one) })));
 		talk.older = !!news.length && !!chat.older;
 		if (news[0]) who.since = Math.min(who.since, news[0].at);
 		this.#touch(contact);
@@ -693,7 +697,7 @@ class Crm {
 	/** Detiene lo que un bot está haciendo. Si leía un canal, no vuelve a leerlo hasta que se le pida. */
 	halt(id: string) {
 		const now = this.#choreOf(id);
-		if (!now) return;
+		if (!now || now.quick) return;
 		if (now.does === 'revisar') {
 			const link = this.data.bots.find((one) => one.id === id)?.links?.find((one) => one.channel === now.channel);
 			if (link) link.hold = true;
@@ -705,7 +709,7 @@ class Crm {
 	/** Lo que está haciendo de lo que se le encargó, con sus palabras. Se puede detener. */
 	working = (id: string): (Doing & { does: Chore['does']; since: number }) | undefined => {
 		const one = this.#choreOf(id);
-		return one && { ...this.#wordsOf(one), does: one.does, since: one.since! };
+		return one && !one.quick ? { ...this.#wordsOf(one), does: one.does, since: one.since! } : undefined;
 	};
 	/** Un canal nuevo de un bot, a prueba: todavía no responde a nadie. Se abre en su navegador, y la cuenta la pone la persona ahí. */
 	link(id: string, channel: Web) {
@@ -714,13 +718,41 @@ class Crm {
 		if (!bot.links?.some((one) => one.channel === channel)) bot.links = [...(bot.links ?? []), { channel, account: '', inside: false, on: true, test: true, only: [], alone: false }];
 		this.look(id, channel, true);
 	}
+	/** Que lo lea y lo envíe el navegador automatizado, ya dentro de WhatsApp. El canal nuevo queda a prueba, como siempre. La sesión es la del negocio: los demás bots que llevan WhatsApp pasan también a ella. */
+	hasten(id: string, channel: Web, seat: { machine: string; profile: string }) {
+		this.data.seat = { ...seat };
+		const bot = this.data.bots.find((one) => one.id === id);
+		if (!bot) return;
+		if (!bot.links?.some((one) => one.channel === channel)) bot.links = [...(bot.links ?? []), { channel, account: '', inside: false, on: true, test: true, only: [], alone: false }];
+		const link = bot.links!.find((one) => one.channel === channel)!;
+		for (const one of this.data.bots) {
+			const its = one.links?.find((it) => it.channel === channel);
+			if (!its || (its !== link && !its.inside && !its.quick)) continue;
+			Object.assign(its, { inside: true, trouble: undefined, late: undefined, quick: { on: true, seen: its.quick?.seen } });
+			if (this.reads(one.id, channel)) this.look(one.id, channel);
+		}
+	}
+	/** Vuelve a hacerlo el bot en su navegador. */
+	unhasten(channel: Web) {
+		for (const bot of this.data.bots) {
+			const link = bot.links?.find((one) => one.channel === channel);
+			if (link?.quick) Object.assign(link, { quick: undefined, trouble: undefined });
+		}
+	}
+	/** Le encarga pensar qué se le contesta a quien acaba de escribir. Los que lleguen mientras espera van en el mismo encargo. */
+	ponder(bot: string, channel: Web, contacts: string[]) {
+		const waiting = this.data.chores?.find((one) => one.bot === bot && one.does === 'contestar' && one.channel === channel && !one.since);
+		if (waiting?.does === 'contestar') waiting.contacts = [...new Set([...waiting.contacts, ...contacts])];
+		else this.#give({ bot, does: 'contestar', channel, contacts }, 4000);
+	}
 	/** Deja de leer un canal. La sesión sigue abierta en el navegador del bot, y lo que se habló se queda. */
 	unlink(id: string, channel: Web) {
 		const bot = this.data.bots.find((one) => one.id === id);
 		if (bot) this.#act(`${bot.name} ya no lleva ${channel}`, () => (bot.links = (bot.links ?? []).filter((one) => one.channel !== channel)));
 	}
 	/** Lo que un bot leyó en un chat de un canal: se registra lo que faltaba, con el contacto creado si es nuevo. */
-	hear(id: string, channel: Web, chat: ChatRead) {
+	/** Da el contacto, si dijo algo nuevo y espera respuesta. */
+	hear(id: string, channel: Web, chat: ChatRead): string | undefined {
 		const link = this.data.bots.find((one) => one.id === id)?.links?.find((one) => one.channel === channel);
 		const digits = chat.phone.replace(/\D/g, '').slice(-10);
 		let who = this.data.contacts.find((one) => one.channel === channel && ((digits.length > 6 && one.phone.replace(/\D/g, '').slice(-10) === digits) || plain(one.name) === plain(chat.name)));
@@ -739,19 +771,22 @@ class Crm {
 		talk.via = id;
 		talk.older ??= chat.older;
 		const last = talk.said.at(-1)?.at ?? 0;
-		const news = unheard(talk.said, chat.heard);
-		for (const [nth, one] of news.entries()) talk.said.push({ id: fresh(), at: Math.max(one.at, last + nth + 1), by: one.from === 'cliente' ? 'cliente' : 'yo', ...mediaOf(one) });
+		const { news, met } = untold(talk.said, chat.heard);
+		for (const [had, wa] of met) talk.said.find((one) => one.id === had)!.wa = wa;
+		for (const [nth, one] of news.entries()) talk.said.push({ id: fresh(), at: Math.max(one.at, last + nth + 1), ...(one.id && { wa: one.id }), by: one.from === 'cliente' ? 'cliente' : 'yo', ...mediaOf(one) });
 		const tail = news.length - 1 - news.findLastIndex((one) => one.from !== 'cliente');
-		talk.unread = tail === news.length ? talk.unread + tail : tail;
-		if (news.length && chat.level !== undefined) who.mood = { level: chat.level, why: chat.why ?? '', by: id, at: Date.now() };
+		if (news.length) talk.unread = tail === news.length ? talk.unread + tail : tail;
+		const waits = news.length && talk.said.at(-1)?.by === 'cliente' ? who.id : undefined;
+		if ((news.length || !chat.heard.length) && chat.level !== undefined) who.mood = { level: chat.level, why: chat.why ?? '', by: id, at: Date.now() };
 		else if (news.length) this.#feel(who.id, id);
-		if (!chat.reply || !mine || talk.who !== id || this.bot(id)?.paused || talk.said.at(-1)?.by !== 'cliente') return;
+		if (!chat.reply || !mine || talk.who !== id || this.bot(id)?.paused || talk.said.at(-1)?.by !== 'cliente') return waits;
 		if (link!.alone) this.#say(who.id, id, chat.reply);
 		else {
 			// Si escribió otra vez antes de aprobarle lo anterior, vale la respuesta de ahora.
 			this.data.proposals = this.data.proposals.filter((one) => !(one.does === 'mensaje' && one.bot === id && one.contact === who.id));
 			this.data.proposals.push({ id: fresh(), bot: id, contact: who.id, at: Date.now(), said: `${who.name.split(' ')[0]} escribió por ${channel} y preparé esta respuesta.`, does: 'mensaje', draft: chat.reply });
 		}
+		return waits;
 	}
 	/** Lo que un bot pide, con los nombres que él conoce, hecho una propuesta. Qué fue de ella, o por qué no se entiende. */
 	wish(bot: string, one: Wish): Permit | 'perdida' {
@@ -828,7 +863,8 @@ class Crm {
 		if (bot) bot.held = on ? Date.now() + 30 * 60_000 : undefined;
 	}
 	/** Lo que un bot está haciendo de lo que se le encargó. */
-	#choreOf = (id: string) => this.data.chores?.find((one) => one.bot === id && one.since);
+	/** Lo que hace ahora. Lo del navegador automatizado cuenta solo si el bot no está con otra cosa. */
+	#choreOf = (id: string) => this.data.chores?.find((one) => one.bot === id && one.since && !one.quick) ?? this.data.chores?.find((one) => one.bot === id && one.since);
 	#wordsOf(one: Chore): Doing {
 		const name = 'contact' in one ? (this.contact(one.contact)?.name.split(' ')[0] ?? 'un cliente') : '';
 		switch (one.does) {
@@ -836,6 +872,8 @@ class Crm {
 				return { mood: 'talking', words: `Escribiéndole a ${name}` };
 			case 'reaccionar':
 				return { mood: 'handling', words: `Reaccionando a ${name}` };
+			case 'contestar':
+				return { mood: 'thinking', words: one.contacts.length === 1 ? `Pensando qué decirle a ${this.contact(one.contacts[0])?.name.split(' ')[0] ?? 'un cliente'}` : 'Pensando qué contestar' };
 			case 'revisar':
 				return { mood: 'searching', words: `Leyendo ${one.channel}` };
 			case 'listar':
@@ -1232,7 +1270,7 @@ class Crm {
 		const way = web && who ? this.wayOf(who) : undefined;
 		const out = !web ? {} : way?.link.inside ? { state: 'saliendo' as const } : { state: 'fallo' as const, trouble: way ? `${who!.channel} está cerrado en el navegador de ${way.bot.name}` : `Ningún bot lleva ${who!.channel}` };
 		talk.said.push({ id, at: Date.now(), by, text, ...(to && { to }), ...(media?.length && { media }), ...out });
-		if (out.state === 'saliendo') this.#give({ bot: way!.bot.id, does: 'enviar', contact, said: id }, wait);
+		if (out.state === 'saliendo') this.#give({ bot: way!.bot.id, does: 'enviar', contact, said: id }, way!.link.quick?.on ? Math.min(wait, by === 'yo' ? 200 : 3000) : wait);
 	}
 	/** Vuelve a enviar algo que no salió; o, si se vio que sí había salido, lo da por enviado. */
 	resend(contact: string, id: string, did = false) {

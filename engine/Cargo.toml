@@ -1,0 +1,37 @@
+[package]
+name = "navegador"
+version = "0.1.0"
+edition = "2024"
+description = "El navegador automatizado de Vendebot Plus: lee y envía en WhatsApp Web con órdenes fijas."
+
+# Viene del plugin Navegador, 0.3.0 (github.com/AndresZea2003/botzcore-vendebot-navegador-plugin). Aquí, además, manda
+# cualquier archivo, cita, reacciona y trae lo de antes, y su puerta para los bots está cerrada: solo le habla la página.
+[lib]
+name = "navegador"
+path = "src/lib.rs"
+
+[[bin]]
+name = "engine"
+path = "src/main.rs"
+
+[dependencies]
+futures-util = "0.3"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "sync", "time", "process", "io-util", "io-std"] }
+tokio-tungstenite = "0.30"
+url = "2"
+
+# Para pedirle a Linux que cierre el navegador si este programa muere de golpe (browser.rs, `start`).
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Threading"] }
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"

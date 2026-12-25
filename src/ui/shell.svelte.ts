@@ -83,6 +83,8 @@ class Shell {
 	/** Lo que se va a comentar con el equipo: de qué cliente, y qué mensajes de su chat. */
 	consult = $state.raw<{ contact: string; said: string[] }>();
 	/** Lo que se está eligiendo para enviar en un chat. */
+	/** Para qué bot se está encendiendo el modo rápido. */
+	joining = $state.raw<string>();
 	sending = $state.raw<{ what: 'producto' | 'contacto'; to: string }>();
 
 	/** Pasa a otro negocio, con lo de este ya guardado. */

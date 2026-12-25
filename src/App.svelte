@@ -22,6 +22,7 @@
 	import PostForm from './ui/PostForm.svelte';
 	import OrderForm from './ui/OrderForm.svelte';
 	import ProductForm from './ui/ProductForm.svelte';
+	import Join from './ui/Join.svelte';
 	import Consult from './ui/Consult.svelte';
 	import Sending from './ui/Sending.svelte';
 	import PlaceMenu from './ui/PlaceMenu.svelte';
@@ -55,6 +56,7 @@
 	import { renew } from './shell/renew.svelte';
 	import { still } from './shell/still';
 	import { route } from './shell/route.svelte';
+	import { quick } from './crm/quick.svelte';
 	import { work } from './crm/work.svelte';
 	import { Vault } from './crm/vault';
 	import Gate from './ui/Gate.svelte';
@@ -118,6 +120,7 @@
 			if (heart.standing === 'out') return;
 			const place = places.here.id || 'negocio';
 			await crm.begin(new Vault(kit.kept), place, places.kind);
+			quick.begin(kit);
 			stop?.();
 			stop = work.begin(kit.kept, place);
 		} catch (wrong) {
@@ -249,6 +252,7 @@
 	<OrderForm />
 	<Sending />
 	<Consult />
+	<Join />
 	<PostForm />
 	<CampaignForm />
 	<NewBot bind:open={() => shell.making === 'bot', (to) => (shell.making = to ? 'bot' : undefined)} />

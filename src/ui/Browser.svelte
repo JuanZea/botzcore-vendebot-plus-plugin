@@ -7,6 +7,7 @@
 	import { untrack, type Snippet } from 'svelte';
 	import { shell } from './shell.svelte';
 	import { crm } from '../crm/crm.svelte';
+	import { quick } from '../crm/quick.svelte';
 	import { webs, type Bot, type Web } from '../crm/types';
 	import ChannelMark from './ChannelMark.svelte';
 	import Drive from './Drive.svelte';
@@ -65,6 +66,15 @@
 	</div>
 
 	{#if children}{@render children()}
+	{:else if !link && web.channel === 'WhatsApp' && quick.able}
+		<div class="enter">
+			<ChannelMark channel={web.channel} size={56} />
+			<h2 class="page-title">{crm.data.seat ? 'WhatsApp ya está conectado' : 'Conecta WhatsApp'}</h2>
+			<p>{crm.data.seat ? `${bot.name} usará la misma cuenta del negocio, sin volver a escanear nada.` : 'Escaneas un código una sola vez, y vale para todos tus bots.'} Los mensajes se leen y se envían en segundos.</p>
+			<Button look="primary" label={crm.data.seat ? `Conectar a ${bot.name}` : 'Escanear el código'} onclick={() => (shell.joining = bot.id)} />
+			<p class="quiet">Al entrar, eliges si empieza desde ahora o qué pendientes trae: hasta entonces no abre ningún chat. Tampoco le responde a nadie sin que tú lo digas.</p>
+			<p class="quiet">WhatsApp no permite automatizar WhatsApp Web y puede suspender el número. Empieza con uno que no sea el principal.</p>
+		</div>
 	{:else if !link}
 		<div class="enter">
 			<ChannelMark channel={web.channel} size={56} />
@@ -83,7 +93,7 @@
 		{#if link.inside && link.reads}
 			<div class="left-out"><Skipped bot={bot.id} /></div>
 			<div class="foot">
-				<p class="quiet" role="status">{looking ? `${bot.name} está leyendo ${web.name}. Puede tardar un par de minutos.` : bot.paused ? `No lee nada: ${bot.name} está en pausa.` : link.hold ? 'La lectura se detuvo. No sigue hasta que pulses «Leer ahora».' : `${reach} Lee cada ${crm.data.pace ?? 5} minutos mientras el CRM esté abierto.`}</p>
+				<p class="quiet" role="status">{looking ? `${bot.name} está leyendo ${web.name}.${link.quick?.on ? '' : ' Puede tardar un par de minutos.'}` : bot.paused ? `No lee nada: ${bot.name} está en pausa.` : link.hold ? 'La lectura se detuvo. No sigue hasta que pulses «Leer ahora».' : `${reach} ${link.quick?.on ? 'En modo rápido, mira la lista cada pocos segundos' : `Lee cada ${crm.data.pace ?? 5} minutos`} mientras el CRM esté abierto.`}</p>
 				<Button size="small" icon={Refresh} label={looking ? 'Leyendo…' : 'Leer ahora'} disabled={looking || mine || bot.paused} onclick={readNow} />
 			</div>
 		{/if}

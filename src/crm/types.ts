@@ -91,7 +91,7 @@ export type Reads = { what: 'elegidos' | 'nuevos'; chats: string[]; since: numbe
 export type Pending = { name: string; unread: number; when?: string };
 /** Un chat con algo nuevo que el bot dejó sin abrir, y por qué. */
 export type Skipped = { name: string; /** Cuándo escribió. */ at?: number; why: string };
-export type Link = { /** Lo que vio en la última lectura y no abrió. */ skipped?: Skipped[]; /** Lo que dice el canal si dejó de recibir mensajes en la pantalla del bot. */ late?: string; /** Los que la persona no quiere ver ahí. */ ignored?: string[]; /** Si su chat en botzcore ya empezó limpio para lo que se eligió. En `false`, hay que limpiarlo antes de leer. */ clean?: boolean; /** Sin elegirlo, no abre ninguno. */ reads?: Reads; /** Los pendientes que se vieron la última vez que se miró la lista. */ pending?: { at: number; chats: Pending[] }; /** Si se detuvo una lectura: no vuelve a leer hasta que se le pida. */ hold?: boolean; channel: Web; account: string; inside: boolean; on: boolean; test: boolean; only: string[]; alone: boolean; /** Cuándo se leyó por última vez, y por qué no se pudo, si no se pudo. */ seen?: number; trouble?: string };
+export type Link = { /** El modo rápido: el navegador automatizado que lee y envía en este canal, y cómo dejó la lista la última vez. */ quick?: { on: boolean; seen?: Record<string, string> }; /** Lo que vio en la última lectura y no abrió. */ skipped?: Skipped[]; /** Lo que dice el canal si dejó de recibir mensajes en la pantalla del bot. */ late?: string; /** Los que la persona no quiere ver ahí. */ ignored?: string[]; /** Si su chat en botzcore ya empezó limpio para lo que se eligió. En `false`, hay que limpiarlo antes de leer. */ clean?: boolean; /** Sin elegirlo, no abre ninguno. */ reads?: Reads; /** Los pendientes que se vieron la última vez que se miró la lista. */ pending?: { at: number; chats: Pending[] }; /** Si se detuvo una lectura: no vuelve a leer hasta que se le pida. */ hold?: boolean; channel: Web; account: string; inside: boolean; on: boolean; test: boolean; only: string[]; alone: boolean; /** Cuándo se leyó por última vez, y por qué no se pudo, si no se pudo. */ seen?: number; trouble?: string };
 
 export type Contact = { id: string; name: string; company: string; channel: Channel; phone: string; email: string; since: number; /** La campaña que lo trajo. */ campaign?: string; /** El anuncio, o la publicación, por el que llegó. */ ad?: string; post?: string; /** Lo último que se leyó en él, y quién lo leyó. */ mood?: Reading };
 /** De quién es una venta, en pocas palabras: su empresa, o su nombre si no se sabe. */
@@ -114,7 +114,7 @@ export type Media =
 	| { kind: 'lugar'; name: string; place: string; at?: [lat: number, lng: number] }
 	| { kind: 'producto'; id: string };
 /** Algo dicho en una conversación: por el cliente, un bot o la persona. */
-export type Said = { id: string; at: number; by: Owner | 'cliente'; text: string; media?: Media[]; /** El mensaje al que responde. */ to?: string; reactions?: Reaction[]; /** Si aún no ha llegado al cliente: está saliendo, no salió, o no se sabe. Nada, si ya llegó. */ state?: 'saliendo' | 'fallo' | 'duda'; /** Por qué no salió. */ trouble?: string };
+export type Said = { id: string; /** Cuál es en WhatsApp, si se sabe: así no se registra dos veces. */ wa?: string; at: number; by: Owner | 'cliente'; text: string; media?: Media[]; /** El mensaje al que responde. */ to?: string; reactions?: Reaction[]; /** Si aún no ha llegado al cliente: está saliendo, no salió, o no se sabe. Nada, si ya llegó. */ state?: 'saliendo' | 'fallo' | 'duda'; /** Por qué no salió. */ trouble?: string };
 /** Lo que se habla con un contacto por su canal. `who` es quien le responde ahora, y `unread`, cuántos mensajes suyos no se han visto;
  * `marked`, si la persona la dejó como no leída, y `favorite`, si la tiene entre las suyas. */
 /** `via` es el bot por cuyo navegador entró: lo que se responde sale por ahí, lo escriba quien lo escriba. */
@@ -241,7 +241,9 @@ export type Results = { since: number; before?: number; cost?: number };
  * Algo que un bot tiene por hacer de verdad, casi siempre en su navegador, de una en una. Se guarda con lo demás: si se cierra el CRM
  * a la mitad, se sabe qué quedó sin terminar. `at` es desde cuándo se puede empezar, y `since`, desde cuándo lo está haciendo.
  */
-export type Chore = { id: string; bot: string; at: number; since?: number } & (
+export type Chore = { id: string; bot: string; at: number; since?: number; /** Lo hace el navegador automatizado, no el bot. */ quick?: boolean } & (
+	/** Pensar qué se le contesta a quien acaba de escribir, sin tocar el navegador. */
+	| { does: 'contestar'; channel: Web; contacts: string[] }
 	| { does: 'enviar'; contact: string; said: string }
 	| { does: 'reaccionar'; contact: string; said: string; emoji: string; off: boolean }
 	| { does: 'revisar'; channel: Web }
@@ -255,7 +257,7 @@ export type Chore = { id: string; bot: string; at: number; since?: number } & (
 );
 
 /** `past` son los bots que ya no están, para saber de quién es lo que hicieron. */
-export type Data = { bots: Bot[]; past?: Bot[]; rooms?: Room[]; jobs?: Job[]; business?: Business; products?: Product[]; orders?: Order[]; campaigns?: Campaign[]; posts?: Post[]; ads?: Ad[]; adAccounts?: AdAccount[]; results?: Results; contacts: Contact[]; deals: Deal[]; talks: Talk[]; tasks: Task[]; events: Event[]; proposals: Proposal[]; chores?: Chore[]; /** Cada cuántos minutos se leen los canales. */ pace?: number };
+export type Data = { bots: Bot[]; past?: Bot[]; rooms?: Room[]; jobs?: Job[]; business?: Business; products?: Product[]; orders?: Order[]; campaigns?: Campaign[]; posts?: Post[]; ads?: Ad[]; adAccounts?: AdAccount[]; results?: Results; contacts: Contact[]; deals: Deal[]; talks: Talk[]; tasks: Task[]; events: Event[]; proposals: Proposal[]; chores?: Chore[]; /** La sesión de WhatsApp del negocio, en el navegador automatizado: se entra una vez, y vale para todos los bots. */ seat?: { machine: string; profile: string }; /** Cada cuántos minutos se leen los canales. */ pace?: number };
 
 /** Lo que un bot puede hacer, dicho como lo dice cada tipo de negocio. */
 export const deedsOf = (trade: Trade) =>

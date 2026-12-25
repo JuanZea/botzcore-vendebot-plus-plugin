@@ -12,6 +12,7 @@
 	import Browser from '../ui/Browser.svelte';
 	import Channels from '../ui/Channels.svelte';
 	import Reach from '../ui/Reach.svelte';
+	import Swift from '../ui/Swift.svelte';
 	import { shell } from '../ui/shell.svelte';
 
 	// El navegador de un bot: sus canales a un lado y, al otro, la página del que se mira, como en botzcore. Aquí entra la
@@ -66,7 +67,10 @@
 						<ConfirmButton size="small" icon={LogOut} label="Dejar de llevarlo" asked="¿Dejar {site.name}?" onconfirm={() => crm.closeAds(site.value)} />
 					</section>
 				{/if}
-			{:else if link?.inside && link.reads}
+			{:else}
+				{#if web.channel === 'WhatsApp'}<Swift {link} bot={bot.id} />{/if}
+			{/if}
+			{#if site}{:else if link?.inside && link.reads}
 				<section aria-label="Qué abre en {web.name}">
 					{#if editing}<Reach {bot} {link} name={web.name} onclose={() => (editing = false)} />
 					{:else}
