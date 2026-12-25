@@ -52,6 +52,7 @@
 	import type { BotzcoreKit } from './shell/plugin.ts';
 	import { botzcore, heart } from './shell/heart.svelte';
 	import { install } from './shell/install.svelte';
+	import { renew } from './shell/renew.svelte';
 	import { still } from './shell/still';
 	import { route } from './shell/route.svelte';
 	import { work } from './crm/work.svelte';
@@ -86,6 +87,25 @@
 	});
 	onMount(() => route.listen());
 	onMount(() => install.offer(kit.plugin.name));
+	onMount(() => {
+		renewed = renew.begin(kit.plugin.id, kit.plugin.version);
+	});
+	/** La versión que se acaba de poner: se dice cuando ya hay algo que ver. */
+	let renewed = $state<string>();
+	$effect(() => {
+		if (!renewed || !crm.ready) return;
+		const now = renewed;
+		renewed = undefined;
+		untrack(() => shell.tell(`${kit.plugin.name} ya está en la versión ${now}`));
+	});
+	// Si salió otra mientras estaba abierto, se dice en Configuración. Sin prisa: lo que botzcore ya sabe.
+	$effect(() => {
+		if (!crm.ready || heart.standing !== 'open') return;
+		const look = () => document.visibilityState === 'visible' && void renew.look(false);
+		const first = setTimeout(look, 20_000);
+		const timer = setInterval(look, 30 * 60_000);
+		return () => (clearTimeout(first), clearInterval(timer));
+	});
 
 	// Entrar: quién es, en qué negocio está y lo que tiene guardado. Hasta entonces no se enseña nada, para no dar por vacío lo que
 	// aún no llegó.

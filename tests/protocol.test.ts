@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { aboutCatalog, amount, before, listing, marked, mediaOf, nameIn, recalling, report, reviewing, spoken, unheard, wantsScreen, when, within, type Heard } from '../src/crm/protocol.ts';
+import { aboutCatalog, amount, before, hearing, lately, listing, marked, mediaOf, nameIn, recalling, report, reviewing, spoken, unheard, wantsScreen, when, within, type Heard } from '../src/crm/protocol.ts';
 
 const say = (data: unknown, before = 'Listo.') => `${before}\n\n\`\`\`crm\n${JSON.stringify(data)}\n\`\`\``;
 
@@ -124,5 +124,19 @@ test('un número nuevo se abre, y lo que se deja sin abrir se dice', () => {
 	expect(news).toContain('ni los pongas en «sinAbrir»: «Mamá»');
 	expect(reviewing({ ...base, reads: { what: 'elegidos', chats: ['Ana'], since: 0 } })).not.toContain('sinAbrir');
 	const got = report('```crm\n{"sesion":"abierta","chats":[],"sinAbrir":[{"nombre":"Juan  Paz","hora":"5:31","motivo":"parece personal"},{"nombre":""}]}\n```');
-	expect(got?.skipped).toEqual([{ name: 'Juan Paz', when: '5:31', why: 'parece personal' }]);
+	expect(got?.skipped).toEqual([{ name: 'Juan Paz', at: new Date().setHours(5, 31, 0, 0), why: 'parece personal' }]);
+});
+
+test('de una nota de voz se guarda lo que dice, y ya escrita no se vuelve a pedir', () => {
+	expect(report('Tienes dos.\n```crm\n{"oido":"¿Cuántos pedidos hay?"}\n```')?.heard).toBe('¿Cuántos pedidos hay?');
+	expect(hearing()).toContain('"oido"');
+	expect(hearing('Hola')).not.toContain('"oido"');
+});
+
+test('de lo que no abrió solo cuenta lo que llegó después de activar la lectura', () => {
+	const now = new Date(2026, 11, 25, 6, 30).getTime();
+	const since = new Date(2026, 11, 25, 6, 0).getTime();
+	const got = report('```crm\n{"sesion":"abierta","atrasado":"Sincronización en pausa","sinAbrir":[{"nombre":"A","hora":"5:40"},{"nombre":"B","hora":"6:12 a. m."},{"nombre":"C","hora":"ayer"},{"nombre":"D","hora":"2026-12-25T06:20"},{"nombre":"E","hora":"2026-12-24"}]}\n```', now)!;
+	expect(lately({ what: 'nuevos', chats: [], since }, got.skipped!).map((one) => one.name)).toEqual(['B', 'D']);
+	expect(got.late).toBe('Sincronización en pausa');
 });

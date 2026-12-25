@@ -12,7 +12,9 @@
 	import { places } from '../crm/places.svelte';
 	import { ConfirmButton, Select } from '@botzcore/ui';
 	import { paces } from '../crm/crm.svelte';
+	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 	import { install } from '../shell/install.svelte';
+	import { renew } from '../shell/renew.svelte';
 	import { work } from '../crm/work.svelte';
 	import { looks, wearing } from './looks.svelte';
 	import { shell } from './shell.svelte';
@@ -134,6 +136,20 @@
 		</Tabs.Content>
 		<Tabs.Content value="app" class="settings-pane">
 			<div class="parts">
+				<div class="part">
+					<p class="label">Versión</p>
+					<p class="quiet" role="status">
+						{#if renew.trouble}{renew.trouble}
+						{:else if renew.newer}Hay una versión nueva, la {renew.newer}. Usas la {renew.version}.
+						{:else if renew.state === 'same'}Usas la {renew.version}, que es la última.
+						{:else}Usas la {renew.version}.{/if}
+					</p>
+					<div>
+						{#if renew.newer}<Button look="primary" icon={RefreshCw} label={renew.state === 'renewing' ? 'Actualizando…' : `Actualizar a la ${renew.newer}`} busy={renew.state === 'renewing'} onclick={() => void renew.wear()} />
+						{:else}<Button look="bordered" icon={RefreshCw} label={renew.state === 'looking' ? 'Buscando…' : 'Buscar actualización'} busy={renew.state === 'looking'} onclick={() => void renew.look()} />{/if}
+					</div>
+					<p class="quiet">Se pone al momento, sin desinstalar nada. Tus datos se quedan.</p>
+				</div>
 				<div class="part">
 					<p class="label">Vendebot Plus en este equipo</p>
 					{#if install.inside}

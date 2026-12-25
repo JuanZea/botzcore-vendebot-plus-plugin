@@ -31,6 +31,7 @@
 	import { SvelteSet } from 'svelte/reactivity';
 	import { crm } from '../crm/crm.svelte';
 	import { heard, keep, shrink } from '../crm/files';
+	import HoldNote from './HoldNote.svelte';
 	import { gistOf, wordsOf } from '../crm/gist';
 	import { places } from '../crm/places.svelte';
 	import { dayOf, hour } from '../crm/said';
@@ -409,7 +410,7 @@
 				{/if}
 				<div class="reply-row">
 					<Options class="tool bring" label="Enviar un producto, un contacto o la ubicación" groups={sends} onact={bring}>{#snippet trigger()}<Plus size={20} strokeWidth={2} />{/snippet}</Options>
-					<div class="chat-entry"><Input bind:text bind:field busy={false} out {files} voice onattach={attach} ondetach={detach} unable={preparing ? 'Se está preparando lo que adjuntaste' : undefined} onsend={send} placeholder="Escríbele a {first} por {contact.channel}…" /></div>
+					<div class="chat-entry"><Input bind:text bind:field busy={false} out {files} onattach={attach} ondetach={detach} unable={preparing ? 'Se está preparando lo que adjuntaste' : undefined} onsend={send} placeholder="Escríbele a {first} por {contact.channel}…" /><HoldNote empty={!text.trim() && !files.length} hearer="cliente" onnote={(media) => (crm.write(contact.id, '', answering?.id, [media]), (answering = undefined))} /></div>
 				</div>
 			</form>
 		</div>

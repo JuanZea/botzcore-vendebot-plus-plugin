@@ -7,7 +7,7 @@ import { crm } from './crm.svelte';
 import { fileOf } from './files';
 import { gistOf, named } from './gist';
 import { places } from './places.svelte';
-import { aboutBusiness, aboutCatalog, checking, guide, lookingAds, marks, posting, reacting, report, reviewing, sending, spoken, tuning, type Report, given, listing, recalling, wantsScreen, within } from './protocol';
+import { aboutBusiness, aboutCatalog, checking, guide, lately, lookingAds, marks, posting, reacting, report, reviewing, sending, spoken, tuning, type Report, given, listing, recalling, wantsScreen, within } from './protocol';
 import { siteOf, webs, type Chore, type Link, type Web } from './types';
 import { Shift, type Kept } from './vault';
 
@@ -215,14 +215,14 @@ class Work {
 						} else if (media.kind === 'contacto') words.push(`${media.name}\n${media.phone}`);
 						else if (media.kind === 'lugar') words.push(`${media.name}\n${media.place}`);
 						else {
-							const file = await fileOf(media.src, media.kind === 'archivo' ? media.name : media.kind);
+							const file = await fileOf(media.src, media.kind === 'archivo' ? media.name : media.kind === 'audio' ? 'nota-de-voz' : media.kind);
 							if (!file) return { did: false, why: `${named(media)}: ese archivo está en el equipo desde el que lo elegiste` };
 							files.push(file);
 							its++;
 						}
 					}
 					const to = one.to ? talk.said.find((said) => said.id === one.to) : undefined;
-					messages.push({ text: words.filter(Boolean).join('\n\n'), files: its, ...(to && { reply: gistOf(to) }) });
+					messages.push({ text: words.filter(Boolean).join('\n\n'), files: its, ...(one.media?.some((it) => it.kind === 'audio') && { voice: true }), ...(to && { reply: gistOf(to) }) });
 				}
 				if (!messages.length) return { did: false, why: 'El mensaje ya no está' };
 				return this.#outcome(chore, await this.#turn(chore.bot, sending({ name: web.name, url: web.url, to: who.name, phone: who.phone, messages }), files));
@@ -248,7 +248,7 @@ class Work {
 				if (its && !its.reads) await this.#clean(chore.bot, its);
 				const got = await this.#turn(chore.bot, listing({ name: web.name, url: web.url }));
 				const link = this.#linkOf(chore);
-				if (link) Object.assign(link, got.inside === false ? { inside: false } : { pending: { at: Date.now(), chats: got.pending ?? [] } });
+				if (link) Object.assign(link, got.inside === false ? { inside: false } : { late: got.late, pending: { at: Date.now(), chats: got.pending ?? [] } });
 				return { did: true };
 			}
 			case 'historial': {
@@ -329,11 +329,11 @@ class Work {
 		const got = await this.#turn(id, reviewing({ reads, channel, name: web.name, url: web.url, known, answers, ...(link.ignored?.length && { ignored: link.ignored.slice(-40) }), ...(held.length && answers === 'todos' && { except: held.slice(0, 40) }), guide: lead }));
 		const now = crm.data.bots.find((one) => one.id === id)?.links?.find((one) => one.channel === channel);
 		if (!now) return;
-		Object.assign(now, { seen: Date.now(), trouble: undefined, ...(got.account && { account: got.account }), ...(got.inside !== undefined && { inside: got.inside }) });
+		Object.assign(now, { seen: Date.now(), trouble: undefined, late: got.inside === false ? undefined : got.late, ...(got.account && { account: got.account }), ...(got.inside !== undefined && { inside: got.inside }) });
 		if (got.inside === false) return;
 		// Lo que dejó sin abrir, menos lo que ya se trajo o la persona no quiere ver.
 		const seen = [...got.chats.map((one) => one.name), ...(now.ignored ?? [])].map(plain);
-		now.skipped = (got.skipped ?? []).filter((one) => !seen.includes(plain(one.name)));
+		now.skipped = lately(reads, got.skipped ?? []).filter((one) => !seen.includes(plain(one.name)));
 		for (const chat of got.chats) if (within(reads, chat)) crm.hear(id, channel, chat);
 		for (const wish of got.wishes) crm.wish(id, wish);
 	}

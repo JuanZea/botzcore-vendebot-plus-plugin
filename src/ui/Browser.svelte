@@ -4,7 +4,8 @@
 	import Lock from '@lucide/svelte/icons/lock-keyhole';
 	import Plus from '@lucide/svelte/icons/plus';
 	import Refresh from '@lucide/svelte/icons/rotate-cw';
-	import type { Snippet } from 'svelte';
+	import { untrack, type Snippet } from 'svelte';
+	import { shell } from './shell.svelte';
 	import { crm } from '../crm/crm.svelte';
 	import { webs, type Bot, type Web } from '../crm/types';
 	import ChannelMark from './ChannelMark.svelte';
@@ -23,6 +24,25 @@
 	const link = $derived(bot.links?.find((one) => one.channel === web.channel));
 	const mine = $derived(crm.holds(bot.id));
 	const looking = $derived(crm.looking(bot.id, web.channel));
+	/** Se le pidió leer ahora: al terminar se dice qué trajo, también si no había nada. */
+	let asked = $state.raw<{ bot: string; channel: Web; had: number }>();
+	const had = (id: string, on: Web) => crm.data.talks.reduce((sum, talk) => sum + (talk.via === id && crm.contact(talk.contact)?.channel === on ? talk.said.filter((one) => one.by === 'cliente').length : 0), 0);
+	function readNow() {
+		asked = { bot: bot.id, channel: web.channel, had: had(bot.id, web.channel) };
+		crm.look(bot.id, web.channel);
+	}
+	$effect(() => {
+		if (!asked) return;
+		if (asked.bot !== bot.id || asked.channel !== web.channel) return void (asked = undefined);
+		if (looking) return;
+		const was = asked;
+		untrack(() => {
+			asked = undefined;
+			if (!link || link.hold || link.trouble || link.late) return;
+			const more = had(was.bot, was.channel) - was.had;
+			shell.tell(more > 0 ? `${bot.name} trajo ${more === 1 ? 'un mensaje nuevo' : `${more} mensajes nuevos`} de ${web.name}` : `${bot.name} leyó ${web.name} y no había mensajes nuevos`);
+		});
+	});
 	/** Si está trayendo la lista de pendientes: se ve cómo lo hace. */
 	const listing = $derived(crm.listing(bot.id, web.channel));
 	const reach = $derived(link?.reads?.what === 'nuevos' ? `Abre lo que va llegando${link.reads.chats.length ? ` y ${link.reads.chats.length === 1 ? 'el chat que elegiste' : `los ${link.reads.chats.length} chats que elegiste`}` : ''}.` : link?.reads?.chats.length === 1 ? 'Abre solo un chat.' : `Abre solo ${link?.reads?.chats.length ?? 0} chats.`);
@@ -63,8 +83,8 @@
 		{#if link.inside && link.reads}
 			<div class="left-out"><Skipped bot={bot.id} /></div>
 			<div class="foot">
-				<p class="quiet">{bot.paused ? `No lee nada: ${bot.name} está en pausa.` : link.hold ? 'La lectura se detuvo. No sigue hasta que pulses «Leer ahora».' : `${reach} Lee cada ${crm.data.pace ?? 5} minutos mientras el CRM esté abierto.`}</p>
-				<Button size="small" icon={Refresh} label={looking ? 'Leyendo…' : 'Leer ahora'} disabled={looking || mine || bot.paused} onclick={() => crm.look(bot.id, web.channel)} />
+				<p class="quiet" role="status">{looking ? `${bot.name} está leyendo ${web.name}. Puede tardar un par de minutos.` : bot.paused ? `No lee nada: ${bot.name} está en pausa.` : link.hold ? 'La lectura se detuvo. No sigue hasta que pulses «Leer ahora».' : `${reach} Lee cada ${crm.data.pace ?? 5} minutos mientras el CRM esté abierto.`}</p>
+				<Button size="small" icon={Refresh} label={looking ? 'Leyendo…' : 'Leer ahora'} disabled={looking || mine || bot.paused} onclick={readNow} />
 			</div>
 		{/if}
 	{/if}

@@ -90,7 +90,9 @@ async function read(src: string): Promise<Blob | undefined> {
 export async function fileOf(src: string | undefined, name: string): Promise<File | undefined> {
 	if (!src) return;
 	const blob = src.startsWith(mark) || src.startsWith(ours) ? await read(src) : await fetch(src).then((got) => got.blob()).catch(() => undefined);
-	return blob && new File([blob], name.includes('.') ? name : `${name}.${blob.type.split('/')[1]?.split(/[+;]/)[0] ?? 'bin'}`, { type: blob.type });
+	// Un audio en MP4 con ese final parecería un video.
+	const ending = blob?.type.startsWith('audio/mp4') ? 'm4a' : (blob?.type.split('/')[1]?.split(/[+;]/)[0] ?? 'bin');
+	return blob && new File([blob], name.includes('.') ? name : `${name}.${ending}`, { type: blob.type });
 }
 
 /** Quita los que ya no nombra nada de lo guardado. Solo los de hace más de un día: algo que se acaba de deshacer puede volver. */

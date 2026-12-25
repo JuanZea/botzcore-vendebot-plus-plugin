@@ -20,7 +20,7 @@ export type Wish = { by: string; who?: string } & (
 	| { does: 'regla'; text: string }
 );
 export type AdRead = Pick<Ad, 'name' | 'on' | 'daily' | 'spent' | 'seen' | 'clicks'>;
-export type Report = { /** Los que dejó sin abrir, y por qué. */ skipped?: Skipped[]; /** Los chats con algo sin leer, vistos desde la lista. */ pending?: Pending[]; inside?: boolean; account?: string; chats: ChatRead[]; wishes: Wish[]; ads?: AdRead[]; did?: boolean; why?: string };
+export type Report = { /** Si el canal dejó de recibir mensajes ahí, lo que dice. */ late?: string; /** Lo que oyó en una nota de voz de la persona. */ heard?: string; /** Los que dejó sin abrir, y por qué. */ skipped?: Skipped[]; /** Los chats con algo sin leer, vistos desde la lista. */ pending?: Pending[]; inside?: boolean; account?: string; chats: ChatRead[]; wishes: Wish[]; ads?: AdRead[]; did?: boolean; why?: string };
 
 type Loose = Record<string, unknown>;
 const list = (value: unknown): Loose[] => (Array.isArray(value) ? value.filter((one): one is Loose => typeof one === 'object' && one !== null) : []);
@@ -40,6 +40,12 @@ export function when(value: unknown, hour = 9): number | undefined {
 	if (!year) return;
 	const at = new Date(+year, +month - 1, +day, h === undefined ? hour : +h, m === undefined ? 0 : +m).getTime();
 	return Number.isFinite(at) ? at : undefined;
+}
+/** La hora que se ve en una lista: con su fecha, o sola, que es la de hoy. */
+export function seenAt(value: unknown, now = Date.now()): number | undefined {
+	const [, h, m, half] = /^(\d{1,2}):(\d{2})\s*([ap])?/i.exec(words(value, 40)) ?? [];
+	if (!h) return /\d[T ]\d{1,2}:\d{2}/.test(words(value, 40)) ? when(value) : undefined;
+	return new Date(now).setHours(half ? (+h % 12) + (half.toLowerCase() === 'p' ? 12 : 0) : +h, +m, 0, 0);
 }
 const pick = <T extends string>(value: unknown, among: Record<string, T>): T | undefined => among[plain(words(value, 60))];
 const stagesSaid: Record<string, Stage> = { nuevo: 'nuevo', nueva: 'nuevo', conversacion: 'conversacion', 'en conversacion': 'conversacion', propuesta: 'propuesta', negociacion: 'negociacion', ganado: 'ganado', ganada: 'ganado', perdido: 'perdido', perdida: 'perdido' };
@@ -108,6 +114,8 @@ export function report(text: string, now = Date.now()): Report | undefined {
 		if (typeof data !== 'object' || data === null || Array.isArray(data)) continue;
 		any = true;
 		if (data.sesion !== undefined) out.inside = plain(words(data.sesion, 20)) === 'abierta';
+		if (words(data.atrasado, 200)) out.late = words(data.atrasado, 200);
+		if (words(data.oido, 6000)) out.heard = words(data.oido, 6000);
 		if (words(data.cuenta, 80)) out.account = words(data.cuenta, 80);
 		if (typeof data.hecho === 'boolean') out.did = data.hecho;
 		if (words(data.motivo, 300)) out.why = words(data.motivo, 300);
@@ -136,7 +144,8 @@ export function report(text: string, now = Date.now()): Report | undefined {
 		if (Array.isArray(data.sinAbrir))
 			out.skipped = list(data.sinAbrir).slice(0, 15).flatMap((one) => {
 				const name = words(one.nombre, 120).replace(/\s+/g, ' ');
-				return name ? [{ name, ...(words(one.hora, 20) && { when: words(one.hora, 20) }), why: words(one.motivo, 120) }] : [];
+				const at = seenAt(one.hora, now);
+				return name ? [{ name, ...(at !== undefined && { at }), why: words(one.motivo, 120) }] : [];
 			});
 		if (Array.isArray(data.anuncios))
 			out.ads = list(data.anuncios).flatMap((one) => (words(one.nombre, 160) ? [{ name: words(one.nombre, 160), on: one.encendido === true, daily: amount(one.diario) ?? 0, spent: amount(one.gastado) ?? 0, seen: Math.round(amount(one.vistas) ?? 0), clicks: Math.round(amount(one.clics) ?? 0) }] : []));
@@ -210,6 +219,10 @@ export function within(reads: Reads, chat: ChatRead): boolean {
 	const digits = (text: string) => text.replace(/\D/g, '').slice(-10);
 	return reads.chats.some((one) => plain(one) === plain(chat.name) || (digits(one).length > 6 && [chat.name, chat.phone].some((its) => digits(its) === digits(one))));
 }
+/** De los que dejó sin abrir, los que escribieron después de activar la lectura: lo pendiente de antes no se enseña. */
+export const lately = (reads: Reads, skipped: Skipped[]) => skipped.filter((one) => one.at !== undefined && one.at >= reads.since - 60_000);
+const synced = (name: string) =>
+	`- Antes de mirar la lista, comprueba que ${name} está al día. Si dice que la sincronización está en pausa, que el teléfono está sin conexión o que se está conectando, espera un minuto; si sigue igual, pon en «atrasado» lo que dice, porque puede faltar lo último que llegó. Si está al día, déjalo vacío. Si se quedó abierta otra parte, como los ajustes o un chat, vuelve a la lista.`;
 const these = (chats: string[]) => chats.map((one) => `«${one}»`).join(', ');
 const reaching = ({ what, chats, since }: Reads): string =>
 	what === 'elegidos'
@@ -225,11 +238,12 @@ export function reviewing(what: { reads: Reads; channel: Web; name: string; url:
 		`[CRM · Revisar ${what.name}]`,
 		`Abre ${what.name} (${what.url}) en tu navegador. ${reaching(what.reads)} Solo lee: no escribas ni envíes nada en ningún chat.`,
 		'- Abrir un chat lo marca como leído, y la persona no quiere eso en los demás: decide cuál toca mirando solo la lista, sin abrir ninguno para comprobarlo. Ante la duda, no lo abras.',
+		synced(what.name),
 		'- Deja fuera grupos, canales, chats silenciados o archivados y conversaciones personales.',
 		...(what.reads.what === 'nuevos'
 			? [
 					'- Un número sin guardar, que en la lista sale como número y no como nombre, es un posible cliente: ábrelo si escribió después de esa hora, aunque solo diga «hola».',
-					'- En «sinAbrir» pon los chats de personas con mensajes sin leer de hoy que no abriste, 15 como mucho, con la hora que se ve y el motivo en pocas palabras. La persona decide si los trae. No copies lo que dicen.'
+					`- En «sinAbrir» pon solo los chats de personas que escribieron después de ${stamp(what.reads.since)} y aun así no abriste, 15 como mucho, con la fecha y la hora de su último mensaje y el motivo en pocas palabras. Lo pendiente de antes no lo pongas. No copies lo que dicen.`
 				]
 			: []),
 		...(what.ignored?.length ? [`- Estos no los abras ni los pongas en «sinAbrir»: ${these(what.ignored)}.`] : []),
@@ -245,7 +259,7 @@ export function reviewing(what: { reads: Reads; channel: Web; name: string; url:
 		'',
 		'Contesta solo con este bloque, sin nada más. Si no hay nada nuevo, con «chats» vacío:',
 		'```crm',
-		JSON.stringify({ sesion: 'abierta | cerrada', cuenta: 'el número o la cuenta que se ve', chats: [{ nombre: 'como sale en el chat', telefono: 'si se ve', mensajes: [{ de: 'cliente | negocio', texto: '…', hora: stamp(Date.now()), tipo: 'texto | foto | audio | video | sticker | archivo | ubicacion | contacto' }], anteriores: false, molestia: 20, motivo: '…', respuesta: '…' }], ...(what.reads.what === 'nuevos' && { sinAbrir: [{ nombre: 'como sale en la lista', hora: '…', motivo: '…' }] }), propuestas: [] }),
+		JSON.stringify({ sesion: 'abierta | cerrada', cuenta: 'el número o la cuenta que se ve', atrasado: '', chats: [{ nombre: 'como sale en el chat', telefono: 'si se ve', mensajes: [{ de: 'cliente | negocio', texto: '…', hora: stamp(Date.now()), tipo: 'texto | foto | audio | video | sticker | archivo | ubicacion | contacto' }], anteriores: false, molestia: 20, motivo: '…', respuesta: '…' }], ...(what.reads.what === 'nuevos' && { sinAbrir: [{ nombre: 'como sale en la lista', hora: stamp(Date.now()), motivo: '…' }] }), propuestas: [] }),
 		'```',
 		...(what.guide ? ['', what.guide] : [])
 	].join('\n');
@@ -256,10 +270,11 @@ export const listing = (what: { name: string; url: string }): string =>
 	[
 		`[CRM · Pendientes de ${what.name}]`,
 		`Abre ${what.name} (${what.url}) en tu navegador y mira solo la lista de chats, bajando por ella si hace falta. No abras ninguno: abrirlo lo marcaría como leído, y la persona aún no ha dicho cuáles puedes abrir. No escribas nada.`,
+		synced(what.name),
 		'- Dime los que tienen mensajes sin leer, del más reciente al más antiguo, 40 como mucho. Deja fuera grupos, canales y archivados.',
 		'- Solo el nombre como sale en la lista, cuántos tiene sin leer y la hora o el día que se ve. No copies lo que dicen los mensajes.',
 		...care.map((one) => `- ${one}`),
-		'Contesta solo con este bloque:\n```crm\n{"sesion":"abierta | cerrada","pendientes":[{"nombre":"…","sinleer":2,"hora":"ayer"}]}\n```'
+		'Contesta solo con este bloque:\n```crm\n{"sesion":"abierta | cerrada","atrasado":"","pendientes":[{"nombre":"…","sinleer":2,"hora":"ayer"}]}\n```'
 	].join('\n');
 /** Le pide lo que se habló en un chat antes de lo primero que se tiene. */
 export const recalling = (what: { name: string; url: string; to: string; phone: string; first: string; at: number }): string =>
@@ -290,7 +305,13 @@ export function before(said: Pick<Said, 'by' | 'text' | 'media' | 'at'>[], heard
 	}, []);
 }
 
-export type Out = { text: string; reply?: string; files: number };
+/** Le da a oír una nota de voz de la persona. Con `words`, ya se sabe lo que dice. */
+export const hearing = (words?: string): string =>
+	words
+		? `La persona te mandó una nota de voz, que va adjunta. Dice: «${words}». Contesta a eso.`
+		: 'La persona te mandó una nota de voz, que va adjunta: óyela y contesta a lo que dice, sin contarle que la oíste. Al final, en un bloque ```crm con {"oido":"…"}, deja escrito lo que dice, tal cual: ella no ve el bloque. Si no puedes oírla, dilo y pídele que lo escriba.';
+
+export type Out = { text: string; reply?: string; files: number; voice?: boolean };
 /** Le pide que envíe exactamente eso. */
 export function sending(what: { name: string; url: string; to: string; phone: string; messages: Out[] }): string {
 	return [
@@ -300,7 +321,7 @@ export function sending(what: { name: string; url: string; to: string; phone: st
 			`<mensaje n="${at + 1}">`,
 			one.text || '(sin texto)',
 			'</mensaje>',
-			...(one.files ? [`Con el mensaje ${at + 1} van ${one.files === 1 ? 'el archivo' : `los ${one.files} archivos`} que te adjunto aquí.`] : []),
+			...(one.files ? [`Con el mensaje ${at + 1} van ${one.files === 1 ? 'el archivo' : `los ${one.files} archivos`} que te adjunto aquí.${one.voice ? ' La nota de voz envíala como audio, no como documento.' : ''}`] : []),
 			...(one.reply ? [`El mensaje ${at + 1} responde a este del cliente, cítalo si puedes: «${one.reply.slice(0, 200)}»`] : [])
 		]),
 		'- Antes de enviar, comprueba que el chat abierto es el de esa persona. Si no la encuentras o hay dos iguales, no envíes nada y dilo en «motivo».',

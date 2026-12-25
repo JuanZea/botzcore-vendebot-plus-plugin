@@ -36,6 +36,8 @@ interface Engine {
 	/** Pide algo: nada si se hizo, o por qué no. */
 	ask(ask: { ask: string; [more: string]: unknown }): Promise<string | undefined>;
 	put(bot: string, file: File, held: (bytes: number) => void): Promise<Attached>;
+	/** Los plugins del negocio; con `now`, volviendo a leer cada uno de su enlace. */
+	plugins?(now?: boolean): Promise<{ said: { id: string; version: string }[] } | { refused: string }>;
 	/** Lo que se ve en el navegador de un bot, en directo. No todas las versiones de botzcore lo dan. */
 	watchDesktop?(bot: string, preview: boolean, receive: (data: string | Blob | Uint8Array) => void | Promise<void>, closed: (why?: string) => void, which?: Which): Channel;
 	desktopCommand?(bot: string, action: 'status' | 'open' | 'browser', which?: Which): Promise<{ said: { assigned: boolean; running: boolean } } | { refused: string }>;
@@ -452,6 +454,15 @@ class Heart {
 		const engine = this.#seat(bot);
 		if (!engine || engine.link !== 'open' || this.standing !== 'open') return '';
 		return `${this.talkOf(bot, desk)?.machine ?? this.bots.find((one) => one.id === bot)?.machine ?? 'suya'}${engine.both ? ' navegador' : ''}`;
+	}
+	/** Qué versión de un plugin da su enlace: como botzcore la leyó en la última hora o, con `now`, en este momento. */
+	async versionOf(id: string, now: boolean): Promise<string | undefined> {
+		const engine = this.engine;
+		if (engine?.link !== 'open') throw new Error(words('away'));
+		if (!engine.plugins) throw new Error('Tu botzcore no sabe buscar versiones desde aquí. Hazlo en sus Ajustes, en Plugins.');
+		const got = await engine.plugins(now);
+		if ('refused' in got) throw new Error(words(got.refused));
+		return got.said.find((one) => one.id === id)?.version;
 	}
 	/** Si la máquina en que contesta sabe enseñar su pantalla. */
 	watches = (bot: string): boolean => typeof (this.#seat(bot) ?? this.engine)?.watchDesktop === 'function';

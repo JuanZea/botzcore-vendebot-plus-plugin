@@ -389,6 +389,10 @@
 		padding: 0.25rem 0.75rem 0.75rem;
 	}
 }
+/* Lo que se graba (HoldNote.svelte) se pone sobre el campo. */
+.chat-entry {
+	position: relative;
+}
 :root[data-wall='liso'] .wall::before {
 	display: none;
 }

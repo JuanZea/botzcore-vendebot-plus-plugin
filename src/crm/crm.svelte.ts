@@ -1,11 +1,12 @@
 import { lookOf, mentionsIn } from '@botzcore/ui';
 import { untrack } from 'svelte';
 import { plain } from '../ui/plain';
-import { gistOf } from './gist';
+import { fileOf } from './files';
+import { gistOf, wordsOf } from './gist';
 import { desk, heart, planned, type BotTold } from '../shell/heart.svelte';
 import { aboutClient, brief } from './brief';
 import { merge } from './merge';
-import { before, given, guide, mediaOf, marked, nameIn, report, spoken as shown, unheard, wantsScreen, type ChatRead, type Report, type Wish } from './protocol';
+import { before, given, guide, hearing, mediaOf, marked, nameIn, report, spoken as shown, unheard, wantsScreen, type ChatRead, type Report, type Wish } from './protocol';
 import { TooMuch, type Vault } from './vault';
 import { moodOf, pressing, read as readIn, rushOf, type Mood } from './mood';
 import { daysTo, due as dueOn, money, plural } from './said';
@@ -122,6 +123,13 @@ class Crm {
 		}
 		void this.sync();
 	};
+	/** Cuando no queda nada por guardar. */
+	async settled(): Promise<void> {
+		while (this.#busy || (this.#due && !this.unsaved)) {
+			if (!this.#busy) await this.sync();
+			await new Promise((done) => setTimeout(done, 120));
+		}
+	}
 	/** Se pone de acuerdo con lo guardado: trae lo que cambió en otro sitio y deja lo de aquí. */
 	async sync(): Promise<void> {
 		const vault = this.#vault;
@@ -645,7 +653,7 @@ class Crm {
 	async afresh(id: string, channel: Web): Promise<void> {
 		const link = this.data.bots.find((one) => one.id === id)?.links?.find((one) => one.channel === channel);
 		if (!link) return;
-		link.reads = link.pending = link.skipped = link.trouble = link.hold = undefined;
+		link.reads = link.pending = link.late = link.skipped = link.trouble = link.hold = undefined;
 		link.clean = false;
 		const its = (one: Chore) => one.bot === id && (one.does === 'revisar' || one.does === 'listar') && one.channel === channel;
 		if (this.data.chores?.some((one) => its(one) && one.since)) this.halt(id);
@@ -1093,12 +1101,12 @@ class Crm {
 		if (room?.unread) room.unread = 0;
 	}
 	/** Le habla la persona al equipo. Contestan los que nombra; si no nombra a nadie, el del chat, o todos los del grupo. */
-	ask(id: string, text: string, spoken = false, about?: About) {
+	ask(id: string, text: string, spoken = false, about?: About, media?: Media[]) {
 		const room = this.#room(id);
 		const named = [...new Set(mentionsIn(text).map((one) => one.ref))].filter((one) => this.data.bots.some((bot) => bot.id === one));
 		room.bots = [...new Set([...room.bots, ...named])];
-		room.said.push({ id: fresh(), at: Date.now(), by: 'yo', text, ...(spoken && { spoken }), ...(about && { about }) });
-		void this.#replies(id, named.length ? named : room.name ? [...room.bots] : [id], text, spoken, about);
+		room.said.push({ id: fresh(), at: Date.now(), by: 'yo', text, ...(media?.length && { media }), ...(spoken && { spoken }), ...(about && { about }) });
+		void this.#replies(id, named.length ? named : room.name ? [...room.bots] : [id], text, spoken, about, media ? room.said.at(-1)!.id : undefined);
 	}
 	/** Algo que dice un bot en una llamada sin que se le pregunte: el saludo. */
 	greet(id: string, bot: string, text: string) {
@@ -1123,7 +1131,8 @@ class Crm {
 	 * Contestan por turnos: cada uno lee lo que dijeron los demás desde la última vez que habló. Si uno nombra a otro del grupo, a
 	 * ese le toca después, y así se ponen de acuerdo entre ellos; hasta un tope, para que no sigan solos sin fin.
 	 */
-	async #replies(id: string, bots: string[], asked: string, spoken = false, about?: About) {
+	/** `voiced` es lo que se dijo con una nota de voz: se les da a oír, y el primero que la oye la deja escrita. */
+	async #replies(id: string, bots: string[], asked: string, spoken = false, about?: About, voiced?: string) {
 		const turns = [...bots];
 		const most = bots.length + 4;
 		for (let at = 0; at < turns.length && at < most; at++) {
@@ -1135,14 +1144,16 @@ class Crm {
 			const before = told.length - 1 - told.findLastIndex((text) => text.includes('<como_usar_el_crm>'));
 			// Lo que se dijo en el grupo desde la última vez que él habló.
 			const from = room.said.findLastIndex((line) => line.by === one) + 1;
-			const others = room.name ? room.said.slice(Math.max(from, room.said.length - 20)).filter((line) => line.text) : [];
+			const others = room.name ? room.said.slice(Math.max(from, room.said.length - 20)).filter((line) => line.text || line.media) : [];
+			const note = voiced ? room.said.find((line) => line.id === voiced)?.media?.find((it) => it.kind === 'audio') : undefined;
 			const text = [
 				...(!told.length || before >= 12 || !told.some((text) => text.includes('<como_usar_el_crm>')) ? [guide] : []),
 				`<crm>\n${brief(this.data, one)}\n</crm>`,
 				...(about ? [`<cliente_del_que_se_habla>\n${aboutClient(this.data, about)}\n</cliente_del_que_se_habla>`] : []),
 				...(room.name
-					? [`Estás en el grupo «${room.name}» con ${new Intl.ListFormat('es').format(room.bots.filter((bot) => bot !== one).map((bot) => `@[${this.nameOf(bot)}](bot:${bot})`))} y la persona del negocio. Si necesitas algo de otro bot, nómbralo así. Si ya está todo dicho, contesta en una frase.`, `<grupo>\n${others.map((line) => `${line.by === 'yo' ? 'La persona' : this.nameOf(line.by)}: ${line.text}`).join('\n')}\n</grupo>`]
-					: [asked]),
+					? [`Estás en el grupo «${room.name}» con ${new Intl.ListFormat('es').format(room.bots.filter((bot) => bot !== one).map((bot) => `@[${this.nameOf(bot)}](bot:${bot})`))} y la persona del negocio. Si necesitas algo de otro bot, nómbralo así. Si ya está todo dicho, contesta en una frase.`, `<grupo>\n${others.map((line) => `${line.by === 'yo' ? 'La persona' : this.nameOf(line.by)}: ${line.text || wordsOf(line) || '(nota de voz)'}`).join('\n')}\n</grupo>`]
+					: [asked].filter(Boolean)),
+				...(note ? [hearing(note.words)] : []),
 				...(spoken ? ['Esto es una llamada: contesta en una o dos frases, para decirse en voz alta, sin listas ni símbolos.'] : [])
 			].join('\n\n');
 			this.typing = { room: id, bot: one, mood: 'thinking', words: 'Pensando' };
@@ -1153,9 +1164,13 @@ class Crm {
 			let rule: string | undefined;
 			let screen = false;
 			try {
-				const answer = await heart.turn(one, where, text);
+				const file = note ? await fileOf(note.src, 'nota-de-voz') : undefined;
+				if (note && !file && !note.words) throw new Error('Esa nota de voz está en el equipo desde el que la grabaste.');
+				const answer = await heart.turn(one, where, text, file ? { files: [file] } : {});
 				screen = wantsScreen(answer);
 				const got = report(answer);
+				const its = got?.heard && voiced ? this.data.rooms?.find((other) => other.id === id)?.said.find((line) => line.id === voiced)?.media?.find((it) => it.kind === 'audio') : undefined;
+				if (its) its.words ??= got!.heard;
 				const lost = (got?.wishes ?? []).filter((wish) => wish.does !== 'regla' && this.wish(one, wish) === 'perdida').length;
 				const wanted = got?.wishes.find((wish) => wish.does === 'regla');
 				rule = wanted?.does === 'regla' ? wanted.text : undefined;
