@@ -191,7 +191,7 @@
 <svelte:window onpointerdowncapture={rememberPress} onclickcapture={rememberPress} {onkeydown} />
 
 <div class="plus">
-{#if !shell.phone.current || !inside}
+{#if !shell.phone.current}
 <Bar>
 	{#snippet start()}
 		{#if inside}

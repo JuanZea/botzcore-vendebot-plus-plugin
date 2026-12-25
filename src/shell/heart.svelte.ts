@@ -80,7 +80,7 @@ function watched<T extends object>(value: T): T {
 	return kept;
 }
 
-/** Lo que botzcore da a sus apps para hablar con los motores. Vendebot lo tiene en su puerta (`/door/client.js`); botzcore, en `/client.js`. */
+/** Lo que botzcore da a sus apps para hablar con los motores. Está en `/client.js`; el Vendebot de antes del 16 de diciembre de 2026 lo tenía en su puerta (`/door/client.js`). */
 const bring = (path: string) => import(/* @vite-ignore */ new URL(path, location.origin).href) as Promise<Client>;
 
 /** Por qué algo no se hizo, en palabras de la persona. */
@@ -159,7 +159,7 @@ class Heart {
 		const who = (await account.json().catch(() => ({}))) as { email?: string; owner?: boolean };
 		this.account = { email: who.email ?? '', owner: !!who.owner };
 		const [client] = await Promise.all([
-			bring('/door/client.js').catch(() => bring('/client.js')),
+			bring('/client.js').catch(() => bring('/door/client.js')),
 			fetch('/door/environments', { cache: 'no-store' })
 				.then((got) => (got.ok ? got.json() : undefined))
 				.then((got: Environments | undefined) => (this.places = got))

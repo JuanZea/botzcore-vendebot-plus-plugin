@@ -101,11 +101,20 @@ body {
 	}
 }
 
+/*
+ * Quien muestra a Plus pone su propia barra sobre la página de cualquier plugin. Taparía la de Plus, con el botón del lateral
+ * debajo, así que se aparta mientras Plus ocupa la página (`data-look`, looks.svelte.ts): la suya ya tiene atrás, adelante,
+ * recargar, el tema y la salida.
+ */
+:root[data-look] header.bar:not(.plus header) {
+	display: none;
+}
+
 /* El nombre del negocio, en medio de la barra, abre los demás: como el del entorno en botzcore. */
-header.bar > .end {
+.plus header.bar > .end {
 	display: contents;
 }
-header.bar .frame-environment {
+.plus header.bar .frame-environment {
 	display: inline-flex;
 	grid-column: 2;
 	grid-row: 1;
@@ -124,7 +133,7 @@ header.bar .frame-environment {
 		opacity: 0.6;
 	}
 }
-header.bar .bar-actions {
+.plus header.bar .bar-actions {
 	display: flex;
 	grid-column: 3;
 	grid-row: 1;

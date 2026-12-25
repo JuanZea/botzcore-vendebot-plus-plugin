@@ -3,6 +3,7 @@
 	import Kanban from '@lucide/svelte/icons/square-kanban';
 	import Messages from '@lucide/svelte/icons/messages-square';
 	import Team from '@lucide/svelte/icons/bot-message-square';
+	import { afterNavigate } from '$app/navigation';
 	import { page } from '$app/state';
 	import { at as way } from '../shell/route.svelte';
 	import { crm } from '../crm/crm.svelte';
@@ -29,9 +30,19 @@
 		if (at !== was) back = at < was;
 		was = at;
 	});
+
+	// Con el teclado abierto la página se queda con lo que deja libre, y la barra subiría encima de lo que se escribe: se aparta
+	// hasta que se acabe de escribir.
+	let writing = $state(false);
+	const look = () => (writing = !!document.activeElement?.matches('textarea, [contenteditable]:not([contenteditable="false"]), input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"], [type="button"])'));
+	// Un campo que se quita mientras se escribe en él no siempre avisa: se vuelve a mirar al cambiar de pantalla y al tocar.
+	afterNavigate(look);
 </script>
 
-<nav class="tab-bar" aria-label="Secciones" style:--at={at} {@attach lens}>
+<svelte:document onfocusin={look} onfocusout={look} onclick={() => setTimeout(look)} />
+
+<div class={['veil', { writing }]} aria-hidden="true"></div>
+<nav class={['tab-bar', { writing }]} aria-label="Secciones" inert={writing} style:--at={at} {@attach lens}>
 	<span class={['drop', { back }]} aria-hidden="true"></span>
 	{#each tabs as { href, name, icon: Icon, many }, index (href)}
 		<a href={way(href)} class={{ current: index === at }} aria-current={index === at ? 'page' : undefined}>
@@ -58,6 +69,26 @@
 		margin-inline: auto;
 		padding: var(--inset);
 		border-radius: 999px;
+		transition:
+			translate 220ms var(--ease-fluid),
+			visibility 220ms;
+	}
+	nav.writing {
+		visibility: hidden;
+		translate: 0 calc(100% + 2rem);
+	}
+	/* Lo que pasa por debajo se desvanece en el papel, como arriba: si no, se mezcla con los iconos. */
+	.veil {
+		position: fixed;
+		inset: auto 0 0;
+		z-index: 19;
+		height: calc(max(0.75rem, env(safe-area-inset-bottom)) + 4.75rem);
+		background: linear-gradient(transparent, color-mix(in oklab, var(--paper) 80%, transparent) 45%, var(--paper));
+		pointer-events: none;
+
+		&.writing {
+			display: none;
+		}
 	}
 	/* La que se ve, señalada. */
 	.drop {
@@ -128,7 +159,13 @@
 		font-size: 0.6875rem;
 		font-weight: 700;
 	}
+	@media (width < 22rem) {
+		a {
+			font-size: 0.625rem;
+		}
+	}
 	@media (prefers-reduced-motion: reduce) {
+		nav,
 		.drop {
 			transition: none;
 		}

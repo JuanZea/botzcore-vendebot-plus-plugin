@@ -58,10 +58,11 @@
 					<span class="quiet cut">{hit.aside}</span>
 				</button>
 			{:else}
-				<Blank small title="Nada con «{asked.trim()}»">Prueba con el nombre de la empresa o con menos palabras.</Blank>
+				{#if asked.trim()}<Blank small title="Nada con «{asked.trim()}»">Prueba con el nombre de la empresa o con menos palabras.</Blank>
+				{:else}<Blank small title="Busca en tu negocio">Aquí saldrán tus clientes, ventas, pedidos y productos.</Blank>{/if}
 			{/each}
 		</div>
-		<p class="visually-hidden" role="status">{hits[at] ? `${hits[at].name}, ${hits[at].aside}` : 'Sin resultados'}</p>
+		<p class="visually-hidden" role="status">{hits[at] ? `${hits[at].name}, ${hits[at].aside}` : asked.trim() ? 'Sin resultados' : ''}</p>
 	</div>
 </Modal>
 

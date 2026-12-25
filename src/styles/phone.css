@@ -129,6 +129,11 @@
 	[data-plus] main {
 		padding: 0;
 	}
+	/* Se desliza con el dedo: la barra de desplazamiento no se guarda un sitio a la derecha, que descentra las pantallas. */
+	:root ::-webkit-scrollbar {
+		width: 0;
+		height: 0;
+	}
 	/* Más pequeño, el teléfono acerca la página al ir a escribir. */
 	:root :is(input:not([type='checkbox'], [type='radio']), textarea, select, .select-trigger, .cm-content) {
 		font-size: 1rem;

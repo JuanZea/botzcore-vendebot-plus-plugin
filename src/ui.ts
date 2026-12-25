@@ -33,7 +33,15 @@ export default {
 		const target = document.createElement('div');
 		target.dataset.plus = route.own ? 'entero' : 'vistazo';
 		into.append(target);
-		const app = route.own ? mount(App, { target, props: { kit } }) : mount(Vistazo, { target, props: { kit } });
+		let app: Record<string, unknown>;
+		try {
+			app = route.own ? mount(App, { target, props: { kit } }) : mount(Vistazo, { target, props: { kit } });
+		} catch (wrong) {
+			// Sin Plus, la página vuelve a ser como era, con la barra de quien lo muestra: si no, no habría por dónde salir.
+			target.remove();
+			undress();
+			throw wrong;
+		}
 		return () => {
 			void unmount(app);
 			target.remove();
