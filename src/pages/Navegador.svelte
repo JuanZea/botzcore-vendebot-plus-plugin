@@ -10,6 +10,7 @@
 	import AdsDesk from '../ui/AdsDesk.svelte';
 	import Browser from '../ui/Browser.svelte';
 	import Channels from '../ui/Channels.svelte';
+	import Reach from '../ui/Reach.svelte';
 
 	// El navegador de un bot: sus canales a un lado y, al otro, la página del que se mira, como en botzcore. Aquí entra la
 	// persona con sus cuentas, y de aquí sale lo que se registra en Conversaciones. La página
@@ -25,8 +26,14 @@
 	/** Los que han escrito por aquí, el último primero. */
 	const people = $derived(crm.talks.map((talk) => crm.contact(talk.contact)).filter((one): one is Contact => !!one && one.channel === web.channel && crm.wayOf(one)?.bot === bot));
 	/** A quiénes se puede elegir mientras está a prueba: a los que ya escribieron, y a los que ya se eligió. */
-	const known = $derived([...new Set([...people.map((one) => one.name), ...(link?.only ?? [])])]);
+	const known = $derived([...new Set([...people.map((one) => one.name), ...(link?.reads?.chats ?? []), ...(link?.only ?? [])])]);
 
+	/** Si se está cambiando qué chats abre. */
+	let editing = $state(false);
+	$effect(() => {
+		void [bot?.id, web.channel];
+		editing = false;
+	});
 	/** Al elegir a alguien, el bot sigue con su chat; al quitarlo, vuelve a la persona. */
 	function pick(name: string, on: boolean) {
 		const one = people.find((one) => one.name === name);
@@ -55,7 +62,15 @@
 						<ConfirmButton size="small" icon={LogOut} label="Dejar de llevarlo" asked="¿Dejar {site.name}?" onconfirm={() => crm.closeAds(site.value)} />
 					</section>
 				{/if}
-			{:else if link?.inside}
+			{:else if link?.inside && link.reads}
+				<section aria-label="Qué abre en {web.name}">
+					{#if editing}<Reach {bot} {link} name={web.name} onclose={() => (editing = false)} />
+					{:else}
+						<h2>Qué chats abre</h2>
+						<p class="settings-description">{link.reads.what === 'nuevos' ? `Lo que llega desde que lo elegiste${link.reads.chats.length ? `, y ${new Intl.ListFormat('es').format(link.reads.chats)}` : ''}. Lo demás de antes no lo toca.` : `Solo ${new Intl.ListFormat('es').format(link.reads.chats)}.`}</p>
+						<Button size="small" look="bordered" label="Cambiar" onclick={() => (editing = true)} />
+					{/if}
+				</section>
 				<section aria-label="Cómo atiende {web.name}">
 					<ul class="settings-picks">
 						<ToggleRow name="Responder" bind:checked={link.on} aside={bot.paused ? `${bot.name} está en pausa: no responde en ningún canal.` : link.on ? link.test ? `${bot.name} contesta a quienes elijas abajo.` : `${bot.name} contesta los chats nuevos.` : 'Los chats se registran y te esperan a ti.'} />
@@ -127,6 +142,7 @@
 		width: 100%;
 		padding-inline: 0.625rem;
 	}
+	h2,
 	legend {
 		padding-bottom: 0.25rem;
 		font-size: 0.8125rem;

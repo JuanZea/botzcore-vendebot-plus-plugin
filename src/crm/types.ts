@@ -82,7 +82,14 @@ export const channels: readonly Channel[] = [...webs.map((one) => one.channel), 
  * responde, `only`, a quiénes nada más mientras está a prueba, y `alone`, si lo que responde sale sin que nadie lo apruebe.
  * `inside` es si la sesión sigue abierta: la cierra la persona, o el propio canal.
  */
-export type Link = { channel: Web; account: string; inside: boolean; on: boolean; test: boolean; only: string[]; alone: boolean; /** Cuándo se leyó por última vez, y por qué no se pudo, si no se pudo. */ seen?: number; trouble?: string };
+/**
+ * Qué chats puede abrir un bot en un canal: solo los que se eligen, por su nombre o su número, o además los de clientes con algo que llegue
+ * desde un momento. Abrir uno lo marca como leído, así que lo decide la persona.
+ */
+export type Reads = { what: 'elegidos' | 'nuevos'; chats: string[]; since: number };
+/** Lo que se ve de un chat desde la lista, sin abrirlo: de quién es y cuántos mensajes tiene sin leer. */
+export type Pending = { name: string; unread: number; when?: string };
+export type Link = { /** Sin elegirlo, no abre ninguno. */ reads?: Reads; /** Los pendientes que se vieron la última vez que se miró la lista. */ pending?: { at: number; chats: Pending[] }; /** Si se detuvo una lectura: no vuelve a leer hasta que se le pida. */ hold?: boolean; channel: Web; account: string; inside: boolean; on: boolean; test: boolean; only: string[]; alone: boolean; /** Cuándo se leyó por última vez, y por qué no se pudo, si no se pudo. */ seen?: number; trouble?: string };
 
 export type Contact = { id: string; name: string; company: string; channel: Channel; phone: string; email: string; since: number; /** La campaña que lo trajo. */ campaign?: string; /** El anuncio, o la publicación, por el que llegó. */ ad?: string; post?: string; /** Lo último que se leyó en él, y quién lo leyó. */ mood?: Reading };
 /** De quién es una venta, en pocas palabras: su empresa, o su nombre si no se sabe. */
@@ -109,7 +116,7 @@ export type Said = { id: string; at: number; by: Owner | 'cliente'; text: string
 /** Lo que se habla con un contacto por su canal. `who` es quien le responde ahora, y `unread`, cuántos mensajes suyos no se han visto;
  * `marked`, si la persona la dejó como no leída, y `favorite`, si la tiene entre las suyas. */
 /** `via` es el bot por cuyo navegador entró: lo que se responde sale por ahí, lo escriba quien lo escriba. */
-export type Talk = { contact: string; who: Owner; via?: string; unread: number; marked?: boolean; favorite?: boolean; /** Cuándo cambió por última vez algo ya dicho, para volver a guardarlo. */ touched?: number; said: Said[] };
+export type Talk = { contact: string; who: Owner; via?: string; unread: number; marked?: boolean; favorite?: boolean; /** Si en su plataforma hay mensajes de antes de los que se tienen aquí. Sin mirar, no se sabe. */ older?: boolean; /** Cuándo cambió por última vez algo ya dicho, para volver a guardarlo. */ touched?: number; said: Said[] };
 
 /** Algo que pasó, en una venta o en una conversación, para contarlo todo seguido. */
 export type Happening = { id: string; at: number; by: Owner | 'cliente'; kind: Event['kind'] | 'mensaje'; text: string; contact: string; deal?: string };
@@ -237,6 +244,8 @@ export type Chore = { id: string; bot: string; at: number; since?: number } & (
 	| { does: 'reaccionar'; contact: string; said: string; emoji: string; off: boolean }
 	| { does: 'revisar'; channel: Web }
 	| { does: 'entrar'; channel: Web }
+	| { does: 'listar'; channel: Web }
+	| { does: 'historial'; contact: string }
 	| { does: 'publicar'; post: string }
 	| { does: 'leer'; site: AdSite }
 	| { does: 'anuncio'; ad: string; change: Partial<Pick<Ad, 'on' | 'daily'>> }

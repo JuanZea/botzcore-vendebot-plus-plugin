@@ -19,6 +19,7 @@
 	import Team from '@lucide/svelte/icons/bot-message-square';
 	import ListTodo from '@lucide/svelte/icons/list-todo';
 	import Reply from '@lucide/svelte/icons/reply';
+	import History from '@lucide/svelte/icons/history';
 	import Search from '@lucide/svelte/icons/search';
 	import SquareCheck from '@lucide/svelte/icons/square-check';
 	import SmilePlus from '@lucide/svelte/icons/smile-plus';
@@ -330,7 +331,9 @@
 			{#snippet area(props)}
 				<div {...props} class="thread" bind:this={thread} oncontextmenucapture={point} onpointerdowncapture={point} onscroll={() => (far = !!thread && thread.scrollHeight - thread.scrollTop - thread.clientHeight > 160)}>
 					<div class={['lines', { choosing }]} role="log" aria-label="Mensajes">
-						{#if shown < said.length}{#key shown}<div {@attach near(() => void earlier())}></div>{/key}{/if}
+						{#if shown < said.length}{#key shown}<div {@attach near(() => void earlier())}></div>{/key}
+						{:else if crm.recalling(contact.id)}<p class="day recall" role="status">{#if way}<Face who={way.bot.id} size={20} live />{/if}Trayendo lo que se habló antes…</p>
+						{:else if talk?.older && way?.link.inside}<button type="button" class="day recall" disabled={way.bot.paused} title={way.bot.paused ? `${way.bot.name} está en pausa` : undefined} onclick={() => crm.recall(contact.id)}><History size={14} strokeWidth={2} />Hay mensajes anteriores. Traerlos</button>{/if}
 						{#each days as { day, runs } (day)}
 							<p class="day">{day}</p>
 							{#each runs as run (run[0].id)}

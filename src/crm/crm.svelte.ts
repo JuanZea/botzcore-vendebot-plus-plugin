@@ -2,16 +2,16 @@ import { lookOf, mentionsIn } from '@botzcore/ui';
 import { untrack } from 'svelte';
 import { plain } from '../ui/plain';
 import { gistOf } from './gist';
-import { heart, type BotTold } from '../shell/heart.svelte';
+import { desk, heart, planned, type BotTold } from '../shell/heart.svelte';
 import { aboutClient, brief } from './brief';
 import { merge } from './merge';
-import { given, guide, mediaOf, marked, nameIn, report, spoken as shown, unheard, wantsScreen, type ChatRead, type Report, type Wish } from './protocol';
+import { before, given, guide, mediaOf, marked, nameIn, report, spoken as shown, unheard, wantsScreen, type ChatRead, type Report, type Wish } from './protocol';
 import { TooMuch, type Vault } from './vault';
 import { moodOf, pressing, read as readIn, rushOf, type Mood } from './mood';
 import { daysTo, due as dueOn, money, plural } from './said';
 import { salesOf } from './results';
 import { table, tradeOf, type Kind } from './kinds';
-import { type About, type Ad, type AdSite, areaOf, outletOf, siteOf, isOpen, isWeb, phases, stageName, steps, type Bot, type Business, type Campaign, type Change, type Channel, type Chore, type Contact, type Data, type Deal, type Deed, type Doing, type Event, type Happening, type Item, type Job, type Link, type Media, type Order, type Owner, type Permit, type Post, type Product, type Results, type Proposal, type Room, type Screen, type Stage, type Step, type Talk, type Task, type Web } from './types';
+import { type About, type Ad, type AdSite, areaOf, outletOf, siteOf, isOpen, isWeb, phases, stageName, steps, type Bot, type Business, type Campaign, type Change, type Channel, type Chore, type Contact, type Data, type Deal, type Deed, type Doing, type Event, type Happening, type Item, type Job, type Link, type Media, type Order, type Owner, type Permit, type Post, type Product, type Results, type Reads, type Said, type Proposal, type Room, type Screen, type Stage, type Step, type Talk, type Task, type Web } from './types';
 
 // Lo que sabe el CRM del negocio en que se está, y lo que se puede hacer con ello. Se guarda en el motor de la persona (vault.ts), así
 // que es lo mismo en todos sus equipos. Lo que toca al mundo de fuera (escribirle a un cliente, publicar, cambiar un anuncio) no
@@ -597,6 +597,8 @@ class Crm {
 	}
 	/** Le encarga que lea un canal ya, o que mire si su sesión está abierta. */
 	look(bot: string, channel: Web, enter = false) {
+		const link = this.bot(bot)?.links?.find((one) => one.channel === channel);
+		if (!enter && link?.hold) link.hold = undefined;
 		const does = enter ? 'entrar' : 'revisar';
 		if (!this.data.chores?.some((one) => one.bot === bot && one.does === does && one.channel === channel)) this.#give({ bot, does, channel });
 	}
@@ -606,7 +608,62 @@ class Crm {
 		if (link && !this.data.chores?.some((one) => one.does === 'leer' && one.site === site)) this.#give({ bot: link.bot, does: 'leer', site });
 	}
 	/** Si algo se está mirando ahora, o va a mirarse. */
-	looking = (bot: string, channel: Web | AdSite) => !!this.data.chores?.some((one) => one.bot === bot && (((one.does === 'entrar' || one.does === 'revisar') && one.channel === channel) || (one.does === 'leer' && one.site === channel)));
+	looking = (bot: string, channel: Web | AdSite) => !!this.data.chores?.some((one) => one.bot === bot && (((one.does === 'entrar' || one.does === 'revisar' || one.does === 'listar') && one.channel === channel) || (one.does === 'leer' && one.site === channel)));
+	/** Si un bot lee un canal: con la sesión abierta, sin pausas, y sabiendo qué chats puede abrir. */
+	reads = (id: string, channel: Web): boolean => {
+		const bot = this.data.bots.find((one) => one.id === id);
+		const link = bot?.links?.find((one) => one.channel === channel);
+		return !!link?.inside && !!link.reads && !bot!.paused && !link.hold && (link.reads.what !== 'elegidos' || !!link.reads.chats.length);
+	};
+	/** Dice qué chats puede abrir un bot en un canal, y empieza a leerlos. */
+	reach(id: string, channel: Web, what: Reads['what'], chats: string[]) {
+		const link = this.data.bots.find((one) => one.id === id)?.links?.find((one) => one.channel === channel);
+		if (!link) return;
+		link.reads = { what, chats, since: link.reads?.what === what ? link.reads.since : Date.now() };
+		link.hold = undefined;
+		link.pending = undefined;
+		if (this.reads(id, channel)) this.look(id, channel);
+	}
+	/** Le encarga la lista de lo pendiente en un canal, sin abrir ningún chat. */
+	list(bot: string, channel: Web) {
+		if (!this.listing(bot, channel)) this.#give({ bot, does: 'listar', channel });
+	}
+	listing = (bot: string, channel: Web) => !!this.data.chores?.some((one) => one.does === 'listar' && one.bot === bot && one.channel === channel);
+	/** Le encarga lo que se habló en un chat antes de lo que se tiene aquí. */
+	recall(contact: string) {
+		const who = this.contact(contact);
+		const way = who && this.wayOf(who);
+		if (way?.link.inside && !this.recalling(contact)) this.#give({ bot: way.bot.id, does: 'historial', contact });
+	}
+	recalling = (contact: string) => !!this.data.chores?.some((one) => one.does === 'historial' && one.contact === contact);
+	/** El historial que un bot trajo de un chat: va delante de lo que había. */
+	recalled(contact: string, chat: ChatRead) {
+		const talk = this.talkOf(contact);
+		const who = this.contact(contact);
+		if (!talk || !who) return;
+		const news = before(talk.said, chat.heard);
+		talk.said.unshift(...news.map((one): Said => ({ id: fresh(), at: one.at, by: one.from === 'cliente' ? 'cliente' : 'yo', ...mediaOf(one) })));
+		talk.older = !!news.length && !!chat.older;
+		if (news[0]) who.since = Math.min(who.since, news[0].at);
+		this.#touch(contact);
+	}
+	/** Detiene lo que un bot está haciendo. Si leía un canal, no vuelve a leerlo hasta que se le pida. */
+	halt(id: string) {
+		const now = this.#choreOf(id);
+		if (!now) return;
+		if (now.does === 'revisar') {
+			const link = this.data.bots.find((one) => one.id === id)?.links?.find((one) => one.channel === now.channel);
+			if (link) link.hold = true;
+		}
+		// Lo que se pidió una vez se da por dejado.
+		if (now.does === 'listar' || now.does === 'historial') this.data.chores = this.data.chores!.filter((one) => one.id !== now.id);
+		void heart.stop(id, now.does === 'tarea' ? planned : desk);
+	}
+	/** Lo que está haciendo de lo que se le encargó, con sus palabras. Se puede detener. */
+	working = (id: string): (Doing & { does: Chore['does']; since: number }) | undefined => {
+		const one = this.#choreOf(id);
+		return one && { ...this.#wordsOf(one), does: one.does, since: one.since! };
+	};
 	/** Un canal nuevo de un bot, a prueba: todavía no responde a nadie. Se abre en su navegador, y la cuenta la pone la persona ahí. */
 	link(id: string, channel: Web) {
 		const bot = this.data.bots.find((one) => one.id === id);
@@ -637,9 +694,10 @@ class Crm {
 		if (!this.talkOf(who.id)) this.data.talks.push({ contact: who.id, who: mine ? id : 'yo', unread: 0, said: [] });
 		const talk = this.talkOf(who.id)!;
 		talk.via = id;
-		const before = talk.said.at(-1)?.at ?? 0;
+		talk.older ??= chat.older;
+		const last = talk.said.at(-1)?.at ?? 0;
 		const news = unheard(talk.said, chat.heard);
-		for (const [nth, one] of news.entries()) talk.said.push({ id: fresh(), at: Math.max(one.at, before + nth + 1), by: one.from === 'cliente' ? 'cliente' : 'yo', ...mediaOf(one) });
+		for (const [nth, one] of news.entries()) talk.said.push({ id: fresh(), at: Math.max(one.at, last + nth + 1), by: one.from === 'cliente' ? 'cliente' : 'yo', ...mediaOf(one) });
 		const tail = news.length - 1 - news.findLastIndex((one) => one.from !== 'cliente');
 		talk.unread = tail === news.length ? talk.unread + tail : tail;
 		if (news.length && chat.level !== undefined) who.mood = { level: chat.level, why: chat.why ?? '', by: id, at: Date.now() };
@@ -737,6 +795,10 @@ class Crm {
 				return { mood: 'handling', words: `Reaccionando a ${name}` };
 			case 'revisar':
 				return { mood: 'searching', words: `Leyendo ${one.channel}` };
+			case 'listar':
+				return { mood: 'searching', words: `Mirando los pendientes de ${one.channel}` };
+			case 'historial':
+				return { mood: 'recalling', words: `Trayendo lo que se habló con ${name}` };
 			case 'entrar':
 				return { mood: 'handling', words: `Abriendo ${one.channel}` };
 			case 'publicar':
@@ -926,6 +988,8 @@ class Crm {
 	}
 	/** Da por hecho lo que hizo un bot, o dice por qué no se pudo. */
 	settle(chore: Chore, out: { did: boolean; why?: string; unsure?: boolean }) {
+		const left = !this.data.chores?.some((one) => one.id === chore.id);
+		if (!out.did && !left && (chore.does === 'listar' || chore.does === 'historial')) this.wrong = `${chore.does === 'listar' ? 'No se pudo traer la lista' : 'No se pudo traer el historial'}: ${out.why ?? 'el bot no lo consiguió'}`;
 		this.data.chores = (this.data.chores ?? []).filter((one) => one.id !== chore.id);
 		if (chore.does === 'enviar') {
 			const one = this.talkOf(chore.contact)?.said.findLast((it) => it.id === chore.said);

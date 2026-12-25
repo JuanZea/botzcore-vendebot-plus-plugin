@@ -1,12 +1,12 @@
 import { plain } from '../ui/plain';
-import type { Ad, AdSite, Channel, Data, Media, Outlet, Owner, Said, Stage, Web } from './types';
+import type { Ad, AdSite, Channel, Data, Media, Outlet, Owner, Said, Stage, Web, Pending, Reads } from './types';
 
 // Cómo se entienden el CRM y los bots. Un bot de botzcore habla en palabras: cuando algo tiene que acabar en una ficha, lo deja
 // además en un bloque ```crm con datos, que la persona no ve. De ese bloque nada se da por bueno sin mirarlo, y nada de lo que
 // pide se hace sin pasar por sus permisos (crm.svelte.ts, `offer`).
 
 export type Heard = { from: 'cliente' | 'negocio'; text: string; at: number; kind?: string; /** Si dijo a qué hora fue; si no, `at` es cuando se leyó. */ timed?: boolean };
-export type ChatRead = { name: string; phone: string; heard: Heard[]; level?: number; why?: string; reply?: string };
+export type ChatRead = { name: string; phone: string; heard: Heard[]; level?: number; why?: string; reply?: string; /** Si hay mensajes de antes. */ older?: boolean };
 /** Lo que un bot quiere hacer, con los nombres que él conoce. */
 export type Wish = { by: string; who?: string } & (
 	| { does: 'mensaje'; text: string }
@@ -20,7 +20,7 @@ export type Wish = { by: string; who?: string } & (
 	| { does: 'regla'; text: string }
 );
 export type AdRead = Pick<Ad, 'name' | 'on' | 'daily' | 'spent' | 'seen' | 'clicks'>;
-export type Report = { inside?: boolean; account?: string; chats: ChatRead[]; wishes: Wish[]; ads?: AdRead[]; did?: boolean; why?: string };
+export type Report = { /** Los chats con algo sin leer, vistos desde la lista. */ pending?: Pending[]; inside?: boolean; account?: string; chats: ChatRead[]; wishes: Wish[]; ads?: AdRead[]; did?: boolean; why?: string };
 
 type Loose = Record<string, unknown>;
 const list = (value: unknown): Loose[] => (Array.isArray(value) ? value.filter((one): one is Loose => typeof one === 'object' && one !== null) : []);
@@ -126,8 +126,13 @@ export function report(text: string, now = Date.now()): Report | undefined {
 				return [{ from: plain(words(one.de, 20)) === 'negocio' ? 'negocio' : 'cliente', text: said, at, ...(told !== undefined && { timed: true }), ...(kind && kind !== 'texto' && { kind }) }];
 			});
 			const level = amount(chat.molestia);
-			out.chats.push({ name, phone: words(chat.telefono, 30), heard, ...(level !== undefined && { level: Math.round(Math.min(100, level)) }), ...(words(chat.motivo, 160) && { why: words(chat.motivo, 160) }), ...(words(chat.respuesta) && { reply: words(chat.respuesta) }) });
+			out.chats.push({ name, phone: words(chat.telefono, 30), heard, ...(level !== undefined && { level: Math.round(Math.min(100, level)) }), ...(words(chat.motivo, 160) && { why: words(chat.motivo, 160) }), ...(words(chat.respuesta) && { reply: words(chat.respuesta) }), ...(typeof chat.anteriores === 'boolean' && { older: chat.anteriores }) });
 		}
+		if (Array.isArray(data.pendientes))
+			out.pending = list(data.pendientes).slice(0, 60).flatMap((one) => {
+				const name = words(one.nombre, 120).replace(/\s+/g, ' ');
+				return name ? [{ name, unread: Math.max(1, Math.round(amount(one.sinleer) ?? 1)), ...(words(one.hora, 20) && { when: words(one.hora, 20) }) }] : [];
+			});
 		if (Array.isArray(data.anuncios))
 			out.ads = list(data.anuncios).flatMap((one) => (words(one.nombre, 160) ? [{ name: words(one.nombre, 160), on: one.encendido === true, daily: amount(one.diario) ?? 0, spent: amount(one.gastado) ?? 0, seen: Math.round(amount(one.vistas) ?? 0), clicks: Math.round(amount(one.clics) ?? 0) }] : []));
 		out.wishes.push(...list(data.propuestas).flatMap((one) => wish(one) ?? []));
@@ -194,30 +199,83 @@ const care = [
 ];
 
 /** Le pide que lea un canal. Solo lee: contestar va aparte, cuando el CRM sabe que puede. */
-export function reviewing(what: { channel: Web; name: string; url: string; known: { name: string; last: string }[]; answers: 'todos' | 'nadie' | string[]; /** Los que lleva otro. */ except?: string[]; guide?: string }): string {
+/** Si un chat es de los que se le dejan abrir. Lo que traiga de otros no se registra. */
+export function within(reads: Reads, chat: ChatRead): boolean {
+	if (reads.what === 'nuevos' && chat.heard.some((one) => one.at >= reads.since - 60_000)) return true;
+	const digits = (text: string) => text.replace(/\D/g, '').slice(-10);
+	return reads.chats.some((one) => plain(one) === plain(chat.name) || (digits(one).length > 6 && [chat.name, chat.phone].some((its) => digits(its) === digits(one))));
+}
+const these = (chats: string[]) => chats.map((one) => `«${one}»`).join(', ');
+const reaching = ({ what, chats, since }: Reads): string =>
+	what === 'elegidos'
+		? `Abre solo estos chats, y ninguno más: ${these(chats)}. Si alguno no aparece, sáltalo.`
+		: `Abre solo los chats de clientes cuyo último mensaje llegó después de ${stamp(since)}${chats.length ? `, y además estos: ${these(chats)}` : ''}. Lo demás que estaba pendiente de antes se queda sin abrir.`;
+
+export function reviewing(what: { reads: Reads; channel: Web; name: string; url: string; known: { name: string; last: string }[]; answers: 'todos' | 'nadie' | string[]; /** Los que lleva otro. */ except?: string[]; guide?: string }): string {
 	const reply =
 		what.answers === 'nadie'
 			? 'No propongas ninguna respuesta: deja «respuesta» fuera.'
 			: `En «respuesta» pon lo que le contestarías ${what.answers === 'todos' ? 'a cada cliente que espera respuesta' + (what.except ? `, menos a estos, que los lleva otra persona: ${what.except.map((one) => `«${one}»`).join(', ')}` : '') : `solo a estos clientes, si esperan respuesta: ${what.answers.map((one) => `«${one}»`).join(', ')}`}, según tus reglas, la información del negocio y el catálogo. No inventes precios, existencias ni plazos.`;
 	return [
 		`[CRM · Revisar ${what.name}]`,
-		`Abre ${what.name} (${what.url}) en tu navegador y lee los chats de clientes con mensajes sin leer, y los que tengan algo posterior a lo que ya está registrado abajo. Solo lee: no escribas ni envíes nada en ningún chat.`,
+		`Abre ${what.name} (${what.url}) en tu navegador. ${reaching(what.reads)} Solo lee: no escribas ni envíes nada en ningún chat.`,
+		'- Abrir un chat lo marca como leído, y la persona no quiere eso en los demás: decide cuál toca mirando solo la lista, sin abrir ninguno para comprobarlo. Ante la duda, no lo abras.',
 		'- Deja fuera grupos, canales, chats silenciados o archivados y conversaciones personales.',
 		...care.map((one) => `- ${one}`),
+		'- De un chat que no está registrado abajo, trae lo que tenga sin leer y los 10 mensajes de antes, 30 como mucho. Pon «anteriores» en true si más arriba hay otros que no trajiste.',
 		'- Copia los mensajes tal cual, los de los dos lados, solo los nuevos. De un audio, lo que se dice en él si puedes oírlo; de una foto, qué se ve, en pocas palabras.',
 		`- ${reply}`,
 		'- «molestia» es cuánta paciencia le falta al cliente, de 0 (contento) a 100 (furioso), y «motivo», por qué lo crees, en pocas palabras.',
 		`- Si un cliente confirma una compra, o hay algo que la persona debe hacer, añádelo a «propuestas», con estas formas: {"hace":"pedido","porque":"…","cliente":"…","productos":[{"nombre":"…","cantidad":1,"precio":0}],"fecha":"2026-01-31T15:00"} o {"hace":"tarea","porque":"…","cliente":"…","tarea":"…","fecha":"2026-01-31"}.`,
 		'',
 		'Ya registrado (chat: último mensaje):',
-		...(what.known.length ? what.known.map((one) => `- ${one.name}: ${one.last.replace(/\s+/g, ' ').slice(0, 120)}`) : ['- Nada todavía: trae como mucho los 15 chats más recientes, con sus últimos 10 mensajes.']),
+		...(what.known.length ? what.known.map((one) => `- ${one.name}: ${one.last.replace(/\s+/g, ' ').slice(0, 120)}`) : ['- Nada todavía.']),
 		'',
 		'Contesta solo con este bloque, sin nada más. Si no hay nada nuevo, con «chats» vacío:',
 		'```crm',
-		JSON.stringify({ sesion: 'abierta | cerrada', cuenta: 'el número o la cuenta que se ve', chats: [{ nombre: 'como sale en el chat', telefono: 'si se ve', mensajes: [{ de: 'cliente | negocio', texto: '…', hora: stamp(Date.now()), tipo: 'texto | foto | audio | video | sticker | archivo | ubicacion | contacto' }], molestia: 20, motivo: '…', respuesta: '…' }], propuestas: [] }),
+		JSON.stringify({ sesion: 'abierta | cerrada', cuenta: 'el número o la cuenta que se ve', chats: [{ nombre: 'como sale en el chat', telefono: 'si se ve', mensajes: [{ de: 'cliente | negocio', texto: '…', hora: stamp(Date.now()), tipo: 'texto | foto | audio | video | sticker | archivo | ubicacion | contacto' }], anteriores: false, molestia: 20, motivo: '…', respuesta: '…' }], propuestas: [] }),
 		'```',
 		...(what.guide ? ['', what.guide] : [])
 	].join('\n');
+}
+
+/** Le pide la lista de lo pendiente, vista por fuera: sin abrir ningún chat, y sin contar lo que dicen. */
+export const listing = (what: { name: string; url: string }): string =>
+	[
+		`[CRM · Pendientes de ${what.name}]`,
+		`Abre ${what.name} (${what.url}) en tu navegador y mira solo la lista de chats, bajando por ella si hace falta. No abras ninguno: abrirlo lo marcaría como leído, y la persona aún no ha dicho cuáles puedes abrir. No escribas nada.`,
+		'- Dime los que tienen mensajes sin leer, del más reciente al más antiguo, 40 como mucho. Deja fuera grupos, canales y archivados.',
+		'- Solo el nombre como sale en la lista, cuántos tiene sin leer y la hora o el día que se ve. No copies lo que dicen los mensajes.',
+		...care.map((one) => `- ${one}`),
+		'Contesta solo con este bloque:\n```crm\n{"sesion":"abierta | cerrada","pendientes":[{"nombre":"…","sinleer":2,"hora":"ayer"}]}\n```'
+	].join('\n');
+/** Le pide lo que se habló en un chat antes de lo primero que se tiene. */
+export const recalling = (what: { name: string; url: string; to: string; phone: string; first: string; at: number }): string =>
+	[
+		`[CRM · Historial en ${what.name}]`,
+		`Abre ${what.name} (${what.url}) en tu navegador, entra en el chat de «${what.to}»${what.phone ? ` (${what.phone})` : ''} y sube por la conversación hasta pasar este mensaje, que es el primero que ya está registrado: «${what.first.slice(0, 200)}» (${stamp(what.at)}).`,
+		'- Copia tal cual los 50 mensajes que hay justo antes de ese, los de los dos lados, del más antiguo al más reciente. Si hay menos, los que haya. No repitas los de después.',
+		'- Pon «anteriores» en true si más arriba todavía quedan otros.',
+		'- Solo lee ese chat: no abras otros, y no escribas ni envíes nada. Si no lo encuentras, deja «chats» vacío y dilo en «motivo».',
+		'- De un audio, lo que se dice en él si puedes oírlo; de una foto, qué se ve, en pocas palabras.',
+		...care.map((one) => `- ${one}`),
+		'',
+		'Contesta solo con este bloque:',
+		'```crm',
+		JSON.stringify({ sesion: 'abierta | cerrada', motivo: '', chats: [{ nombre: 'como sale en el chat', mensajes: [{ de: 'cliente | negocio', texto: '…', hora: stamp(what.at), tipo: 'texto | foto | audio | video | sticker | archivo | ubicacion | contacto' }], anteriores: true }] }),
+		'```'
+	].join('\n');
+/** De un historial recién leído, lo que va antes de lo registrado: sin lo que se repita, y en su orden aunque falte alguna hora. */
+export function before(said: Pick<Said, 'by' | 'text' | 'media' | 'at'>[], heard: Heard[]): Heard[] {
+	const [first, second] = said;
+	const same = (one: Heard | undefined, was: Pick<Said, 'by' | 'text' | 'media'>) => !!one && (one.from === 'cliente') === (was.by === 'cliente') && heardAs(one) === saidAs(was);
+	const met = first ? heard.findIndex((one, nth) => same(one, first) && (!second || nth === heard.length - 1 || same(heard[nth + 1], second))) : -1;
+	const those = met < 0 ? heard : heard.slice(0, met);
+	let limit = first?.at ?? Date.now();
+	return those.reduceRight<Heard[]>((out, one) => {
+		limit = Math.min(one.timed ? one.at : limit - 1, limit - 1);
+		return [{ ...one, at: limit }, ...out];
+	}, []);
 }
 
 export type Out = { text: string; reply?: string; files: number };
@@ -252,7 +310,7 @@ export const reacting = (what: { name: string; url: string; to: string; emoji: s
 export const checking = (what: { name: string; url: string }): string =>
 	[
 		`[CRM · Abrir ${what.name}]`,
-		`Abre ${what.name} (${what.url}) en tu navegador, déjalo a la vista y dime si ya hay una cuenta iniciada. No escribas nada ni inicies sesión tú: de eso se encarga la persona, en tu navegador.`,
+		`Abre ${what.name} (${what.url}) en tu navegador, déjalo a la vista y dime si ya hay una cuenta iniciada. No abras ningún chat, no escribas nada ni inicies sesión tú: de eso se encarga la persona, en tu navegador.`,
 		'Contesta solo con este bloque:\n```crm\n{"sesion":"abierta | cerrada","cuenta":"el número o el nombre de la cuenta, si se ve"}\n```'
 	].join('\n');
 export const posting = (what: { outlet: string; text: string; photo: boolean; product?: string }): string =>

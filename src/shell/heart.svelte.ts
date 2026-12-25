@@ -131,8 +131,9 @@ async function door<T>(path: string, method: string, body: unknown, otherwise: s
 	return answered as T;
 }
 
-/** La conversación en que se le encarga lo de los clientes. */
+/** Las conversaciones en que se le encarga lo de los clientes, y lo programado. */
 export const desk = 'Clientes';
+export const planned = 'Programadas';
 export type Power = 'on' | 'off' | 'none' | { why: string };
 /** Por qué una máquina no da todavía navegador. */
 const settings: Record<string, string> = {
@@ -385,6 +386,11 @@ class Heart {
 		return answer;
 	}
 
+	/** Le hace dejar lo que está contestando en esa conversación. */
+	async stop(bot: string, name: string): Promise<void> {
+		const talk = this.talkOf(bot, name);
+		if (talk) await this.engine?.ask({ ask: 'chat.stop', bot, session: talk.session });
+	}
 	/**
 	 * El motor que tiene la pantalla de un bot: el de la máquina en que contesta, que no siempre es la que guarda los datos. Sin decir
 	 * ninguna, esa.

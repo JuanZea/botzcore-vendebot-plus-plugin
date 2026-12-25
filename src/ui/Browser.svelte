@@ -10,6 +10,7 @@
 	import ChannelMark from './ChannelMark.svelte';
 	import Drive from './Drive.svelte';
 	import { lending } from './lending';
+	import Reach from './Reach.svelte';
 	import Proposal from './Proposal.svelte';
 
 	// El navegador de un bot: lo que hace en él, en directo, y lo que espera el visto bueno para salir por ahí. La persona lo toma cuando
@@ -21,6 +22,9 @@
 	const link = $derived(bot.links?.find((one) => one.channel === web.channel));
 	const mine = $derived(crm.holds(bot.id));
 	const looking = $derived(crm.looking(bot.id, web.channel));
+	/** Si está trayendo la lista de pendientes: se ve cómo lo hace. */
+	const listing = $derived(crm.listing(bot.id, web.channel));
+	const reach = $derived(link?.reads?.what === 'nuevos' ? `Abre lo que va llegando${link.reads.chats.length ? ` y ${link.reads.chats.length === 1 ? 'el chat que elegiste' : `los ${link.reads.chats.length} chats que elegiste`}` : ''}.` : link?.reads?.chats.length === 1 ? 'Abre solo un chat.' : `Abre solo ${link?.reads?.chats.length ?? 0} chats.`);
 	/** Lo que espera el visto bueno para salir por aquí. */
 	const drafts = $derived(crm.data.proposals.filter((one) => one.does === 'mensaje' && one.bot === bot.id && crm.contact(one.contact ?? '')?.channel === web.channel));
 </script>
@@ -47,16 +51,18 @@
 			<p>Se activará el navegador de {bot.name} y se abrirá {web.name}. Ahí entras tú con tu cuenta: la sesión queda guardada en su máquina, y el CRM nunca ve tu contraseña.</p>
 			<Button look="primary" label="Abrir {web.name}" onclick={() => crm.link(bot.id, web.channel)} />
 			<p class="quiet">{lending(bot.name)}</p>
-			<p class="quiet">Empieza a prueba: {bot.name} registra los chats, pero no le responde a nadie hasta que tú elijas.</p>
+			<p class="quiet">Al entrar, eliges si empieza desde ahora o qué pendientes trae: hasta entonces no abre ningún chat. Tampoco le responde a nadie sin que tú lo digas.</p>
 			{#if web.channel === 'WhatsApp'}<p class="quiet">WhatsApp no permite automatizar WhatsApp Web y puede suspender el número. Empieza con uno que no sea el principal.</p>{/if}
 		</div>
+	{:else if link.inside && !link.reads && !listing}
+		<div class="enter"><Reach {bot} {link} name={web.name} /></div>
 	{:else}
-		{#key bot.id}<Drive {bot} site={{ name: web.name, url: web.url, enter: web.enter, inside: link.inside, seen: link.seen, trouble: link.trouble, looking, check: () => crm.look(bot.id, web.channel, true) }} />{/key}
+		{#key bot.id}<Drive {bot} site={{ name: web.name, url: web.url, enter: web.enter, inside: link.inside, hold: link.hold, seen: link.seen, trouble: link.trouble, looking, check: () => crm.look(bot.id, web.channel, true) }} />{/key}
 		{#if drafts[0]}<div class="draft"><Proposal proposal={drafts[0]} inside /></div>{/if}
-		{#if link.inside}
+		{#if link.inside && link.reads}
 			<div class="foot">
-				<p class="quiet">{link.account ? `${link.account}. ` : ''}Se lee cada {crm.data.pace ?? 5} minutos mientras el CRM esté abierto.</p>
-				<Button size="small" icon={Refresh} label={looking ? 'Leyendo…' : 'Leer ahora'} disabled={looking || mine} onclick={() => crm.look(bot.id, web.channel)} />
+				<p class="quiet">{bot.paused ? `No lee nada: ${bot.name} está en pausa.` : link.hold ? 'La lectura se detuvo. No sigue hasta que pulses «Leer ahora».' : `${reach} Lee cada ${crm.data.pace ?? 5} minutos mientras el CRM esté abierto.`}</p>
+				<Button size="small" icon={Refresh} label={looking ? 'Leyendo…' : 'Leer ahora'} disabled={looking || mine || bot.paused} onclick={() => crm.look(bot.id, web.channel)} />
 			</div>
 		{/if}
 	{/if}

@@ -7,7 +7,7 @@
 	// La tinta de un bot rodeando la fila del chat en que está: se ve de lejos, y de qué color, quién anda ahí y en qué. Leyendo,
 	// unas gotas gordas dan la vuelta despacio; pensando, el borde respira en el sitio; escribiendo, corre y salpica. Al acabar, se seca.
 	// Es un lienzo del tamaño de la fila: no mueve nada de la página, y solo existe mientras hay algo que contar.
-	let { bot, mood }: { bot: string; mood: Mood } = $props();
+	let { bot, mood, whole = false }: { bot: string; mood: Mood; /** Si ya está entera desde el principio, y se va de golpe con lo que rodea. */ whole?: boolean } = $props();
 	const who = $derived(crm.bot(bot));
 	/** De cada estado: lo gruesa que va la tinta, lo que crecen las gotas, lo que corren (px/s) y cuánto salpica (por segundo). */
 	const ways: Partial<Record<Mood, [base: number, drop: number, speed: number, spray: number]>> = {
@@ -21,9 +21,9 @@
 
 	let canvas: HTMLCanvasElement;
 	/** Cuánta tinta hay, de nada a toda: sube al llegar y baja al irse. */
-	let full = 0;
+	let full = untrack(() => (whole ? 1 : 0));
 	function ink(_: Element) {
-		return { duration: 460, tick: (t: number) => (full = t) };
+		return { duration: whole ? 0 : 460, tick: (t: number) => (full = t) };
 	}
 
 	type Bead = { x: number; y: number; vx: number; vy: number; r: number; age: number };

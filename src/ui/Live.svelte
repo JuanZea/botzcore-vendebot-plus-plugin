@@ -124,7 +124,13 @@
 	/** La toma, y abre en ella una página si no está ya. Apagada, la enciende antes. */
 	export async function take(url?: string, refused?: (why?: string) => void) {
 		control = 'pending';
-		if (power === 'off' || power === 'none') await ask(true);
+		// Sin saber cómo está, primero se pregunta. Y sin activar, no se activa por detrás: lo decide la persona, con el aviso delante.
+		if (power === 'off' && trouble) await ask();
+		if (power === 'none') {
+			lost();
+			return refused?.(`Activa primero el navegador de ${bot.name}`);
+		}
+		if (power === 'off' && !trouble) await ask(true);
 		for (let tries = 0; tries < 60 && power === 'on' && !ready(); tries++) await new Promise((done) => setTimeout(done, 250));
 		if (control !== 'pending') return;
 		if (!ready()) {
@@ -157,10 +163,10 @@
 			{:else if working && !trouble && (power === 'none' || power === 'off')}<p class="quiet" role="status">Encendiendo el navegador de {bot.name}…</p>
 			{:else if power === 'none'}
 				<p class="quiet">{trouble || `${bot.name} todavía no tiene activado su navegador.`} {lending(bot.name)}</p>
-				<Button size="small" look="bordered" icon={Power} label={trouble ? 'Volver a intentarlo' : 'Activar su navegador'} onclick={() => void ask(true)} />
+				<Button size="small" look="bordered" icon={Power} label={trouble ? 'Volver a intentarlo' : 'Activar su navegador'} onclick={() => void ask(!trouble)} />
 			{:else if power === 'off'}
 				<p class="quiet">{trouble || `La pantalla de ${bot.name} está apagada. Se enciende sola cuando tiene algo que hacer.`}</p>
-				<Button size="small" look="bordered" icon={Power} label={trouble ? 'Volver a intentarlo' : 'Encenderla'} onclick={() => void ask(true)} />
+				<Button size="small" look="bordered" icon={Power} label={trouble ? 'Volver a intentarlo' : 'Encenderla'} onclick={() => void ask(!trouble)} />
 			{:else}<p class="quiet" role="status">{power === 'opening' ? `Encendiendo la pantalla de ${bot.name}…` : `Conectando con la pantalla de ${bot.name}…`}</p>{/if}
 		</div>
 	{/if}

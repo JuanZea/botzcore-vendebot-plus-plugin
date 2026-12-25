@@ -116,6 +116,26 @@
 		font-size: 0.75rem;
 		font-weight: 500;
 	}
+	.recall {
+		display: flex;
+		align-items: center;
+		gap: 0.375rem;
+		min-height: 2rem;
+		border-radius: 999px;
+	}
+	button.recall {
+		color: var(--color-ink);
+		cursor: pointer;
+
+		&:disabled {
+			opacity: 0.6;
+			cursor: default;
+		}
+		&:focus-visible {
+			outline: 2px solid var(--color-ink);
+			outline-offset: 2px;
+		}
+	}
 	/* Lo que está haciendo un bot aquí mismo. */
 	.busy {
 		display: flex;

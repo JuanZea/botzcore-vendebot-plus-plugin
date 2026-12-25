@@ -1,12 +1,12 @@
 import { untrack } from 'svelte';
-import { desk, heart, Unsure } from '../shell/heart.svelte';
+import { desk, heart, planned, Unsure } from '../shell/heart.svelte';
 import { selling } from '../shell/selling';
 import { aboutClient, brief } from './brief';
 import { crm } from './crm.svelte';
 import { fileOf } from './files';
 import { gistOf, named } from './gist';
 import { places } from './places.svelte';
-import { aboutBusiness, aboutCatalog, checking, guide, lookingAds, marks, posting, reacting, report, reviewing, sending, spoken, tuning, type Report, given, wantsScreen } from './protocol';
+import { aboutBusiness, aboutCatalog, checking, guide, lookingAds, marks, posting, reacting, report, reviewing, sending, spoken, tuning, type Report, given, listing, recalling, wantsScreen, within } from './protocol';
 import { siteOf, webs, type Chore, type Web } from './types';
 import { Shift, type Kept } from './vault';
 
@@ -15,8 +15,6 @@ import { Shift, type Kept } from './vault';
 // sitios trabaja uno solo (vault.ts, `Shift`), y lo que toca a un cliente nunca se repite por su cuenta: antes de pedirlo queda guardado
 // que se pidió, y si se corta a la mitad no se vuelve a enviar, se le dice a la persona que lo mire.
 
-/** La conversación de cada bot en que hace esto. Se ve en Vendebot, como cualquier otra. */
-const planned = 'Programadas';
 /** Lo que un bot cobra por leer de más se nota: la guía de venta va con la primera lectura y cada tantas. */
 const reminded = 12;
 const most = 30 * 60_000;
@@ -76,7 +74,7 @@ class Work {
 		untrack(() => {
 			for (const one of [...(crm.data.chores ?? [])]) {
 				if (!one.since || this.#busy.has(one.bot)) continue;
-				if (['revisar', 'leer', 'entrar'].includes(one.does)) one.since = undefined;
+				if (looks.includes(one.does)) one.since = undefined;
 				else crm.settle(one, { did: false, unsure: true, why: 'El CRM se cerró mientras salía: míralo en su chat' });
 			}
 		});
@@ -89,9 +87,15 @@ class Work {
 			const now = Date.now();
 			const every = (crm.data.pace ?? 5) * 60_000;
 			for (const bot of crm.data.bots) {
-				if (!bot.paused) for (const link of bot.links ?? []) if (link.inside && now - (link.seen ?? 0) > every) crm.look(bot.id, link.channel);
+				if (!bot.paused) for (const link of bot.links ?? []) if (crm.reads(bot.id, link.channel) && now - (link.seen ?? 0) > every) crm.look(bot.id, link.channel);
+				// En pausa no lee, y si estaba en ello, para.
+				const under = bot.paused && crm.data.chores?.find((one) => one.bot === bot.id && one.since && reading.includes(one.does));
+				if (under && this.#halted !== under.id) {
+					this.#halted = under.id;
+					crm.halt(bot.id);
+				}
 				if (this.#busy.has(bot.id) || crm.holds(bot.id)) continue;
-				const its = (crm.data.chores ?? []).filter((one) => one.bot === bot.id && one.at <= now && !one.since);
+				const its = (crm.data.chores ?? []).filter((one) => one.bot === bot.id && one.at <= now && !one.since && !(bot.paused && reading.includes(one.does)));
 				// Lo que espera un cliente va antes que leer.
 				const next = its.sort((a, b) => rank(a) - rank(b) || a.at - b.at)[0];
 				if (next) void this.#do(next);
@@ -100,12 +104,14 @@ class Work {
 		});
 	}
 
+	/** Lo que ya se detuvo por estar el bot en pausa, para no pedirlo dos veces. */
+	#halted = '';
 	async #do(chore: Chore): Promise<void> {
 		this.#busy.add(chore.bot);
 		// Varios mensajes seguidos a la misma persona salen de una vez, en su orden.
 		const now = Date.now();
 		const all: Chore[] = chore.does === 'enviar' ? (crm.data.chores ?? []).filter((one) => one.does === 'enviar' && one.bot === chore.bot && one.contact === chore.contact && !one.since && one.at <= now) : [chore];
-		const touches = !['revisar', 'leer', 'entrar'].includes(chore.does);
+		const touches = !looks.includes(chore.does);
 		try {
 			for (const one of all) this.#mark(one, Date.now());
 			// Sin haber guardado que se pidió, no se pide: otro equipo podría pedirlo también.
@@ -122,7 +128,7 @@ class Work {
 			const why = wrong instanceof Error ? wrong.message : 'El bot no lo consiguió';
 			for (const one of all) crm.settle(one, { did: false, why, unsure: touches && wrong instanceof Unsure });
 			if (chore.does === 'tarea') crm.ranJob(chore.job, `No se pudo hacer. ${why}`);
-			this.#stumble(chore, why);
+			this.#stumble(chore, why, wrong instanceof Unfinished);
 		} finally {
 			this.#busy.delete(chore.bot);
 			void crm.sync();
@@ -137,8 +143,10 @@ class Work {
 		const channel = 'channel' in chore ? chore.channel : 'contact' in chore ? crm.contact(chore.contact)?.channel : undefined;
 		return bot?.links?.find((one) => one.channel === channel);
 	};
-	#stumble(chore: Chore, why: string) {
+	#stumble(chore: Chore, why: string, halted: boolean) {
 		const link = this.#linkOf(chore);
+		// Si se le detuvo a media lectura, aquí o en botzcore, no se vuelve a empezar por su cuenta.
+		if (chore.does === 'revisar' && link && (halted || link.hold)) return void Object.assign(link, { seen: Date.now(), trouble: undefined, hold: true });
 		if ((chore.does === 'revisar' || chore.does === 'entrar') && link) Object.assign(link, { seen: Date.now(), trouble: why });
 		if (chore.does === 'leer') {
 			const its = crm.adAccount(chore.site);
@@ -155,7 +163,7 @@ class Work {
 			if (wantsScreen(said)) throw new Error('No encuentra su navegador. Míralo en botzcore, en el chat «Clientes»');
 		}
 		const got = report(said);
-		if (!got) throw new Unsure('El bot contestó, pero no dijo cómo le fue');
+		if (!got) throw new Unfinished('El bot paró sin decir cómo le fue');
 		return got;
 	}
 	/**
@@ -180,7 +188,9 @@ class Work {
 	}
 
 	async #ask(chore: Chore, all: Chore[]): Promise<{ did: boolean; why?: string; unsure?: boolean }> {
-		if (chore.does !== 'tarea') await this.#ready(chore.bot, chore.does === 'entrar' || chore.does === 'leer');
+		// Pudo quedar encargado antes de una pausa, o de que se dijera qué puede abrir.
+		if (chore.does === 'revisar' && !crm.reads(chore.bot, chore.channel)) return { did: true };
+		if (chore.does !== 'tarea') await this.#ready(chore.bot, ['entrar', 'leer', 'listar', 'historial'].includes(chore.does));
 		switch (chore.does) {
 			case 'enviar': {
 				const who = crm.contact(chore.contact);
@@ -228,7 +238,25 @@ class Work {
 				const got = await this.#turn(chore.bot, checking({ name: web.name, url: web.url }));
 				const link = this.#linkOf(chore);
 				if (link) Object.assign(link, { inside: !!got.inside, trouble: undefined, ...(got.account && { account: got.account }) });
-				if (got.inside) crm.look(chore.bot, chore.channel);
+				if (got.inside && crm.reads(chore.bot, chore.channel)) crm.look(chore.bot, chore.channel);
+				return { did: true };
+			}
+			case 'listar': {
+				const web = webs.find((one) => one.channel === chore.channel)!;
+				const got = await this.#turn(chore.bot, listing({ name: web.name, url: web.url }));
+				const link = this.#linkOf(chore);
+				if (link) Object.assign(link, got.inside === false ? { inside: false } : { pending: { at: Date.now(), chats: got.pending ?? [] } });
+				return { did: true };
+			}
+			case 'historial': {
+				const who = crm.contact(chore.contact);
+				const [first] = crm.talkOf(chore.contact)?.said ?? [];
+				const web = webs.find((one) => one.channel === who?.channel);
+				if (!who || !first || !web) return { did: false, why: 'Ese chat ya no está' };
+				const got = await this.#turn(chore.bot, recalling({ name: web.name, url: web.url, to: who.name, phone: who.phone, first: gistOf(first), at: first.at }));
+				if (got.inside === false) return { did: false, why: `La sesión de ${web.name} está cerrada` };
+				if (!got.chats[0]) return { did: false, why: got.why ?? 'No encontró ese chat' };
+				crm.recalled(who.id, got.chats[0]);
 				return { did: true };
 			}
 			case 'revisar':
@@ -280,19 +308,20 @@ class Work {
 		const bot = crm.data.bots.find((one) => one.id === id);
 		const link = bot?.links?.find((one) => one.channel === channel);
 		const web = webs.find((one) => one.channel === channel)!;
-		if (!bot || !link) return;
+		if (!bot || !link?.reads) return;
+		const reads = link.reads;
 		const known = crm.talks.filter((talk) => crm.contact(talk.contact)?.channel === channel).slice(0, 40).map((talk) => ({ name: crm.contact(talk.contact)!.name, last: talk.said.length ? `${talk.said.at(-1)!.by === 'cliente' ? 'cliente' : 'negocio'}: ${gistOf(talk.said.at(-1)!)}` : 'nada' }));
 		const held = crm.data.talks.filter((talk) => talk.who !== id).map((talk) => crm.contact(talk.contact)).filter((one) => one?.channel === channel).map((one) => one!.name);
 		const answers = bot.paused || !link.on ? ('nadie' as const) : link.test ? (link.only.length ? link.only : ('nadie' as const)) : ('todos' as const);
 		const told = heart.told(id, desk);
 		const since = told.length - 1 - told.findLastIndex((text) => text.includes('<como_vendes>'));
 		const lead = answers !== 'nadie' && (since >= reminded || !told.some((text) => text.includes('<como_vendes>'))) ? `<como_vendes>\n${selling.map((one) => `- ${one}`).join('\n')}\n</como_vendes>` : undefined;
-		const got = await this.#turn(id, reviewing({ channel, name: web.name, url: web.url, known, answers, ...(held.length && answers === 'todos' && { except: held.slice(0, 40) }), guide: lead }));
+		const got = await this.#turn(id, reviewing({ reads, channel, name: web.name, url: web.url, known, answers, ...(held.length && answers === 'todos' && { except: held.slice(0, 40) }), guide: lead }));
 		const now = crm.data.bots.find((one) => one.id === id)?.links?.find((one) => one.channel === channel);
 		if (!now) return;
 		Object.assign(now, { seen: Date.now(), trouble: undefined, ...(got.account && { account: got.account }), ...(got.inside !== undefined && { inside: got.inside }) });
 		if (got.inside === false) return;
-		for (const chat of got.chats) crm.hear(id, channel, chat);
+		for (const chat of got.chats) if (within(reads, chat)) crm.hear(id, channel, chat);
 		for (const wish of got.wishes) crm.wish(id, wish);
 	}
 
@@ -326,7 +355,13 @@ class Work {
 	}
 }
 
+/** Terminó sin dar el resultado: suele ser que alguien lo detuvo. */
+class Unfinished extends Unsure {}
 const unlit = 'Su navegador está sin activar: ábrelo en Bots y actívalo';
-const order: Chore['does'][] = ['enviar', 'entrar', 'reaccionar', 'anuncio', 'publicar', 'tarea', 'leer', 'revisar'];
+/** Lo que solo mira: si se corta, se puede volver a hacer sin más. */
+const looks: Chore['does'][] = ['revisar', 'leer', 'entrar', 'listar', 'historial'];
+/** Lo que lee de los chats: en pausa, nada de esto. */
+const reading: Chore['does'][] = ['revisar', 'listar', 'historial'];
+const order: Chore['does'][] = ['enviar', 'entrar', 'listar', 'historial', 'reaccionar', 'anuncio', 'publicar', 'tarea', 'leer', 'revisar'];
 const rank = (one: Chore) => order.indexOf(one.does);
 export const work = new Work();

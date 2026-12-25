@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { aboutCatalog, amount, marked, mediaOf, nameIn, report, spoken, unheard, wantsScreen, when, type Heard } from '../src/crm/protocol.ts';
+import { aboutCatalog, amount, before, listing, marked, mediaOf, nameIn, recalling, report, reviewing, spoken, unheard, wantsScreen, when, within, type Heard } from '../src/crm/protocol.ts';
 
 const say = (data: unknown, before = 'Listo.') => `${before}\n\n\`\`\`crm\n${JSON.stringify(data)}\n\`\`\``;
 
@@ -75,4 +75,44 @@ test('entiende al bot que pide su navegador', () => {
 	expect(wantsScreen(say({ sesion: 'cerrada' }))).toBe(false);
 	expect(spoken(asks)).toBe('Necesito mi escritorio, que está inactivo. ¿Lo activas?');
 	expect(spoken('¿Cuál?\n<!--botz:single:1-->\n- Una\n- Otra')).toBe('¿Cuál?\n\n- Una\n- Otra');
+});
+
+test('solo abre los chats que se eligieron', () => {
+	const chat = (name: string, at: number, phone = '') => ({ name, phone, heard: [{ from: 'cliente' as const, text: 'Hola', at, timed: true }] });
+	const chosen = { what: 'elegidos' as const, chats: ['ana ruíz', '+57 300 123 4567'], since: 0 };
+	expect(within(chosen, chat('Ana Ruiz', 5))).toBe(true);
+	expect(within(chosen, chat('300 1234567', 5))).toBe(true);
+	expect(within(chosen, chat('Prima', 5))).toBe(false);
+	const since = when('2026-12-25T12:00')!;
+	const news = { what: 'nuevos' as const, chats: [], since };
+	expect(within(news, chat('Luis', since - 3_600_000))).toBe(false);
+	expect(within(news, chat('Luis', since + 5000))).toBe(true);
+	const text = reviewing({ reads: chosen, channel: 'WhatsApp', name: 'WhatsApp Web', url: 'https://web.whatsapp.com', known: [], answers: 'nadie' });
+	expect(text).toContain('Abre solo estos chats, y ninguno más: «ana ruíz», «+57 300 123 4567»');
+	expect(text).not.toContain('15 chats');
+});
+
+test('la lista de pendientes se mira sin abrir ningún chat', () => {
+	expect(listing({ name: 'WhatsApp Web', url: 'https://web.whatsapp.com' })).toContain('No abras ninguno');
+	const got = report('```crm\n{"sesion":"abierta","pendientes":[{"nombre":"Ana  Ruiz","sinleer":"3","hora":"ayer"},{"nombre":""},{"nombre":"Luis"}]}\n```');
+	expect(got?.pending).toEqual([{ name: 'Ana Ruiz', unread: 3, when: 'ayer' }, { name: 'Luis', unread: 1 }]);
+	expect(got?.chats).toEqual([]);
+});
+
+test('el historial va delante, sin repetir y en su orden', () => {
+	const at = when('2026-12-25T10:00')!;
+	const said = [{ by: 'cliente' as const, text: 'Quiero dos', at }, { by: 'yo' as const, text: 'Claro', at: at + 1000 }];
+	const heard: Heard[] = [
+		{ from: 'cliente', text: 'Hola', at: when('2026-12-20T09:00')!, timed: true },
+		{ from: 'negocio', text: 'Buenas', at: at + 9_999_999 },
+		{ from: 'cliente', text: 'Quiero dos', at, timed: true },
+		{ from: 'negocio', text: 'Claro', at: at + 1000, timed: true }
+	];
+	const got = before(said, heard);
+	expect(got.map((one) => one.text)).toEqual(['Hola', 'Buenas']);
+	expect(got[0].at).toBe(when('2026-12-20T09:00')!);
+	expect(got[1].at).toBeLessThan(at);
+	expect(got[1].at).toBeGreaterThan(got[0].at);
+	expect(before(said, heard.slice(2))).toEqual([]);
+	expect(recalling({ name: 'WhatsApp Web', url: 'https://web.whatsapp.com', to: 'Ana', phone: '', first: 'Quiero dos', at })).toContain('no abras otros');
 });

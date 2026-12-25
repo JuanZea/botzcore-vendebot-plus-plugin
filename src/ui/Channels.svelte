@@ -37,7 +37,7 @@
 				<ChannelMark channel={web.channel} size={28} />
 				<span class="what">
 					<strong>{web.name}</strong>
-					<span class={['quiet cut', { late: link && !link.inside }]}>{!link ? 'Sin conectar' : link.inside ? link.account : 'Falta entrar'}</span>
+					<span class={['quiet cut', { late: link && (!link.inside || !link.reads) }]}>{!link ? 'Sin conectar' : !link.inside ? 'Falta entrar' : !link.reads ? 'Falta elegir qué abre' : link.account}</span>
 				</span>
 				{#if link?.inside}<span class="quiet">{!link.on ? 'Solo registra' : link.test ? 'A prueba' : link.alone ? 'Responde solo' : 'Pide permiso'}</span>{/if}
 			</a>

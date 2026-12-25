@@ -1,3 +1,4 @@
+import History from '@lucide/svelte/icons/history';
 import { goto } from '$app/navigation';
 import AppWindow from '@lucide/svelte/icons/app-window';
 import BadgeDollarSign from '@lucide/svelte/icons/badge-dollar-sign';
@@ -42,6 +43,7 @@ export function optionsOf(contact: Contact, opened: boolean): Option[][] {
 			{ value: 'venta', label: 'Nueva venta', icon: BadgeDollarSign },
 			{ value: 'pedido', label: crm.trade.order.fresh, icon: signOf[crm.trade.value] },
 			...(crm.data.bots.length ? [{ value: 'programar', label: 'Programar seguimiento', icon: CalendarClock }, { value: 'equipo', label: 'Comentar con el equipo', icon: Team }] : []),
+			...(said && way?.link.inside && !way.bot.paused && talk?.older !== false && !crm.recalling(contact.id) ? [{ value: 'historial', label: 'Traer el historial', icon: History }] : []),
 			...(way?.link.inside ? [{ value: 'navegador', label: `Ver en el navegador de ${way.bot.name}`, icon: AppWindow }] : [])
 		],
 		[...(said ? [{ value: 'vaciar', label: 'Vaciar chat', icon: CircleMinus, danger: true }] : []), { value: 'eliminar', label: 'Eliminar chat', icon: Trash, danger: true }]
@@ -70,6 +72,7 @@ export function act(value: string, contact: Contact, opened: boolean) {
 		crm.visit(way.bot.id, way.link.channel, contact.id);
 		void goto(`/equipo?con=${way.bot.id}&ver=${way.bot.id}`);
 	}
+	if (value === 'historial') crm.recall(contact.id);
 	if (value === 'vaciar') crm.empty(contact.id);
 	if (value === 'cerrar') void none();
 	if (value === 'eliminar') void (opened ? none() : Promise.resolve()).then(() => crm.drop(contact.id));

@@ -6,23 +6,29 @@
 	import type { Bot } from '../crm/types';
 	import Live from './Live.svelte';
 	import { shell } from './shell.svelte';
+	import Veil from './Veil.svelte';
 
 	// La pantalla de un bot con lo que se hace con ella: ver en qué está, tomarla y devolverla; y si falta entrar con la cuenta en la página
 	// que lleva, hacerlo ahí mismo.
-	type Site = { name: string; url: string; /** Cómo se entra. */ enter: string; /** Si ya se entró. */ inside: boolean; seen?: number; trouble?: string; looking: boolean; /** Mira si ya se entró. */ check: () => void };
+	type Site = { name: string; url: string; /** Cómo se entra. */ enter: string; /** Si ya se entró. */ inside: boolean; /** Si se detuvo a media lectura. */ hold?: boolean; seen?: number; trouble?: string; looking: boolean; /** Mira si ya se entró. */ check: () => void };
 	let { bot, site }: { bot: Bot; site: Site } = $props();
 
 	let live = $state<ReturnType<typeof Live>>();
 	let control = $state<'view' | 'pending' | 'mine'>('view');
 	const mine = $derived(control === 'mine');
 	const doing = $derived(crm.doingOf(bot.id));
+	/** Lo que está haciendo en esta pantalla. Mientras tanto no se le toca. */
+	const working = $derived(crm.working(bot.id));
 
 	const status = $derived.by(() => {
 		if (mine) return `La manejas tú. ${bot.name} espera a que se la devuelvas.`;
+		// Lo que hace ya se dice encima de la pantalla.
+		if (working) return `${bot.name} tiene la pantalla. Podrás tomarla cuando termine.`;
 		if (doing) return `${doing.words}…`;
 		if (bot.paused) return `${bot.name} está en pausa.`;
 		if (site.trouble) return `No pudo leer ${site.name}: ${site.trouble}`;
-		return site.seen ? `Leyó ${site.name} ${ago(site.seen, crm.now)}.` : 'Sin nada que hacer por ahora.';
+		if (site.hold) return `Se detuvo la lectura de ${site.name}.`;
+		return site.seen && site.inside ? `Leyó ${site.name} ${ago(site.seen, crm.now)}.` : 'Sin nada que hacer por ahora.';
 	});
 
 	function take(url?: string) {
@@ -55,6 +61,7 @@
 	<span class={['dot', { working: doing && !mine, mine }]}></span>
 	<p role="status">{status}</p>
 	{#if mine}<Button size="small" look={site.inside ? 'primary' : 'bordered'} label="Devolver" onclick={() => live?.release()} />
+	{:else if working}
 	{:else}<Button size="small" look="bordered" icon={MousePointer} label="Tomar el control" disabled={control === 'pending'} onclick={() => take(live?.isBlank() ? site.url : undefined)} />{/if}
 </div>
 {#if !site.inside}
@@ -69,7 +76,10 @@
 		</div>
 	</div>
 {/if}
-<Live bind:this={live} bind:control {bot} working={site.looking || !!doing} />
+<div class="screen">
+	<Live bind:this={live} bind:control {bot} working={site.looking || !!doing} />
+	{#if working && !mine}{#key working.since}<Veil {bot} now={working} />{/key}{/if}
+</div>
 
 <style>
 	.status {
@@ -86,6 +96,13 @@
 			flex: 1;
 			min-width: 0;
 		}
+	}
+	.screen {
+		position: relative;
+		display: flex;
+		flex: 1;
+		flex-direction: column;
+		min-height: 13rem;
 	}
 	.dot {
 		flex: none;
