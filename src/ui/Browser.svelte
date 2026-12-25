@@ -9,6 +9,7 @@
 	import { webs, type Bot, type Web } from '../crm/types';
 	import ChannelMark from './ChannelMark.svelte';
 	import Drive from './Drive.svelte';
+	import { lending } from './lending';
 	import Proposal from './Proposal.svelte';
 
 	// El navegador de un bot: lo que hace en él, en directo, y lo que espera el visto bueno para salir por ahí. La persona lo toma cuando
@@ -43,8 +44,9 @@
 		<div class="enter">
 			<ChannelMark channel={web.channel} size={56} />
 			<h2 class="page-title">Conecta {web.name}</h2>
-			<p>Se abrirá {web.name} en el navegador de {bot.name}, y ahí entras tú con tu cuenta. La sesión queda guardada en tu equipo, y el CRM nunca ve tu contraseña.</p>
+			<p>Se activará el navegador de {bot.name} y se abrirá {web.name}. Ahí entras tú con tu cuenta: la sesión queda guardada en su máquina, y el CRM nunca ve tu contraseña.</p>
 			<Button look="primary" label="Abrir {web.name}" onclick={() => crm.link(bot.id, web.channel)} />
+			<p class="quiet">{lending(bot.name)}</p>
 			<p class="quiet">Empieza a prueba: {bot.name} registra los chats, pero no le responde a nadie hasta que tú elijas.</p>
 			{#if web.channel === 'WhatsApp'}<p class="quiet">WhatsApp no permite automatizar WhatsApp Web y puede suspender el número. Empieza con uno que no sea el principal.</p>{/if}
 		</div>

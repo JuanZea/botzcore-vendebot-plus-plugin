@@ -5,16 +5,17 @@
 	import type { Bot } from '../crm/types';
 	import { desktopClipboard } from './screen/desktopClipboard';
 	import { desktopInput } from './screen/desktopInput';
+	import { lending } from './lending';
 
 	// La pantalla de un bot, en directo. Se mira, y cuando la persona la toma (`take`), lo que haga con el ratón y el teclado pasa a ella
 	// y el bot espera. Lo que se dicen es lo de botzcore (app/src/ui/chat/Desktop.svelte).
-	let { bot, control = $bindable('view') }: { bot: Bot; control?: 'view' | 'pending' | 'mine' } = $props();
+	let { bot, working = false, control = $bindable('view') }: { bot: Bot; /** Si se le acaba de encargar algo que hace en ella: se está encendiendo sola. */ working?: boolean; control?: 'view' | 'pending' | 'mine' } = $props();
 
 	type Screen = { width: number; height: number; online: boolean; busy: boolean; manual: boolean; paused: boolean; native?: boolean; keys?: boolean; fine?: boolean; clipboard?: boolean; tab?: string; url?: string; copied?: string; escape?: boolean };
 	/** Cómo de grande se dibuja lo que abre: el de un computador, que es para el que están hechas estas páginas. */
 	const size = { width: 1280, height: 800 };
 
-	let power = $state<'asking' | 'on' | 'off' | 'opening'>('asking');
+	let power = $state<'asking' | 'on' | 'off' | 'none' | 'opening'>('asking');
 	let trouble = $state('');
 	let picture = $state('');
 	let screen = $state.raw<Screen>();
@@ -22,7 +23,7 @@
 	let clipboard = $state.raw<ReturnType<typeof desktopClipboard>>();
 	let nth = $state(0);
 	let going: string | undefined;
-	let onrefused: (() => void) | undefined;
+	let onrefused: ((why?: string) => void) | undefined;
 
 	async function ask(open = false) {
 		const id = bot.id;
@@ -39,12 +40,12 @@
 	$effect(() => {
 		void bot.id;
 		void nth;
-		if (heart.standing === 'open' && heart.watches) void ask();
+		if (heart.standing === 'open' && heart.watches(bot.id)) void ask();
 	});
 	// Apagada, se vuelve a preguntar de vez en cuando: el bot la enciende cuando le hace falta.
 	$effect(() => {
-		if (power !== 'off') return;
-		const timer = setInterval(() => nth++, 8000);
+		if (power !== 'off' && power !== 'none') return;
+		const timer = setInterval(() => nth++, working ? 1500 : 8000);
 		return () => clearInterval(timer);
 	});
 
@@ -113,19 +114,22 @@
 		clipboard = undefined;
 	}
 
+	/** Recién abierto, sin ninguna página: se vería como un rectángulo vacío. */
+	const blank = $derived(!!screen?.native && control === 'view' && screen.url === 'about:blank');
+	export const isBlank = () => blank;
 	/** Si ahora se puede tomar: nadie más la tiene, y el bot no está en medio de algo. */
 	const ready = () => !!channel && !!screen?.online && !screen.busy && !screen.manual && !screen.paused;
 	/** Si está ocupada: el bot la está usando, o la lleva otra persona. */
 	export const taken = () => !!screen && (screen.busy || screen.manual || screen.paused);
 	/** La toma, y abre en ella una página si no está ya. Apagada, la enciende antes. */
-	export async function take(url?: string, refused?: () => void) {
+	export async function take(url?: string, refused?: (why?: string) => void) {
 		control = 'pending';
-		if (power === 'off') await ask(true);
+		if (power === 'off' || power === 'none') await ask(true);
 		for (let tries = 0; tries < 60 && power === 'on' && !ready(); tries++) await new Promise((done) => setTimeout(done, 250));
 		if (control !== 'pending') return;
 		if (!ready()) {
 			lost();
-			return refused?.();
+			return refused?.(trouble);
 		}
 		going = url;
 		onrefused = refused;
@@ -138,7 +142,7 @@
 </script>
 
 <div class={['live', { mine: control === 'mine' }]}>
-	{#if picture && screen}
+	{#if picture && screen && !blank}
 		<div class="page" style:--wide={screen.width} style:--high={screen.height}>
 			<img src={picture} alt="Pantalla de {bot.name}" draggable="false" />
 			{#if control === 'mine' && channel}
@@ -148,10 +152,15 @@
 		</div>
 	{:else}
 		<div class="none">
-			{#if !heart.watches}<p class="quiet">Esta versión de botzcore no deja ver la pantalla de un bot. Actualiza botzcore en tu equipo.</p>
+			{#if !heart.watches(bot.id)}<p class="quiet">Esta versión de botzcore no deja ver la pantalla de un bot. Actualiza botzcore en tu equipo.</p>
+			{:else if blank}<p class="quiet">El navegador de {bot.name} está encendido, sin ninguna página abierta.</p>
+			{:else if working && !trouble && (power === 'none' || power === 'off')}<p class="quiet" role="status">Encendiendo el navegador de {bot.name}…</p>
+			{:else if power === 'none'}
+				<p class="quiet">{trouble || `${bot.name} todavía no tiene activado su navegador.`} {lending(bot.name)}</p>
+				<Button size="small" look="bordered" icon={Power} label={trouble ? 'Volver a intentarlo' : 'Activar su navegador'} onclick={() => void ask(true)} />
 			{:else if power === 'off'}
 				<p class="quiet">{trouble || `La pantalla de ${bot.name} está apagada. Se enciende sola cuando tiene algo que hacer.`}</p>
-				<Button size="small" look="bordered" icon={Power} label="Encenderla" onclick={() => void ask(true)} />
+				<Button size="small" look="bordered" icon={Power} label={trouble ? 'Volver a intentarlo' : 'Encenderla'} onclick={() => void ask(true)} />
 			{:else}<p class="quiet" role="status">{power === 'opening' ? `Encendiendo la pantalla de ${bot.name}…` : `Conectando con la pantalla de ${bot.name}…`}</p>{/if}
 		</div>
 	{/if}

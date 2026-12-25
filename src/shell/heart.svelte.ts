@@ -5,10 +5,10 @@ import { SvelteMap } from 'svelte/reactivity';
 // lo que se habla con ellos, sus negocios y su cuenta. Son los mismos bots y los mismos chats que enseña Vendebot. Nada de aquí
 // sabe de ventas: eso es de crm/.
 
-export type BotTold = { id: string; name: string; created: number; rules: string; look?: string | null };
+export type BotTold = { id: string; name: string; created: number; rules: string; look?: string | null; /** En qué máquina contesta, si se le dio una. */ machine?: string | null };
 export type Attached = { id: string; name: string; kind: string; size: number };
 type Spoken = { id: string; by: 'person' | 'bot'; text: string; at: number };
-type Session = { id: string; bot: string; name: string | null; created: number };
+type Session = { id: string; bot: string; name: string | null; created: number; /** La máquina en que se contesta: la de la primera vez. */ machine?: string | null };
 /** Lo que cuenta un motor, en lo que se lee aquí (botzcore: engine/protocol/Told.ts). */
 type Told =
 	| { tell: 'sessions'; bot: string; sessions: Session[] }
@@ -19,11 +19,16 @@ type Told =
 	| { tell: 'replied'; bot: string; session: string; why: string | null };
 
 type Where = object;
+type Which = 'browser' | 'computer';
 export type Channel = { send(message: string): void; close(): void };
 interface Engine {
 	readonly link: 'reaching' | 'open' | 'away';
 	/** Por qué no está abierta la línea, si se sabe. */
 	readonly why?: string;
+	/** Si ahí cada bot tiene dos sitios, su navegador y un mini PC, y hay que decir de cuál se habla. */
+	readonly both?: boolean;
+	/** Cómo va la instalación de lo que les da pantalla. */
+	readonly desktopSetup?: string;
 	readonly bots: BotTold[];
 	readonly listed: boolean;
 	connect(): Promise<string | undefined>;
@@ -31,8 +36,8 @@ interface Engine {
 	ask(ask: { ask: string; [more: string]: unknown }): Promise<string | undefined>;
 	put(bot: string, file: File, held: (bytes: number) => void): Promise<Attached>;
 	/** Lo que se ve en el navegador de un bot, en directo. No todas las versiones de botzcore lo dan. */
-	watchDesktop?(bot: string, preview: boolean, receive: (data: string | Blob | Uint8Array) => void | Promise<void>, closed: (why?: string) => void): Channel;
-	desktopCommand?(bot: string, action: 'status' | 'open' | 'browser'): Promise<{ said: { assigned: boolean; running: boolean } } | { refused: string }>;
+	watchDesktop?(bot: string, preview: boolean, receive: (data: string | Blob | Uint8Array) => void | Promise<void>, closed: (why?: string) => void, which?: Which): Channel;
+	desktopCommand?(bot: string, action: 'status' | 'open' | 'browser', which?: Which): Promise<{ said: { assigned: boolean; running: boolean } } | { refused: string }>;
 }
 type Installed = { id: string; own?: boolean; line?: boolean };
 interface Engines {
@@ -42,6 +47,8 @@ interface Engines {
 	readonly keeper: Installed | undefined;
 	readonly ownId: string | undefined;
 	readonly data: Engine | undefined;
+	/** El motor de una máquina, si se alcanza. */
+	of?(id: string): Engine | undefined;
 	open(): () => void;
 	watch(): unknown;
 }
@@ -72,7 +79,7 @@ export type Environments = { in: string; own: Made[]; joined: Joined[] };
  * equipo (`unasked`), buscando el motor (`reaching`), dentro (`open`) o sin alcanzarlo (`away`).
  */
 export type Standing = 'starting' | 'out' | 'unasked' | 'reaching' | 'open' | 'away';
-export type Talk = { bot: string; session: string; name: string | null; created: number; spoken: Spoken[]; read: boolean; /** Lo que va contestando, mientras contesta. */ replying?: string };
+export type Talk = { bot: string; session: string; name: string | null; created: number; machine?: string | null; spoken: Spoken[]; read: boolean; /** Lo que va contestando, mientras contesta. */ replying?: string };
 
 /** Un valor del que Svelte oye cada cambio, también por dentro. */
 function watched<T extends object>(value: T): T {
@@ -123,6 +130,15 @@ async function door<T>(path: string, method: string, body: unknown, otherwise: s
 	if (!response?.ok) throw new Error(answered?.message ?? otherwise);
 	return answered as T;
 }
+
+/** La conversación en que se le encarga lo de los clientes. */
+export const desk = 'Clientes';
+export type Power = 'on' | 'off' | 'none' | { why: string };
+/** Por qué una máquina no da todavía navegador. */
+const settings: Record<string, string> = {
+	space: 'A esa máquina le falta espacio para instalar el navegador del bot.',
+	incompatible: 'Esa máquina no puede darle navegador al bot. Elígele otra en botzcore.'
+};
 
 class Heart {
 	#engines = $state.raw<Engines>();
@@ -256,10 +272,10 @@ class Heart {
 		else waiting.done(texts.join('\n\n'));
 	}
 
-	#keep({ id, bot, name, created }: Session): void {
+	#keep({ id, bot, name, created, machine }: Session): void {
 		const there = this.#talks.get(key(bot, id));
-		if (there) there.name = name;
-		else this.#talks.set(key(bot, id), watched<Talk>({ bot, session: id, name, created, spoken: [], read: false }));
+		if (there) Object.assign(there, { name, machine });
+		else this.#talks.set(key(bot, id), watched<Talk>({ bot, session: id, name, created, machine, spoken: [], read: false }));
 	}
 
 	get engine(): Engine | undefined {
@@ -370,24 +386,34 @@ class Heart {
 	}
 
 	/**
+	 * El motor que tiene la pantalla de un bot: el de la máquina en que contesta, que no siempre es la que guarda los datos. Sin decir
+	 * ninguna, esa.
+	 */
+	#seat(bot: string): Engine | undefined {
+		const machine = this.talkOf(bot, desk)?.machine ?? this.bots.find((one) => one.id === bot)?.machine;
+		return machine && this.#engines?.of ? this.#engines.of(machine) : this.engine;
+	}
+	/**
 	 * La pantalla de un bot, en directo: lo que se ve (imágenes) y cómo está (texto), y por dónde decirle lo que hace la persona cuando la
 	 * toma. Solo hay una a la vez en cada página.
 	 */
 	screen(bot: string, receive: (data: string | Blob) => void | Promise<void>, closed: (why?: string) => void): Channel | undefined {
-		const engine = this.engine;
+		const engine = this.#seat(bot);
 		if (!engine?.watchDesktop || engine.link !== 'open') return;
-		return engine.watchDesktop(bot, false, (data) => (data instanceof Uint8Array ? undefined : receive(data)), closed);
+		return engine.watchDesktop(bot, false, (data) => (data instanceof Uint8Array ? undefined : receive(data)), closed, engine.both ? 'browser' : undefined);
 	}
-	/** Si está encendida; con `open`, la enciende. */
-	async power(bot: string, open = false): Promise<'on' | 'off' | { why: string }> {
-		const answer = await this.engine?.desktopCommand?.(bot, open ? 'open' : 'status').catch(() => undefined);
-		if (!answer) return { why: words('away') };
-		if ('refused' in answer) return { why: words(answer.refused) };
-		return answer.said.running ? 'on' : 'off';
+	/** Si está encendida, apagada o sin activar: así está hasta que la persona se la da al bot. Con `open`, se la da y la enciende. */
+	async power(bot: string, open = false): Promise<Power> {
+		const engine = this.#seat(bot);
+		if (!engine || engine.link !== 'open') return { why: 'La máquina en que contesta este bot está sin conexión: enciéndela, o elígele otra en botzcore.' };
+		if (engine.desktopSetup && engine.desktopSetup !== 'ready') return { why: settings[engine.desktopSetup] ?? 'Su navegador se está instalando en esa máquina. Espera unos minutos.' };
+		const answer = await engine.desktopCommand?.(bot, open ? 'open' : 'status', engine.both ? 'browser' : undefined).catch(() => undefined);
+		if (!answer) return { why: 'Esa máquina no da navegador a los bots. Actualiza botzcore en ella.' };
+		if ('refused' in answer) return { why: answer.refused === 'busy' ? 'El bot está con otra cosa: espera a que termine y vuelve a intentarlo.' : words(answer.refused) };
+		return answer.said.running ? 'on' : answer.said.assigned ? 'off' : 'none';
 	}
-	get watches(): boolean {
-		return typeof this.engine?.watchDesktop === 'function';
-	}
+	/** Si la máquina en que contesta sabe enseñar su pantalla. */
+	watches = (bot: string): boolean => typeof (this.#seat(bot) ?? this.engine)?.watchDesktop === 'function';
 
 	// Los negocios: cada uno es un entorno de botzcore. Pasar a otro cambia de bots, de datos y de permisos, así que la página
 	// se hace de nuevo, aquí y en las demás pestañas de Vendebot.

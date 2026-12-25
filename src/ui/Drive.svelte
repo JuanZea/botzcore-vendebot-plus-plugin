@@ -29,9 +29,9 @@
 		if (!live) return;
 		if (doing || live.taken()) return shell.tell(`${bot.name} la está usando. Espera a que termine`);
 		crm.take(bot.id);
-		void live.take(url, () => {
+		void live.take(url, (why) => {
 			crm.take(bot.id, false);
-			shell.tell(`No se pudo tomar la pantalla de ${bot.name}. Inténtalo otra vez`);
+			shell.tell(why || `No se pudo tomar la pantalla de ${bot.name}. Inténtalo otra vez`);
 		});
 	}
 	// Al devolverla, por el botón, con Escape o al irse, el bot sigue.
@@ -55,7 +55,7 @@
 	<span class={['dot', { working: doing && !mine, mine }]}></span>
 	<p role="status">{status}</p>
 	{#if mine}<Button size="small" look={site.inside ? 'primary' : 'bordered'} label="Devolver" onclick={() => live?.release()} />
-	{:else}<Button size="small" look="bordered" icon={MousePointer} label="Tomar el control" disabled={control === 'pending'} onclick={() => take()} />{/if}
+	{:else}<Button size="small" look="bordered" icon={MousePointer} label="Tomar el control" disabled={control === 'pending'} onclick={() => take(live?.isBlank() ? site.url : undefined)} />{/if}
 </div>
 {#if !site.inside}
 	<div class="login">
@@ -69,7 +69,7 @@
 		</div>
 	</div>
 {/if}
-<Live bind:this={live} bind:control {bot} />
+<Live bind:this={live} bind:control {bot} working={site.looking || !!doing} />
 
 <style>
 	.status {

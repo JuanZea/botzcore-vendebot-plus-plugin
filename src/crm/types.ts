@@ -117,7 +117,7 @@ export type Happening = { id: string; at: number; by: Owner | 'cliente'; kind: E
 /** Algo dicho entre la persona y sus bots. A un bot se le nombra como en botzcore: `@[Nora](bot:id)`. `rule` es la regla que propone, si propone una. */
 /** Un cliente del que se habla con el equipo, y lo que se señala de su chat: una copia, por si allí se borra. */
 export type About = { contact: string; name: string; said: Pick<Said, 'id' | 'by' | 'text' | 'media'>[] };
-export type Line = { id: string; at: number; by: Owner; text: string; about?: About; rule?: string; /** Si se dijo hablando, en una llamada. */ spoken?: boolean; /** Una llamada que acabó: lo que duró, en segundos. */ call?: number };
+export type Line = { id: string; at: number; by: Owner; text: string; about?: About; rule?: string; /** Si terminó pidiendo que se le active su navegador. */ screen?: boolean; /** Si se dijo hablando, en una llamada. */ spoken?: boolean; /** Una llamada que acabó: lo que duró, en segundos. */ call?: number };
 /** Lo que un bot tiene delante en su navegador: la página, el chat abierto en ella, qué está haciendo, si hace algo, y lo que lleva escrito. */
 export type Screen = { channel: Web; contact?: string; doing?: string; mood?: Mood; typed?: string };
 /** Qué está haciendo un bot: con el gesto que se le ve, y en palabras. */

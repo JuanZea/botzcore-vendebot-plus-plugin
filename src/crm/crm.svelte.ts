@@ -5,7 +5,7 @@ import { gistOf } from './gist';
 import { heart, type BotTold } from '../shell/heart.svelte';
 import { aboutClient, brief } from './brief';
 import { merge } from './merge';
-import { guide, mediaOf, marked, nameIn, report, spoken as shown, unheard, type ChatRead, type Report, type Wish } from './protocol';
+import { given, guide, mediaOf, marked, nameIn, report, spoken as shown, unheard, wantsScreen, type ChatRead, type Report, type Wish } from './protocol';
 import { TooMuch, type Vault } from './vault';
 import { moodOf, pressing, read as readIn, rushOf, type Mood } from './mood';
 import { daysTo, due as dueOn, money, plural } from './said';
@@ -1005,6 +1005,16 @@ class Crm {
 	greet(id: string, bot: string, text: string) {
 		this.#room(id).said.push({ id: fresh(), at: Date.now(), by: bot, text, spoken: true });
 	}
+	/** Le da su navegador al bot que lo pidió, y que siga con lo que estaba. Por qué no, si no se pudo. */
+	async lend(id: string, line: string): Promise<string | undefined> {
+		const one = this.data.rooms?.find((room) => room.id === id)?.said.findLast((it) => it.id === line);
+		if (!one || one.by === 'yo') return;
+		const now = await heart.power(one.by, true);
+		if (typeof now !== 'string') return now.why;
+		one.screen = undefined;
+		this.#room(id).said.push({ id: fresh(), at: Date.now(), by: 'yo', text: 'Ya tienes tu navegador. Sigue con lo que te pedí.' });
+		void this.#replies(id, [one.by], given);
+	}
 	tick = () => (this.now = Date.now());
 	/** Deja dicho en la conversación que hubo una llamada, y cuánto duró. */
 	called(id: string, seconds: number) {
@@ -1042,8 +1052,10 @@ class Crm {
 			}, 300);
 			let said: string;
 			let rule: string | undefined;
+			let screen = false;
 			try {
 				const answer = await heart.turn(one, where, text);
+				screen = wantsScreen(answer);
 				const got = report(answer);
 				const lost = (got?.wishes ?? []).filter((wish) => wish.does !== 'regla' && this.wish(one, wish) === 'perdida').length;
 				const wanted = got?.wishes.find((wish) => wish.does === 'regla');
@@ -1058,7 +1070,7 @@ class Crm {
 			}
 			const now = this.data.rooms?.find((other) => other.id === id);
 			if (!now) return;
-			now.said.push({ id: fresh(), at: Date.now(), by: one, text: said, ...(spoken && { spoken }), ...(rule && { rule }) });
+			now.said.push({ id: fresh(), at: Date.now(), by: one, text: said, ...(spoken && { spoken }), ...(rule && { rule }), ...(screen && { screen }) });
 			now.unread = (now.unread ?? 0) + 1;
 			if (now.name) for (const { ref } of mentionsIn(said)) if (ref !== one && now.bots.includes(ref) && !turns.slice(at + 1).includes(ref)) turns.push(ref);
 		}

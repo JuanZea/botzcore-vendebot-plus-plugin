@@ -26,6 +26,7 @@
 	import Buddies from './Buddies.svelte';
 	import Face from './Face.svelte';
 	import Faces from './Faces.svelte';
+	import { lending } from './lending';
 	import Mentions from './Mentions.svelte';
 	import type { Option } from './option';
 	import Options from './Options.svelte';
@@ -64,6 +65,15 @@
 		}
 		return out;
 	});
+
+	/** Al que se le está activando el navegador que pidió. */
+	let lent = $state<string>();
+	async function lend(line: string) {
+		lent = line;
+		const why = await crm.lend(room.id, line);
+		lent = undefined;
+		if (why) shell.tell(why);
+	}
 
 	let thread = $state<HTMLElement>();
 	$effect(() => {
@@ -173,6 +183,12 @@
 										{#if one.by !== 'yo' && !at}<p class="bot"><Face who={one.by} size={15} />{crm.nameOf(one.by)}</p>{/if}
 										{#if one.about}<About about={one.about} />{/if}
 										<div class="words">{#each mentionPartsOf(one.text) as part, index (index)}{#if part.mention}<a class="named" href={way(`/equipo?con=${part.mention.ref}`)}>@{crm.bot(part.mention.ref)?.name ?? part.mention.name}</a>{:else}{part.text}{/if}{/each}<span class="meta figures">{#if one.spoken}<span role="img" aria-label="Dicho en una llamada" title="Dicho en una llamada"><AudioLines size={13} strokeWidth={2} /></span>{/if}<time datetime={new Date(one.at).toISOString()}>{hour(one.at)}</time></span></div>
+										{#if one.screen && one.id === room.said.at(-1)?.id}
+											<div class="rule">
+												<p>{lending(crm.nameOf(one.by))}</p>
+												<Button size="small" look="primary" icon={AppWindow} label="Activar y continuar" disabled={lent === one.id} onclick={() => lend(one.id)} />
+											</div>
+										{/if}
 										{#if one.rule}
 											{@const known = crm.knows(room.bots, one.rule)}
 											<div class="rule">

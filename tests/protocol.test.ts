@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { aboutCatalog, amount, marked, mediaOf, nameIn, report, spoken, unheard, when, type Heard } from '../src/crm/protocol.ts';
+import { aboutCatalog, amount, marked, mediaOf, nameIn, report, spoken, unheard, wantsScreen, when, type Heard } from '../src/crm/protocol.ts';
 
 const say = (data: unknown, before = 'Listo.') => `${before}\n\n\`\`\`crm\n${JSON.stringify(data)}\n\`\`\``;
 
@@ -66,4 +66,13 @@ test('encuentra a alguien por su nombre, y si no está, a nadie', () => {
 	expect(nameIn(all, 'andres')?.name).toBe('Andrés');
 	expect(nameIn(all, 'Ana')?.name).toBe('Ana Ruiz');
 	expect(nameIn(all, 'Pedro')).toBeUndefined();
+});
+
+test('entiende al bot que pide su navegador', () => {
+	const asks = 'Necesito mi escritorio, que está inactivo. ¿Lo activas?\n\n<!--botz:desktop-->';
+	expect(wantsScreen(asks)).toBe(true);
+	expect(wantsScreen('Escribe `<!--botz:desktop-->` al final.')).toBe(false);
+	expect(wantsScreen(say({ sesion: 'cerrada' }))).toBe(false);
+	expect(spoken(asks)).toBe('Necesito mi escritorio, que está inactivo. ¿Lo activas?');
+	expect(spoken('¿Cuál?\n<!--botz:single:1-->\n- Una\n- Otra')).toBe('¿Cuál?\n\n- Una\n- Otra');
 });

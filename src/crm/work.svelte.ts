@@ -1,12 +1,12 @@
 import { untrack } from 'svelte';
-import { heart, Unsure } from '../shell/heart.svelte';
+import { desk, heart, Unsure } from '../shell/heart.svelte';
 import { selling } from '../shell/selling';
 import { aboutClient, brief } from './brief';
 import { crm } from './crm.svelte';
 import { fileOf } from './files';
 import { gistOf, named } from './gist';
 import { places } from './places.svelte';
-import { aboutBusiness, aboutCatalog, checking, guide, lookingAds, marks, posting, reacting, report, reviewing, sending, spoken, tuning, type Report } from './protocol';
+import { aboutBusiness, aboutCatalog, checking, guide, lookingAds, marks, posting, reacting, report, reviewing, sending, spoken, tuning, type Report, given, wantsScreen } from './protocol';
 import { siteOf, webs, type Chore, type Web } from './types';
 import { Shift, type Kept } from './vault';
 
@@ -16,7 +16,6 @@ import { Shift, type Kept } from './vault';
 // que se pidió, y si se corta a la mitad no se vuelve a enviar, se le dice a la persona que lo mire.
 
 /** La conversación de cada bot en que hace esto. Se ve en Vendebot, como cualquier otra. */
-const desk = 'Clientes';
 const planned = 'Programadas';
 /** Lo que un bot cobra por leer de más se nota: la guía de venta va con la primera lectura y cada tantas. */
 const reminded = 12;
@@ -148,9 +147,27 @@ class Work {
 	}
 
 	async #turn(bot: string, text: string, files: File[] = []): Promise<Report> {
-		const got = report(await heart.turn(bot, desk, text, { files, most }));
+		let said = await heart.turn(bot, desk, text, { files, most });
+		// Se le acaba de dar y él aún no lo sabe: se le dice, como hace botzcore.
+		if (wantsScreen(said)) {
+			if ((await heart.power(bot)) === 'none') throw new Error(unlit);
+			said = await heart.turn(bot, desk, given, { most });
+			if (wantsScreen(said)) throw new Error('No encuentra su navegador. Míralo en botzcore, en el chat «Clientes»');
+		}
+		const got = report(said);
 		if (!got) throw new Unsure('El bot contestó, pero no dijo cómo le fue');
 		return got;
+	}
+	/**
+	 * Que tenga su navegador antes de pedirle algo que se hace en él: sin él no puede, y contesta pidiéndolo. `asked`, si la persona
+	 * acaba de pedir que se abra; en lo que se hace solo no se le da, por si se lo quitó.
+	 */
+	async #ready(bot: string, asked: boolean): Promise<void> {
+		const now = await heart.power(bot);
+		if (now === 'on' || (now === 'off' && !asked)) return;
+		if (now === 'none' && !asked) throw new Error(unlit);
+		const then = typeof now === 'string' ? await heart.power(bot, true) : now;
+		if (typeof then !== 'string') throw new Error(then.why.replace(/\.$/, ''));
 	}
 	/** Cómo le fue con algo que cambia lo de fuera. */
 	#outcome(chore: Chore, got: Report): { did: boolean; why?: string; unsure?: boolean } {
@@ -163,6 +180,7 @@ class Work {
 	}
 
 	async #ask(chore: Chore, all: Chore[]): Promise<{ did: boolean; why?: string; unsure?: boolean }> {
+		if (chore.does !== 'tarea') await this.#ready(chore.bot, chore.does === 'entrar' || chore.does === 'leer');
 		switch (chore.does) {
 			case 'enviar': {
 				const who = crm.contact(chore.contact);
@@ -252,7 +270,7 @@ class Work {
 				const said = await heart.turn(job.bot, planned, text, { most });
 				const got = report(said);
 				for (const wish of got?.wishes ?? []) crm.wish(job.bot, wish);
-				crm.ranJob(job.id, spoken(said) || (got?.wishes.length ? 'Te dejé lo que propongo en «Hoy».' : 'Hecho, sin nada que contar.'));
+				crm.ranJob(job.id, wantsScreen(said) ? `No se pudo hacer. ${unlit}.` : spoken(said) || (got?.wishes.length ? 'Te dejé lo que propongo en «Hoy».' : 'Hecho, sin nada que contar.'));
 				return { did: true };
 			}
 		}
@@ -308,6 +326,7 @@ class Work {
 	}
 }
 
+const unlit = 'Su navegador está sin activar: ábrelo en Bots y actívalo';
 const order: Chore['does'][] = ['enviar', 'entrar', 'reaccionar', 'anuncio', 'publicar', 'tarea', 'leer', 'revisar'];
 const rank = (one: Chore) => order.indexOf(one.does);
 export const work = new Work();
