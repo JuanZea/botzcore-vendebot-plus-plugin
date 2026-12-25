@@ -97,7 +97,7 @@ const block = /```crm\s*\n?([\s\S]*?)(?:```|$)/g;
 /** Lo que dijo, sin sus bloques. */
 export const spoken = (text: string): string => text.replace(block, '').replace(/^[ \t]*<!--botz:[\w:-]+-->[ \t]*$/gm, '').replace(/\n{3,}/g, '\n\n').trim();
 /** Si termina pidiendo que se le active su pantalla: así lo dicen los bots de botzcore, y solo la persona se la da. */
-export const wantsScreen = (text: string): boolean => /(^|\n)[ \t]*<!--botz:desktop-->\s*$/.test(text);
+export const wantsScreen = (text: string): boolean => /(^|\n)[ \t]*<!--botz:desktop-->\s*$/.test(text.replace(block, ''));
 /** Lo que se le dice cuando ya la tiene: lo mismo que botzcore. */
 export const given = 'He activado tu escritorio privado. Continúa la tarea pendiente.';
 /** Los datos que dejó, ya mirados: lo que no se entiende se deja fuera. Nada, si no dejó ninguno que se entienda. */

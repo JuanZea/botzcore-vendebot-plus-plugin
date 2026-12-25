@@ -3,7 +3,7 @@ import { untrack } from 'svelte';
 import { plain } from '../ui/plain';
 import { fileOf } from './files';
 import { gistOf, wordsOf } from './gist';
-import { desk, heart, planned, type BotTold } from '../shell/heart.svelte';
+import { desk, heart, planned, Unsure, type BotTold } from '../shell/heart.svelte';
 import { aboutClient, brief } from './brief';
 import { merge } from './merge';
 import { before, given, guide, hearing, mediaOf, marked, nameIn, report, spoken as shown, unheard, wantsScreen, type ChatRead, type Report, type Wish } from './protocol';
@@ -1131,9 +1131,19 @@ class Crm {
 	 * Contestan por turnos: cada uno lee lo que dijeron los demás desde la última vez que habló. Si uno nombra a otro del grupo, a
 	 * ese le toca después, y así se ponen de acuerdo entre ellos; hasta un tope, para que no sigan solos sin fin.
 	 */
+	/** Le vuelve a pedir que conteste a lo que no pudo. */
+	again(id: string, line: string) {
+		const room = this.data.rooms?.find((one) => one.id === id);
+		const wrong = room?.said.find((one) => one.id === line);
+		const to = room?.said.find((one) => one.id === wrong?.failed);
+		if (!room || !wrong || !to || this.typing) return;
+		room.said = room.said.filter((one) => one.id !== line);
+		void this.#replies(id, [wrong.by], to.text, false, to.about, to.media && to.id);
+	}
 	/** `voiced` es lo que se dijo con una nota de voz: se les da a oír, y el primero que la oye la deja escrita. */
 	async #replies(id: string, bots: string[], asked: string, spoken = false, about?: About, voiced?: string) {
 		const turns = [...bots];
+		const to = this.data.rooms?.find((other) => other.id === id)?.said.findLast((line) => line.by === 'yo' && !line.call)?.id;
 		const most = bots.length + 4;
 		for (let at = 0; at < turns.length && at < most; at++) {
 			const one = turns[at];
@@ -1162,6 +1172,7 @@ class Crm {
 			}, 300);
 			let said: string;
 			let rule: string | undefined;
+			let failed: string | undefined;
 			let screen = false;
 			try {
 				const file = note ? await fileOf(note.src, 'nota-de-voz') : undefined;
@@ -1178,13 +1189,14 @@ class Crm {
 				if (lost) said += `\n\n(${lost === 1 ? 'Una de sus propuestas no se pudo registrar' : `${lost} de sus propuestas no se pudieron registrar`}: nombra a alguien o algo que no está en el CRM, o ya estaba.)`;
 			} catch (wrong) {
 				said = `No pude contestar. ${wrong instanceof Error ? wrong.message : ''}`.trim();
+				if (!spoken && !(wrong instanceof Unsure)) failed = to;
 			} finally {
 				clearInterval(watching);
 				this.typing = undefined;
 			}
 			const now = this.data.rooms?.find((other) => other.id === id);
 			if (!now) return;
-			now.said.push({ id: fresh(), at: Date.now(), by: one, text: said, ...(spoken && { spoken }), ...(rule && { rule }), ...(screen && { screen }) });
+			now.said.push({ id: fresh(), at: Date.now(), by: one, text: said, ...(spoken && { spoken }), ...(rule && { rule }), ...(screen && { screen }), ...(failed && { failed }) });
 			now.unread = (now.unread ?? 0) + 1;
 			if (now.name) for (const { ref } of mentionsIn(said)) if (ref !== one && now.bots.includes(ref) && !turns.slice(at + 1).includes(ref)) turns.push(ref);
 		}

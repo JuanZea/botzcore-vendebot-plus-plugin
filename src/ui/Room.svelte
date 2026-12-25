@@ -8,6 +8,7 @@
 	import Copy from '@lucide/svelte/icons/copy';
 	import EllipsisVertical from '@lucide/svelte/icons/ellipsis-vertical';
 	import Pencil from '@lucide/svelte/icons/pencil';
+	import RotateCw from '@lucide/svelte/icons/rotate-cw';
 	import ScrollText from '@lucide/svelte/icons/scroll-text';
 	import AudioLines from '@lucide/svelte/icons/audio-lines';
 	import Phone from '@lucide/svelte/icons/phone';
@@ -191,6 +192,9 @@
 												<p>{lending(crm.nameOf(one.by))}</p>
 												<Button size="small" look="primary" icon={AppWindow} label="Activar y continuar" disabled={lent === one.id} onclick={() => lend(one.id)} />
 											</div>
+										{/if}
+										{#if one.failed && one.id === room.said.at(-1)?.id}
+											<div class="rule"><Button size="small" look="bordered" icon={RotateCw} label="Volver a intentar" disabled={!!typing} onclick={() => crm.again(room.id, one.id)} /></div>
 										{/if}
 										{#if one.rule}
 											{@const known = crm.knows(room.bots, one.rule)}

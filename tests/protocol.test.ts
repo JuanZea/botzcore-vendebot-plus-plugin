@@ -140,3 +140,8 @@ test('de lo que no abrió solo cuenta lo que llegó después de activar la lectu
 	expect(lately({ what: 'nuevos', chats: [], since }, got.skipped!).map((one) => one.name)).toEqual(['B', 'D']);
 	expect(got.late).toBe('Sincronización en pausa');
 });
+
+test('pide su pantalla aunque deje un bloque detrás', () => {
+	expect(wantsScreen('¿Lo activas?\n<!--botz:desktop-->\n```crm\n{"oido":"Abre WhatsApp"}\n```')).toBe(true);
+	expect(wantsScreen('Hecho.\n```crm\n{"oido":"Hola"}\n```')).toBe(false);
+});

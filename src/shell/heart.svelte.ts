@@ -376,21 +376,28 @@ class Heart {
 		}
 		const attached: Attached[] = [];
 		for (const file of files) attached.push(await engine.put(bot, file, () => undefined));
-		const from = this.#talks.get(at)?.spoken.at(-1)?.at ?? 0;
-		const answer = new Promise<string>((done, fail) => {
-			const over = setTimeout(() => {
-				this.#waiting.delete(at);
-				fail(new Unsure('El bot tardó demasiado en contestar.'));
-			}, most);
-			this.#waiting.set(at, { from: from + 1, done: (said) => (clearTimeout(over), done(said)), fail: (why) => (clearTimeout(over), fail(why)) });
-		});
-		answer.catch(() => undefined);
-		const refused = await engine.ask({ ask: 'chat.say', bot, session, text, ...(attached.length && { files: attached }) });
-		if (refused) {
-			this.#waiting.get(at)?.fail(new Error(words(refused)));
+		const began = Date.now();
+		while (true) {
+			// De nuevo en cada intento: lo que conteste a lo anterior mientras se espera no es la respuesta a esto.
+			const from = this.#talks.get(at)?.spoken.at(-1)?.at ?? 0;
+			let over: ReturnType<typeof setTimeout> | undefined;
+			const answer = new Promise<string>((done, fail) => {
+				over = setTimeout(() => {
+					this.#waiting.delete(at);
+					fail(new Unsure('El bot tardó demasiado en contestar.'));
+				}, most);
+				this.#waiting.set(at, { from: from + 1, done: (said) => (clearTimeout(over), done(said)), fail: (why) => (clearTimeout(over), fail(why)) });
+			});
+			answer.catch(() => undefined);
+			const refused = await engine.ask({ ask: 'chat.say', bot, session, text, ...(attached.length && { files: attached }) });
+			if (!refused) return answer;
+			clearTimeout(over);
 			this.#waiting.delete(at);
+			// botzcore tarda un poco en cerrar un turno aunque ya se vea la respuesta, y al recargar no se sabe si queda uno: no se dijo nada, así
+			// que se espera y se vuelve a decir.
+			if ((refused !== 'busy' && refused !== 'updating') || Date.now() - began > 3 * 60_000) throw new Error(words(refused));
+			await new Promise((done) => setTimeout(done, 1200));
 		}
-		return answer;
 	}
 
 	/** Le hace dejar lo que está contestando en esa conversación. */

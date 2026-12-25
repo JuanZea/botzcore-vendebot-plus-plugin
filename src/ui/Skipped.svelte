@@ -10,14 +10,14 @@
 	let { bot }: { /** Solo los de este bot. */ bot?: string } = $props();
 	const links = $derived(crm.data.bots.filter((one) => !bot || one.id === bot).flatMap((one) => (one.links ?? []).filter((link) => link.inside).map((link) => ({ bot: one, link, skipped: (link.skipped ?? []).filter((it) => it.at !== undefined), name: webs.find((web) => web.channel === link.channel)!.name }))));
 	const all = $derived(links.filter((one) => one.skipped.length));
-	/** Los que dejaron de recibir mensajes: sin decirlo, parecería que nadie escribió. */
+	/** Los que no están al día: sin decirlo, parecería que nadie escribió. */
 	const late = $derived(links.filter((one) => one.link.late));
 </script>
 
 {#each late as { bot: its, link, name } (its.id + link.channel)}
 	{@const looking = crm.looking(its.id, link.channel)}
 	<section class="skipped late" role="status">
-		<p><CloudOff size={18} strokeWidth={1.75} /><span><strong>{name} no está recibiendo mensajes en la pantalla de {its.name}</strong> <span class="quiet">Dice: «{link.late}». Abre la aplicación en tu teléfono, con internet, y déjala abierta un momento. Mientras tanto puede faltar lo último que te escribieron.</span></span></p>
+		<p><CloudOff size={18} strokeWidth={1.75} /><span><strong>{name} no está al día en la pantalla de {its.name}</strong> <span class="quiet">Dice: «{link.late}». Abre la aplicación en tu teléfono, con internet, y déjala abierta un momento. Mientras tanto pueden faltar mensajes.</span></span></p>
 		<Button size="small" look="bordered" label={looking ? 'Leyendo…' : 'Ya lo hice, leer ahora'} disabled={looking || its.paused || !link.reads || crm.holds(its.id)} onclick={() => crm.look(its.id, link.channel)} />
 	</section>
 {/each}
