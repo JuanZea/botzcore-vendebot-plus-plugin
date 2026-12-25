@@ -120,13 +120,38 @@
 @media (width < 48rem) {
 	:root {
 		--under: env(safe-area-inset-top);
-		/* Lo que ocupan, con aire, lo de arriba y la barra de abajo: lo que se desliza empieza y acaba fuera de ellos. */
-		--over-top: calc(env(safe-area-inset-top) + 4.25rem);
-		--over-foot: calc(max(0.75rem, env(safe-area-inset-bottom)) + 5rem);
+		/* Lo que ocupan, con aire, lo de arriba y la barra de abajo: lo que se desliza empieza y acaba fuera de ellos.
+		   Con nombre propio: botzcore tiene registrado `--over-top` sin herencia, y aquí llegaría vacío. */
+		--plus-top: calc(env(safe-area-inset-top) + 4.25rem);
+		--plus-foot: calc(max(0.75rem, env(safe-area-inset-bottom)) + 5rem);
 		--gutter-foot: max(0.75rem, env(safe-area-inset-bottom));
 		-webkit-tap-highlight-color: transparent;
 	}
-	[data-plus] main {
+	/* Como una aplicación: con los dedos se desliza, pero no se acerca ni se aleja, y al llegar a un borde no se mueve entera ni se
+	   recarga (still.ts pone lo que falta). Un toque largo en un botón es para sus opciones, no para seleccionar su letra. */
+	:root:has([data-plus='entero']) {
+		overflow: hidden;
+		overscroll-behavior: none;
+		touch-action: pan-x pan-y;
+
+		& body {
+			overflow: hidden;
+			overscroll-behavior: none;
+		}
+		& :is(a, button, label, nav, header, [role='button'], [role='tab'], [role^='menuitem'], .top-bar) {
+			-webkit-touch-callout: none;
+			user-select: none;
+		}
+		& :is(input, textarea, [contenteditable]) {
+			-webkit-touch-callout: default;
+			user-select: text;
+		}
+		& :is(a, img) {
+			-webkit-user-drag: none;
+		}
+	}
+	/* Cada pantalla deja libre lo de arriba del teléfono; si también lo dejara `main`, sería el doble. */
+	:root [data-plus] main {
 		padding: 0;
 	}
 	/* Se desliza con el dedo: la barra de desplazamiento no se guarda un sitio a la derecha, que descentra las pantallas. */
@@ -163,7 +188,7 @@
 
 	/* Las pantallas que se deslizan enteras. */
 	main .scroll > :is(.column, .page) {
-		padding: var(--over-top) 1rem var(--over-foot);
+		padding: var(--plus-top) 1rem var(--plus-foot);
 	}
 
 	/* La lista de los chats: título, búsqueda y filtros se van con ella al deslizar. */
@@ -174,7 +199,7 @@
 		}
 		.list {
 			width: 100%;
-			padding: var(--over-top) 0 var(--over-foot);
+			padding: var(--plus-top) 0 var(--plus-foot);
 			border-right: 0;
 			overflow-y: auto;
 			overscroll-behavior: contain;
@@ -323,7 +348,7 @@
 		.lines {
 			gap: 0.5rem;
 			--aside: 0.875rem;
-			padding: var(--over-top) var(--aside) 0.5rem;
+			padding: var(--plus-top) var(--aside) 0.5rem;
 		}
 		.bubble {
 			max-width: 84%;

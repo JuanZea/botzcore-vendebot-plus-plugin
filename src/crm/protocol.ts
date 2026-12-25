@@ -1,5 +1,5 @@
 import { plain } from '../ui/plain';
-import type { Ad, AdSite, Channel, Data, Media, Outlet, Owner, Said, Stage, Web, Pending, Reads } from './types';
+import type { Ad, AdSite, Channel, Data, Media, Outlet, Owner, Said, Stage, Web, Pending, Reads, Skipped } from './types';
 
 // Cómo se entienden el CRM y los bots. Un bot de botzcore habla en palabras: cuando algo tiene que acabar en una ficha, lo deja
 // además en un bloque ```crm con datos, que la persona no ve. De ese bloque nada se da por bueno sin mirarlo, y nada de lo que
@@ -20,7 +20,7 @@ export type Wish = { by: string; who?: string } & (
 	| { does: 'regla'; text: string }
 );
 export type AdRead = Pick<Ad, 'name' | 'on' | 'daily' | 'spent' | 'seen' | 'clicks'>;
-export type Report = { /** Los chats con algo sin leer, vistos desde la lista. */ pending?: Pending[]; inside?: boolean; account?: string; chats: ChatRead[]; wishes: Wish[]; ads?: AdRead[]; did?: boolean; why?: string };
+export type Report = { /** Los que dejó sin abrir, y por qué. */ skipped?: Skipped[]; /** Los chats con algo sin leer, vistos desde la lista. */ pending?: Pending[]; inside?: boolean; account?: string; chats: ChatRead[]; wishes: Wish[]; ads?: AdRead[]; did?: boolean; why?: string };
 
 type Loose = Record<string, unknown>;
 const list = (value: unknown): Loose[] => (Array.isArray(value) ? value.filter((one): one is Loose => typeof one === 'object' && one !== null) : []);
@@ -133,6 +133,11 @@ export function report(text: string, now = Date.now()): Report | undefined {
 				const name = words(one.nombre, 120).replace(/\s+/g, ' ');
 				return name ? [{ name, unread: Math.max(1, Math.round(amount(one.sinleer) ?? 1)), ...(words(one.hora, 20) && { when: words(one.hora, 20) }) }] : [];
 			});
+		if (Array.isArray(data.sinAbrir))
+			out.skipped = list(data.sinAbrir).slice(0, 15).flatMap((one) => {
+				const name = words(one.nombre, 120).replace(/\s+/g, ' ');
+				return name ? [{ name, ...(words(one.hora, 20) && { when: words(one.hora, 20) }), why: words(one.motivo, 120) }] : [];
+			});
 		if (Array.isArray(data.anuncios))
 			out.ads = list(data.anuncios).flatMap((one) => (words(one.nombre, 160) ? [{ name: words(one.nombre, 160), on: one.encendido === true, daily: amount(one.diario) ?? 0, spent: amount(one.gastado) ?? 0, seen: Math.round(amount(one.vistas) ?? 0), clicks: Math.round(amount(one.clics) ?? 0) }] : []));
 		out.wishes.push(...list(data.propuestas).flatMap((one) => wish(one) ?? []));
@@ -211,7 +216,7 @@ const reaching = ({ what, chats, since }: Reads): string =>
 		? `Abre solo estos chats, y ninguno más: ${these(chats)}. Si alguno no aparece, sáltalo.`
 		: `Abre solo los chats de clientes cuyo último mensaje llegó después de ${stamp(since)}${chats.length ? `, y además estos: ${these(chats)}` : ''}. Lo demás que estaba pendiente de antes se queda sin abrir.`;
 
-export function reviewing(what: { reads: Reads; channel: Web; name: string; url: string; known: { name: string; last: string }[]; answers: 'todos' | 'nadie' | string[]; /** Los que lleva otro. */ except?: string[]; guide?: string }): string {
+export function reviewing(what: { reads: Reads; channel: Web; name: string; url: string; known: { name: string; last: string }[]; answers: 'todos' | 'nadie' | string[]; /** Los que lleva otro. */ except?: string[]; /** Los que no hay que abrir ni nombrar. */ ignored?: string[]; guide?: string }): string {
 	const reply =
 		what.answers === 'nadie'
 			? 'No propongas ninguna respuesta: deja «respuesta» fuera.'
@@ -221,6 +226,13 @@ export function reviewing(what: { reads: Reads; channel: Web; name: string; url:
 		`Abre ${what.name} (${what.url}) en tu navegador. ${reaching(what.reads)} Solo lee: no escribas ni envíes nada en ningún chat.`,
 		'- Abrir un chat lo marca como leído, y la persona no quiere eso en los demás: decide cuál toca mirando solo la lista, sin abrir ninguno para comprobarlo. Ante la duda, no lo abras.',
 		'- Deja fuera grupos, canales, chats silenciados o archivados y conversaciones personales.',
+		...(what.reads.what === 'nuevos'
+			? [
+					'- Un número sin guardar, que en la lista sale como número y no como nombre, es un posible cliente: ábrelo si escribió después de esa hora, aunque solo diga «hola».',
+					'- En «sinAbrir» pon los chats de personas con mensajes sin leer de hoy que no abriste, 15 como mucho, con la hora que se ve y el motivo en pocas palabras. La persona decide si los trae. No copies lo que dicen.'
+				]
+			: []),
+		...(what.ignored?.length ? [`- Estos no los abras ni los pongas en «sinAbrir»: ${these(what.ignored)}.`] : []),
 		...care.map((one) => `- ${one}`),
 		'- De un chat que no está registrado abajo, trae lo que tenga sin leer y los 10 mensajes de antes, 30 como mucho. Pon «anteriores» en true si más arriba hay otros que no trajiste.',
 		'- Copia los mensajes tal cual, los de los dos lados, solo los nuevos. De un audio, lo que se dice en él si puedes oírlo; de una foto, qué se ve, en pocas palabras.',
@@ -233,7 +245,7 @@ export function reviewing(what: { reads: Reads; channel: Web; name: string; url:
 		'',
 		'Contesta solo con este bloque, sin nada más. Si no hay nada nuevo, con «chats» vacío:',
 		'```crm',
-		JSON.stringify({ sesion: 'abierta | cerrada', cuenta: 'el número o la cuenta que se ve', chats: [{ nombre: 'como sale en el chat', telefono: 'si se ve', mensajes: [{ de: 'cliente | negocio', texto: '…', hora: stamp(Date.now()), tipo: 'texto | foto | audio | video | sticker | archivo | ubicacion | contacto' }], anteriores: false, molestia: 20, motivo: '…', respuesta: '…' }], propuestas: [] }),
+		JSON.stringify({ sesion: 'abierta | cerrada', cuenta: 'el número o la cuenta que se ve', chats: [{ nombre: 'como sale en el chat', telefono: 'si se ve', mensajes: [{ de: 'cliente | negocio', texto: '…', hora: stamp(Date.now()), tipo: 'texto | foto | audio | video | sticker | archivo | ubicacion | contacto' }], anteriores: false, molestia: 20, motivo: '…', respuesta: '…' }], ...(what.reads.what === 'nuevos' && { sinAbrir: [{ nombre: 'como sale en la lista', hora: '…', motivo: '…' }] }), propuestas: [] }),
 		'```',
 		...(what.guide ? ['', what.guide] : [])
 	].join('\n');

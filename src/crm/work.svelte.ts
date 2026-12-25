@@ -1,4 +1,5 @@
 import { untrack } from 'svelte';
+import { plain } from '../ui/plain';
 import { desk, heart, planned, Unsure } from '../shell/heart.svelte';
 import { selling } from '../shell/selling';
 import { aboutClient, brief } from './brief';
@@ -325,11 +326,14 @@ class Work {
 		const told = heart.told(id, desk);
 		const since = told.length - 1 - told.findLastIndex((text) => text.includes('<como_vendes>'));
 		const lead = answers !== 'nadie' && (since >= reminded || !told.some((text) => text.includes('<como_vendes>'))) ? `<como_vendes>\n${selling.map((one) => `- ${one}`).join('\n')}\n</como_vendes>` : undefined;
-		const got = await this.#turn(id, reviewing({ reads, channel, name: web.name, url: web.url, known, answers, ...(held.length && answers === 'todos' && { except: held.slice(0, 40) }), guide: lead }));
+		const got = await this.#turn(id, reviewing({ reads, channel, name: web.name, url: web.url, known, answers, ...(link.ignored?.length && { ignored: link.ignored.slice(-40) }), ...(held.length && answers === 'todos' && { except: held.slice(0, 40) }), guide: lead }));
 		const now = crm.data.bots.find((one) => one.id === id)?.links?.find((one) => one.channel === channel);
 		if (!now) return;
 		Object.assign(now, { seen: Date.now(), trouble: undefined, ...(got.account && { account: got.account }), ...(got.inside !== undefined && { inside: got.inside }) });
 		if (got.inside === false) return;
+		// Lo que dejó sin abrir, menos lo que ya se trajo o la persona no quiere ver.
+		const seen = [...got.chats.map((one) => one.name), ...(now.ignored ?? [])].map(plain);
+		now.skipped = (got.skipped ?? []).filter((one) => !seen.includes(plain(one.name)));
 		for (const chat of got.chats) if (within(reads, chat)) crm.hear(id, channel, chat);
 		for (const wish of got.wishes) crm.wish(id, wish);
 	}

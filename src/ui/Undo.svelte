@@ -45,10 +45,10 @@
 	}
 	@media (width < 48rem) {
 		.place {
-			bottom: var(--over-foot);
+			bottom: var(--plus-foot);
 		}
 		.above {
-			inset: var(--over-top) 0 auto;
+			inset: var(--plus-top) 0 auto;
 		}
 	}
 	.undo {

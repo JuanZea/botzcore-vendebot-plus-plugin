@@ -169,7 +169,7 @@
 	}
 	@media (width < 48rem) {
 		header {
-			padding: var(--over-top) 1rem 0.75rem;
+			padding: var(--plus-top) 1rem 0.75rem;
 		}
 		.chips {
 			position: relative;
@@ -207,7 +207,7 @@
 		}
 		.cards {
 			gap: 0.625rem;
-			padding: 0.125rem 1rem var(--over-foot);
+			padding: 0.125rem 1rem var(--plus-foot);
 		}
 	}
 </style>

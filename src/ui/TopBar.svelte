@@ -58,17 +58,20 @@
 	}
 </script>
 
+{#snippet search()}<button type="button" class="round" {@attach lens} aria-label="Buscar" onclick={() => (shell.searching = true)}><Search size={21} strokeWidth={1.75} /></button>{/snippet}
+
 <div class="top-bar">
 	{#if under}
 		<a class="round" {@attach lens} href={at(`/negocio`)} aria-label="Volver al negocio" onclick={(event) => shell.back(event)}><ChevronLeft size={24} strokeWidth={1.75} /></a>
 	{:else if path !== '/negocio'}
 		<PlaceMenu look="chip" />
+	{:else}
+		<!-- En su pantalla el negocio ya se ve en grande: ese lado queda para buscar. -->
+		{@render search()}
 	{/if}
 	<span class="gap"></span>
 	{#if path === '/negocio'}<span class="round" {@attach lens}><ThemeToggle /></span>{/if}
-	{#if !['/conversaciones', '/contactos', '/pedidos', '/negocio/catalogo'].includes(path)}
-		<button type="button" class="round" {@attach lens} aria-label="Buscar" onclick={() => (shell.searching = true)}><Search size={21} strokeWidth={1.75} /></button>
-	{/if}
+	{#if !['/negocio', '/conversaciones', '/contactos', '/pedidos', '/negocio/catalogo'].includes(path)}{@render search()}{/if}
 	<Options class="round make" label="Crear" groups={makes} onact={make}>{#snippet trigger()}<Plus size={24} strokeWidth={2} />{/snippet}</Options>
 </div>
 

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { Button } from '@botzcore/ui';
 	import Power from '@lucide/svelte/icons/power';
+	import { onDestroy, untrack } from 'svelte';
 	import { heart, type Channel } from '../shell/heart.svelte';
 	import type { Bot } from '../crm/types';
 	import { desktopClipboard } from './screen/desktopClipboard';
@@ -37,10 +38,17 @@
 			trouble = got.why;
 		}
 	}
+	// Valores sueltos, y no el bot ni la conexión: se renuevan enteros cada poco, y con ellos la pantalla se cerraría y se abriría sin parar.
+	const whose = $derived(bot.id);
+	const way = $derived(heart.wayTo(bot.id));
+	const native = $derived(!!screen?.native);
 	$effect(() => {
-		void bot.id;
+		void whose;
+		void way;
 		void nth;
-		if (heart.standing === 'open' && heart.watches(bot.id)) void ask();
+		untrack(() => {
+			if (heart.standing === 'open' && heart.watches(whose)) void ask();
+		});
 	});
 	// Apagada, se vuelve a preguntar de vez en cuando: el bot la enciende cuando le hace falta.
 	$effect(() => {
@@ -49,12 +57,26 @@
 		return () => clearInterval(timer);
 	});
 
+	/** Lo último que se vio: se queda mientras se vuelve a conectar, para que un corte no se note. */
+	let shown = '';
+	const wipe = () => {
+		if (shown) URL.revokeObjectURL(shown);
+		shown = picture = '';
+		screen = undefined;
+	};
 	$effect(() => {
-		if (power !== 'on' || heart.standing !== 'open') return;
-		let shown = '';
+		if (power !== 'on') untrack(wipe);
+	});
+	onDestroy(wipe);
+	$effect(() => {
+		if (power !== 'on' || !way) return;
+		const id = whose;
+		return untrack(() => watch(id));
+	});
+	function watch(id: string) {
 		let over = false;
 		const line = heart.screen(
-			bot.id,
+			id,
 			(data) => {
 				if (over) return;
 				if (typeof data === 'string') return told(JSON.parse(data));
@@ -76,14 +98,11 @@
 			if (control !== 'view') line?.send('release');
 			line?.close();
 			channel = undefined;
-			screen = undefined;
-			picture = '';
 			lost();
-			if (shown) URL.revokeObjectURL(shown);
 		};
-	});
+	}
 	$effect(() => {
-		if (!channel || !screen?.native) return;
+		if (!channel || !native) return;
 		const line = channel;
 		line.send(JSON.stringify({ op: 'viewport', ...size }));
 		return () => line.send(JSON.stringify({ op: 'viewport' }));

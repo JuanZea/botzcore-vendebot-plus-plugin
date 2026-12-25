@@ -1,4 +1,6 @@
 import art from '../../icon.svg?raw';
+import { theme } from '@botzcore/ui/look';
+import { paperNow } from '../ui/looks.svelte.ts';
 import { route } from './route.svelte.ts';
 
 // Plus como aplicación propia, con su icono y su ventana, que se abre directo en él. Quien lo muestra ya se deja instalar, pero
@@ -82,6 +84,8 @@ class Install {
 				// Lo de antes de cambiar la ficha era para instalar a quien lo muestra.
 				addEventListener('beforeinstallprompt', asked);
 				const at = `${location.origin}${route.base}/`;
+				// El teléfono pinta con él lo que rodea a la página, también la franja de los gestos: el papel, para que no se note.
+				const paper = paperNow((theme.chosen() ?? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')) === 'dark');
 				const said = {
 					id: at,
 					name,
@@ -93,8 +97,8 @@ class Install {
 					scope: `${location.origin}/`,
 					display: 'standalone',
 					launch_handler: { client_mode: 'focus-existing' },
-					background_color: '#f2efe2',
-					theme_color: '#0e2c1c',
+					background_color: paper,
+					theme_color: paper,
 					icons: [
 						{ src: small, sizes: '192x192', type: 'image/png' },
 						{ src: large, sizes: '512x512', type: 'image/png' },

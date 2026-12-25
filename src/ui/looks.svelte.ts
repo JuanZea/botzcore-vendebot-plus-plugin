@@ -86,6 +86,9 @@ class Looks {
 
 export const wearing = new Looks();
 
+/** El papel de la temática que se lleva, en claro o en oscuro. */
+export const paperNow = (dark: boolean) => looks.find((one) => one.value === wearing.worn)!.paper[dark ? 1 : 0];
+
 /** De qué color tiñe el navegador sus bordes: del de la barra, o del papel en el teléfono, que no la tiene. */
 export function tint(phone: boolean) {
 	const { bar, paper } = looks.find((one) => one.value === wearing.worn)!;

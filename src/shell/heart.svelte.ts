@@ -1,4 +1,5 @@
 import { looksOwed, type AccountPasskey, type AccountSession } from '@botzcore/ui';
+import { untrack } from 'svelte';
 import { SvelteMap } from 'svelte/reactivity';
 
 // Lo que Plus le pide a botzcore, con lo que él da a sus apps (`/client.js`): los motores de la persona, los bots del negocio y
@@ -204,16 +205,20 @@ class Heart {
 					this.#listed.clear();
 				}
 				if (engine?.link !== 'open' || !engine.listed) return void this.#asked.clear();
-				for (const { id } of engine.bots) {
-					if (this.#asked.has(id)) continue;
-					this.#asked.add(id);
-					void engine.ask({ ask: 'session.list', bot: id });
-				}
-				// Lo que se estaba esperando cuando cayó la línea: se vuelve a mirar cómo quedó.
-				for (const at of this.#waiting.keys()) {
-					const [bot, session] = at.split('/');
-					void engine.ask({ ask: 'chat.look', bot, session });
-				}
+				const ids = engine.bots.map(({ id }) => id);
+				// Lo que conteste cambia los chats: si contara como leído aquí, se volvería a preguntar sin fin.
+				untrack(() => {
+					for (const id of ids) {
+						if (this.#asked.has(id)) continue;
+						this.#asked.add(id);
+						void engine.ask({ ask: 'session.list', bot: id });
+					}
+					// Lo que se estaba esperando cuando cayó la línea: se vuelve a mirar cómo quedó.
+					for (const at of [...this.#waiting.keys()]) {
+						const [bot, session] = at.split('/');
+						void engine.ask({ ask: 'chat.look', bot, session });
+					}
+				});
 			});
 		});
 		this.#engines = engines;
@@ -438,6 +443,15 @@ class Heart {
 		if (!answer) return { why: 'Esa máquina no da navegador a los bots. Actualiza botzcore en ella.' };
 		if ('refused' in answer) return { why: answer.refused === 'busy' ? 'El bot está con otra cosa: espera a que termine y vuelve a intentarlo.' : words(answer.refused) };
 		return answer.said.running ? 'on' : answer.said.assigned ? 'off' : 'none';
+	}
+	/**
+	 * Por dónde se llega a la pantalla de un bot, en una palabra que solo cambia cuando cambia eso. La lista de bots se renueva cada pocos
+	 * segundos: quien mira la pantalla se guía por esto, y no la vuelve a abrir cada vez.
+	 */
+	wayTo(bot: string): string {
+		const engine = this.#seat(bot);
+		if (!engine || engine.link !== 'open' || this.standing !== 'open') return '';
+		return `${this.talkOf(bot, desk)?.machine ?? this.bots.find((one) => one.id === bot)?.machine ?? 'suya'}${engine.both ? ' navegador' : ''}`;
 	}
 	/** Si la máquina en que contesta sabe enseñar su pantalla. */
 	watches = (bot: string): boolean => typeof (this.#seat(bot) ?? this.engine)?.watchDesktop === 'function';

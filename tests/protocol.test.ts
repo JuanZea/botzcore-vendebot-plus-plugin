@@ -116,3 +116,13 @@ test('el historial va delante, sin repetir y en su orden', () => {
 	expect(before(said, heard.slice(2))).toEqual([]);
 	expect(recalling({ name: 'WhatsApp Web', url: 'https://web.whatsapp.com', to: 'Ana', phone: '', first: 'Quiero dos', at })).toContain('no abras otros');
 });
+
+test('un número nuevo se abre, y lo que se deja sin abrir se dice', () => {
+	const base = { channel: 'WhatsApp' as const, name: 'WhatsApp Web', url: 'https://web.whatsapp.com', known: [], answers: 'nadie' as const };
+	const news = reviewing({ ...base, reads: { what: 'nuevos', chats: [], since: 0 }, ignored: ['Mamá'] });
+	expect(news).toContain('es un posible cliente: ábrelo');
+	expect(news).toContain('ni los pongas en «sinAbrir»: «Mamá»');
+	expect(reviewing({ ...base, reads: { what: 'elegidos', chats: ['Ana'], since: 0 } })).not.toContain('sinAbrir');
+	const got = report('```crm\n{"sesion":"abierta","chats":[],"sinAbrir":[{"nombre":"Juan  Paz","hora":"5:31","motivo":"parece personal"},{"nombre":""}]}\n```');
+	expect(got?.skipped).toEqual([{ name: 'Juan Paz', when: '5:31', why: 'parece personal' }]);
+});

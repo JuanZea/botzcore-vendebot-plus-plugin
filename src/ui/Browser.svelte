@@ -11,6 +11,7 @@
 	import Drive from './Drive.svelte';
 	import { lending } from './lending';
 	import Reach from './Reach.svelte';
+	import Skipped from './Skipped.svelte';
 	import Proposal from './Proposal.svelte';
 
 	// El navegador de un bot: lo que hace en él, en directo, y lo que espera el visto bueno para salir por ahí. La persona lo toma cuando
@@ -60,6 +61,7 @@
 		{#key bot.id}<Drive {bot} site={{ name: web.name, url: web.url, enter: web.enter, inside: link.inside, hold: link.hold, seen: link.seen, trouble: link.trouble, looking, check: () => crm.look(bot.id, web.channel, true) }} />{/key}
 		{#if drafts[0]}<div class="draft"><Proposal proposal={drafts[0]} inside /></div>{/if}
 		{#if link.inside && link.reads}
+			<div class="left-out"><Skipped bot={bot.id} /></div>
 			<div class="foot">
 				<p class="quiet">{bot.paused ? `No lee nada: ${bot.name} está en pausa.` : link.hold ? 'La lectura se detuvo. No sigue hasta que pulses «Leer ahora».' : `${reach} Lee cada ${crm.data.pace ?? 5} minutos mientras el CRM esté abierto.`}</p>
 				<Button size="small" icon={Refresh} label={looking ? 'Leyendo…' : 'Leer ahora'} disabled={looking || mine || bot.paused} onclick={() => crm.look(bot.id, web.channel)} />
@@ -175,6 +177,14 @@
 		padding: 0.75rem;
 		border-top: 1px solid var(--color-line);
 		overflow-y: auto;
+	}
+	.left-out {
+		flex: none;
+		border-top: 1px solid var(--color-line);
+
+		&:empty {
+			display: none;
+		}
 	}
 	.foot {
 		display: flex;

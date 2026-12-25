@@ -11,6 +11,7 @@
 	import Face from '../ui/Face.svelte';
 	import InkRim from '../ui/InkRim.svelte';
 	import Options from '../ui/Options.svelte';
+	import Skipped from '../ui/Skipped.svelte';
 	import Gist from '../ui/Gist.svelte';
 	import { wordsOf } from '../crm/gist';
 	import { near } from '../ui/near';
@@ -60,8 +61,9 @@
 
 <div class="inbox" bind:clientWidth={width}>
 	{#if !crm.talks.length && !chosen}
-		<div class="nothing">
+		<div class="nothing first">
 			<Blank title="Aún no hay conversaciones">Lo que te escriban tus clientes aparecerá aquí. También puedes empezar tú, desde la ficha de un contacto.</Blank>
+			<Skipped />
 		</div>
 	{:else}
 		<div class="sheet window">
@@ -76,6 +78,7 @@
 						{/each}
 					</div>
 				</header>
+				<Skipped />
 				<Options label="Opciones del chat" groups={over ? optionsOf(over, over === open) : []} onact={(value) => over && act(value, over, over === open)}>
 					{#snippet area(props)}
 						<ul {...props} oncontextmenucapture={point} onpointerdowncapture={point}>
@@ -122,3 +125,18 @@
 		</div>
 	{/if}
 </div>
+
+<style>
+	/* Lo que falta y lo que se dejó sin abrir, juntos y en el centro. */
+	.first {
+		align-content: center;
+		gap: 1.5rem;
+
+		& :global(.skipped) {
+			width: min(34rem, 100% - 2rem);
+			border: 0;
+			border-radius: 0.75rem;
+			background-color: var(--color-card);
+		}
+	}
+</style>

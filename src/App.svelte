@@ -52,6 +52,7 @@
 	import type { BotzcoreKit } from './shell/plugin.ts';
 	import { botzcore, heart } from './shell/heart.svelte';
 	import { install } from './shell/install.svelte';
+	import { still } from './shell/still';
 	import { route } from './shell/route.svelte';
 	import { work } from './crm/work.svelte';
 	import { Vault } from './crm/vault';
@@ -178,6 +179,7 @@
 	afterNavigate(({ from, type }) => (shell.before = type === 'link' || type === 'goto' ? from?.url : undefined));
 	// El teléfono tiñe su borde de lo que hay arriba: la barra, o el papel donde no la hay.
 	$effect(() => tint(shell.phone.current));
+	$effect(() => (shell.phone.current ? still() : undefined));
 
 	const aside = $derived(!!(crm.deal(shell.deal) ?? crm.order(shell.sold) ?? crm.campaign(shell.campaign) ?? crm.contact(shell.contact)));
 

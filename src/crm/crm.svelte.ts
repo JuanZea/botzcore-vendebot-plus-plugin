@@ -623,13 +623,29 @@ class Crm {
 		link.reads = { what, chats, since: link.reads?.what === what ? link.reads.since : Date.now() };
 		link.hold = undefined;
 		link.pending = undefined;
+		link.skipped = undefined;
 		if (this.reads(id, channel)) this.look(id, channel);
+	}
+	/** Trae un chat que el bot dejó sin abrir: desde ahora, también lee ese. */
+	bring(id: string, channel: Web, name: string) {
+		const link = this.data.bots.find((one) => one.id === id)?.links?.find((one) => one.channel === channel);
+		if (!link?.reads) return;
+		link.reads = { ...link.reads, chats: [...link.reads.chats, name] };
+		link.skipped = link.skipped?.filter((one) => one.name !== name);
+		this.look(id, channel);
+	}
+	/** No vuelve a mostrar un chat entre los que el bot no abre. */
+	ignore(id: string, channel: Web, name: string) {
+		const link = this.data.bots.find((one) => one.id === id)?.links?.find((one) => one.channel === channel);
+		if (!link) return;
+		link.ignored = [...(link.ignored ?? []).filter((one) => one !== name), name].slice(-40);
+		link.skipped = link.skipped?.filter((one) => one.name !== name);
 	}
 	/** Vuelve al principio en un canal: el bot para, olvida lo que se le encargó y vuelve a preguntar qué abre. La sesión y lo registrado se quedan. */
 	async afresh(id: string, channel: Web): Promise<void> {
 		const link = this.data.bots.find((one) => one.id === id)?.links?.find((one) => one.channel === channel);
 		if (!link) return;
-		link.reads = link.pending = link.trouble = link.hold = undefined;
+		link.reads = link.pending = link.skipped = link.trouble = link.hold = undefined;
 		link.clean = false;
 		const its = (one: Chore) => one.bot === id && (one.does === 'revisar' || one.does === 'listar') && one.channel === channel;
 		if (this.data.chores?.some((one) => its(one) && one.since)) this.halt(id);
