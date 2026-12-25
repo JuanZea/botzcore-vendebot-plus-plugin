@@ -3,7 +3,7 @@ import { page } from '$app/state';
 import { MediaQuery } from 'svelte/reactivity';
 import type { Kind } from '../crm/kinds';
 import { crm } from '../crm/crm.svelte';
-import type { Area } from '../crm/types';
+import type { Area, Web } from '../crm/types';
 import { places } from '../crm/places.svelte';
 import { route } from '../shell/route.svelte';
 
@@ -83,8 +83,8 @@ class Shell {
 	/** Lo que se va a comentar con el equipo: de qué cliente, y qué mensajes de su chat. */
 	consult = $state.raw<{ contact: string; said: string[] }>();
 	/** Lo que se está eligiendo para enviar en un chat. */
-	/** Para qué bot se está encendiendo el modo rápido. */
-	joining = $state.raw<string>();
+	/** Para qué bot y qué canal se está entrando en una cuenta del negocio. */
+	joining = $state.raw<{ bot: string; channel: Web }>();
 	sending = $state.raw<{ what: 'producto' | 'contacto'; to: string }>();
 
 	/** Pasa a otro negocio, con lo de este ya guardado. */

@@ -174,7 +174,7 @@
 						{@const who = crm.contact(one.contact)}
 						<li>
 							<button type="button" onclick={() => shell.show(one.order ? { pedido: one.order } : { venta: one.deal! })}>
-								<Face who="cliente" name={who?.name ?? ''} size={34} />
+								<Face who="cliente" of={who?.id} name={who?.name ?? ''} size={34} />
 								<span class="what"><strong class="cut">{placeOf(who)}</strong><span class="quiet cut">{one.by === 'yo' ? 'La atendiste tú' : `La atendió ${crm.nameOf(one.by)}`}</span></span>
 								<span class="sum figures"><strong>{brief(one.amount)}</strong><span class="quiet">{dayOf(one.at)}</span></span>
 							</button>

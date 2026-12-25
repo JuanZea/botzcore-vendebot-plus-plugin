@@ -62,7 +62,7 @@
 			<p>{plural(got.people.length, 'persona', 'personas')}, {got.open.length ? `${plural(got.open.length, 'venta abierta', 'ventas abiertas')} por ${brief(got.open.reduce((sum, one) => sum + one.amount, 0))}` : 'ninguna venta abierta'}{got.won ? ` y ${brief(got.won)} ya vendidos` : ''}.</p>
 			<ul>
 				{#each got.people as who (who.id)}
-					<li><button type="button" onclick={() => shell.show({ contacto: who.id })}><Face who="cliente" name={who.name} size={32} /><span class="what"><strong class="cut">{who.name}</strong><span class="quiet cut">{who.company || who.channel}</span></span><ChannelMark channel={who.channel} size={18} /></button></li>
+					<li><button type="button" onclick={() => shell.show({ contacto: who.id })}><Face who="cliente" of={who.id} name={who.name} size={32} /><span class="what"><strong class="cut">{who.name}</strong><span class="quiet cut">{who.company || who.channel}</span></span><ChannelMark channel={who.channel} size={18} /></button></li>
 				{/each}
 			</ul>
 		{:else}<p class="quiet">Aún nadie. En la ficha de un contacto puedes decir qué campaña lo trajo.</p>{/if}

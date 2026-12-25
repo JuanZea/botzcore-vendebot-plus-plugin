@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { firstOf } from '../crm/said';
 	import { at } from '../shell/route.svelte';
 	import X from '@lucide/svelte/icons/x';
 	import { crm } from '../crm/crm.svelte';
@@ -12,12 +13,12 @@
 	let { about, onremove }: { about: About; onremove?: (id: string) => void } = $props();
 	const fits = 3;
 	const contact = $derived(crm.contact(about.contact));
-	const by = (who: string) => (who === 'cliente' ? about.name.split(' ')[0] : crm.nameOf(who));
+	const by = (who: string) => (who === 'cliente' ? firstOf(about.name) : crm.nameOf(who));
 	const href = $derived(at(`/conversaciones?con=${about.contact}${about.said[0] ? `&en=${about.said[0].id}` : ''}`));
 </script>
 
 {#snippet card()}
-	<span class="who"><Face who="cliente" name={about.name} size={28} /><span class="names"><strong class="cut">{about.name}</strong>{#if contact?.company}<span class="quiet cut">{contact.company}</span>{/if}</span>{#if contact}<ChannelMark channel={contact.channel} size={18} />{/if}</span>
+	<span class="who"><Face who="cliente" of={about.contact} name={about.name} size={28} /><span class="names"><strong class="cut">{about.name}</strong>{#if contact?.company}<span class="quiet cut">{contact.company}</span>{/if}</span>{#if contact}<ChannelMark channel={contact.channel} size={18} />{/if}</span>
 {/snippet}
 {#snippet line(one: About['said'][number])}<span class="cited"><b>{by(one.by)}</b> <Gist {one} /></span>{/snippet}
 

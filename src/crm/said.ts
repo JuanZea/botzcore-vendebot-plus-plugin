@@ -42,3 +42,6 @@ export function dayOf(at: number): string {
 	const days = daysTo(at);
 	return days === 0 ? 'Hoy' : days === -1 ? 'Ayer' : long.format(at);
 }
+
+/** Cómo se llama a alguien al hablar de él: por su primer nombre o, si solo se sabe su número, por el número entero. */
+export const firstOf = (name: string) => (/^[+(]?\d/.test(name.trim()) ? name : name.split(' ')[0]);

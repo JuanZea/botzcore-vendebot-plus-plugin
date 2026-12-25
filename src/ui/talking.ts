@@ -43,8 +43,8 @@ export function optionsOf(contact: Contact, opened: boolean): Option[][] {
 			{ value: 'venta', label: 'Nueva venta', icon: BadgeDollarSign },
 			{ value: 'pedido', label: crm.trade.order.fresh, icon: signOf[crm.trade.value] },
 			...(crm.data.bots.length ? [{ value: 'programar', label: 'Programar seguimiento', icon: CalendarClock }, { value: 'equipo', label: 'Comentar con el equipo', icon: Team }] : []),
-			...(said && way?.link.inside && !way.bot.paused && talk?.older !== false && !crm.recalling(contact.id) ? [{ value: 'historial', label: 'Traer el historial', icon: History }] : []),
-			...(way?.link.inside ? [{ value: 'navegador', label: `Ver en el navegador de ${way.bot.name}`, icon: AppWindow }] : [])
+			...(said && contact.channel === 'WhatsApp' && way?.link.inside && !way.bot.paused && talk?.older !== false && !crm.recalling(contact.id) ? [{ value: 'historial', label: 'Traer el historial', icon: History }] : []),
+			...(way?.link.inside ? [{ value: 'navegador', label: `Ver ${contact.channel} en directo`, icon: AppWindow }] : [])
 		],
 		[...(said ? [{ value: 'vaciar', label: 'Vaciar chat', icon: CircleMinus, danger: true }] : []), { value: 'eliminar', label: 'Eliminar chat', icon: Trash, danger: true }]
 	];

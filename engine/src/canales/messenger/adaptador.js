@@ -6,7 +6,7 @@
 ({
 	name: 'Messenger',
 	origins: ['https://www.facebook.com'],
-	loginPath: /^\/(?:login(?:\.php)?|checkpoint)(?:\/|$)/,
+	loginPath: /^\/(?:login(?:\.php)?|checkpoint|two_step_verification|two_factor|recover)(?:\/|$)/,
 	inboxPath: /^\/messages(?:\/(?:e2ee\/)?t\/[^/]+)?\/?$/,
 	loginOrigins: ['https://www.facebook.com', 'https://www.messenger.com'],
 	threadPath: /^\/messages\/(?:e2ee\/)?t\/([^/]+)\/?$/,
@@ -37,7 +37,7 @@
 	// voz»). Lo que escribió el negocio empieza por «Tú:» (en inglés, «You:»).
 	previewOf: (row) => row.querySelectorAll('span[dir="auto"]')[1]?.textContent ?? '',
 	ownPreview: /^(?:tú|you)\s*:/i,
-	avatar: ['[data-testid="avatar"] img', 'img[alt]', 'img'],
+	avatar: ['[data-testid="avatar"] img', 'img[alt]', 'img', 'svg image'],
 	pane: ['[role="main"][aria-label="Conversación"], [role="main"][aria-label="Conversation"]', '[role="main"]', 'main'],
 	header: ['[data-testid="conversation-header"]', '[role="banner"]', 'header'],
 	// El chat abierto dice con quién es en la etiqueta de su historial.

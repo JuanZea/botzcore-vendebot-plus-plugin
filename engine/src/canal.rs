@@ -25,12 +25,15 @@ pub enum Order<'a> {
     State,
     Chats,
     Read { name: &'a str, most: u64 },
+    Face { name: &'a str },
     Send { name: &'a str, text: &'a str, photo: Option<Photo<'a>>, dry: bool },
     Publish { listing: Value, dry: bool },
 }
 
 pub enum Photo<'a> {
     Local(&'a str),
+    /// Una que se adjuntó, en base64.
+    Given(&'a str),
     Web(Url),
 }
 
@@ -53,16 +56,22 @@ impl Canal {
             "state" => Order::State,
             "chats" => Order::Chats,
             "read" => Order::Read { name: chat()?, most: said["most"].as_u64().unwrap_or(12).clamp(1, 60) },
+            "face" => Order::Face { name: chat()? },
             "send" => {
                 let name = chat()?;
                 let text = match said.get("text").filter(|text| !text.is_null()) {
                     Some(text) => text.as_str().ok_or("El mensaje debe ser texto.")?.trim(),
                     None => "",
                 };
+                let given = match said.get("file").filter(|value| value.is_object()) {
+                    Some(file) if matches!(file["type"].as_str(), Some("image/jpeg")) => Some(file["data"].as_str().filter(|data| !data.is_empty()).ok_or("Ese archivo no llegó entero.")?),
+                    Some(_) => return Err("Por este canal solo se puede mandar texto y fotos.".into()),
+                    None => None,
+                };
                 let photo = match (said.get("photo").filter(|value| !value.is_null()), said.get("image").filter(|value| !value.is_null())) {
                     (Some(photo), _) => Some(Photo::Local(photo.as_str().ok_or("Falta el nombre de la foto del producto.")?)),
                     (None, Some(image)) => Some(Photo::Web(photo_url(image)?)),
-                    (None, None) => None,
+                    (None, None) => given.map(Photo::Given),
                 };
                 if (text.is_empty() && photo.is_none()) || text.chars().count() > 4000 {
                     return Err("Eso no se puede mandar: o no dice nada, o es demasiado largo.".into());
@@ -91,14 +100,18 @@ impl Canal {
         match order {
             Order::State => Ok(json!({ "state": self.state(browser).await? })),
             Order::Chats => Ok(json!({ "chats": self.settled(browser, "chats", &Value::Null).await? })),
+            Order::Face { name } => {
+                let found = self.settled(browser, "face", &json!({ "name": name })).await?;
+                let photo = crate::whatsapp::pictured(browser, &found["face"]).await;
+                Ok(json!({ "there": found["there"], "photo": photo }))
+            }
             Order::Read { name, most } => {
                 let args = self.open(browser, name, most).await?;
                 let mut chat = self.view(browser, &args).await?;
-                if let (Some(x), Some(y), Some(width), Some(height)) = (chat["face"]["x"].as_f64(), chat["face"]["y"].as_f64(), chat["face"]["width"].as_f64(), chat["face"]["height"].as_f64())
-                    && active_tab(browser).as_ref().is_some_and(|tab| tab["id"] == args["tab"])
-                    && let Ok(photo) = browser.clip(x, y, width, height).await
+                if active_tab(browser).as_ref().is_some_and(|tab| tab["id"] == args["tab"])
+                    && let Some(photo) = crate::whatsapp::pictured(browser, &chat["face"]).await
                 {
-                    chat["photo"] = json!(format!("data:image/jpeg;base64,{photo}"));
+                    chat["photo"] = json!(photo);
                 }
                 if let Some(chat) = chat.as_object_mut() {
                     for field in ["box", "face", "files", "preview"] {
@@ -111,6 +124,7 @@ impl Canal {
                 writable(browser)?;
                 let photo = match photo {
                     Some(Photo::Local(name)) => Some(fotos::found(folder, profile, name)?),
+                    Some(Photo::Given(data)) => Some(data.to_owned()),
                     Some(Photo::Web(url)) => Some(browser.fetched(url.as_str()).await?),
                     None => None,
                 };

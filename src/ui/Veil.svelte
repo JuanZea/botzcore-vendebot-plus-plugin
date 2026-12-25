@@ -12,11 +12,6 @@
 	let { bot, now }: { bot: Bot; now: { does: Chore['does']; words: string; mood: NonNullable<ReturnType<typeof crm.doingOf>>['mood']; since: number } } = $props();
 
 	const notes: Partial<Record<Chore['does'], string>> = {
-		revisar: 'Copia lo nuevo de los chats que elegiste.',
-		listar: 'Solo mira la lista. No abre ningún chat.',
-		historial: 'Sube por la conversación y copia lo de antes.',
-		entrar: 'Prepara la página para que entres.',
-		enviar: 'Escribe el mensaje y comprueba que salga.',
 		publicar: 'Prepara la publicación y la sube.'
 	};
 	let nudged = $state(0);

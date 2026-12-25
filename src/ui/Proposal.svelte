@@ -2,7 +2,7 @@
 	import { ago, Button } from '@botzcore/ui';
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
 	import { crm } from '../crm/crm.svelte';
-	import { due, moment, money } from '../crm/said';
+	import { due, moment, money, firstOf } from '../crm/said';
 	import { outletOf, placeOf, stageName, totalOf, type Proposal } from '../crm/types';
 	import ChannelMark from './ChannelMark.svelte';
 	import Face from './Face.svelte';
@@ -48,7 +48,7 @@
 
 		{#if proposal.does === 'mensaje'}
 			<label class="draft">
-				<span class="quiet">Mensaje para {contact?.name.split(' ')[0]}. Puedes cambiarlo antes de aprobar.</span>
+				<span class="quiet">Mensaje para {firstOf(contact?.name ?? 'un cliente')}. Puedes cambiarlo antes de aprobar.</span>
 				<textarea class="settings-input" rows="2" bind:value={proposal.draft}></textarea>
 			</label>
 		{:else if proposal.does === 'mover'}

@@ -116,11 +116,11 @@
 								{#if !beside}<Button size="small" icon={ChevronLeft} label="Chat" onclick={() => see()} />{/if}
 								<Face who={seen.id} size={28} live />
 								{#if open.bots.length > 1}
-									<Select value={seen.id} options={crm.data.bots.filter((one) => open.bots.includes(one.id)).map((one) => ({ value: one.id, label: `Navegador de ${one.name}` }))} label="Qué navegador se ve" onchange={see} />
-								{:else}<h2 class="part-title cut">Navegador de {seen.name}</h2>{/if}
+									<Select value={seen.id} options={crm.data.bots.filter((one) => open.bots.includes(one.id)).map((one) => ({ value: one.id, label: `Lo que ve ${one.name}` }))} label="De qué bot" onchange={see} />
+								{:else}<h2 class="part-title cut">Lo que ve {seen.name}</h2>{/if}
 								<span class="gap"></span>
 								<a class="tool" href={at(`/bots/navegador?bot=${seen.id}&en=${crm.screenOf(seen.id)?.channel ?? ''}`)} aria-label="Abrirlo entero, con sus ajustes" title="Abrirlo entero, con sus ajustes"><Maximize size={16} strokeWidth={1.75} /></a>
-								{#if beside}<button type="button" class="tool" aria-label="Cerrar el navegador" title="Cerrar el navegador" onclick={() => see()}><X size={17} strokeWidth={1.75} /></button>{/if}
+								{#if beside}<button type="button" class="tool" aria-label="Cerrar" title="Cerrar" onclick={() => see()}><X size={17} strokeWidth={1.75} /></button>{/if}
 							{/snippet}
 						</Browser>
 					</div></div>

@@ -90,7 +90,7 @@
 								{#if who}
 									<li data-talk={who.id}>
 										<a href={at(`/conversaciones?con=${who.id}`)} class={{ current: open === who, unread }} aria-current={open === who ? 'true' : undefined}>
-											<span class="who"><Face who="cliente" name={who.name} size={48} /><span class="from"><ChannelMark channel={who.channel} size={18} /></span></span>
+											<span class="who"><Face who="cliente" of={who.id} name={who.name} size={48} /><span class="from"><ChannelMark channel={who.channel} size={18} /></span></span>
 											<span class="what">
 												<span class="top"><span class="name cut">{who.name}</span>{#if last}<time datetime={new Date(last.at).toISOString()}>{ago(last.at, Date.now()).replace('hace ', '')}</time>{/if}</span>
 												<span class="under">

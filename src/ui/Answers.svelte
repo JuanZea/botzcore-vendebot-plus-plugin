@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { firstOf } from '../crm/said';
 	import { Menu, Portal } from '@ark-ui/svelte';
 	import Check from '@lucide/svelte/icons/check';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
@@ -37,7 +38,7 @@
 		<Menu.Positioner>
 			<Menu.Content class="floating menu-list answers-menu" aria-label="Quién contesta">
 				<Menu.RadioItemGroup value={who} onValueChange={({ value }) => onpick(value)}>
-					<Menu.ItemGroupLabel class="menu-label">Quién le contesta a {name.split(' ')[0]}</Menu.ItemGroupLabel>
+					<Menu.ItemGroupLabel class="menu-label">Quién le contesta a {firstOf(name)}</Menu.ItemGroupLabel>
 					{@render row('yo', 'Tú', 'Ningún bot escribe en este chat')}
 					{#if crm.data.bots.length}<hr class="menu-rule" />{/if}
 					{#each crm.data.bots as one (one.id)}

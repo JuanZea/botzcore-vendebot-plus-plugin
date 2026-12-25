@@ -34,7 +34,7 @@
 </script>
 
 <header class="file-head person-head">
-	<Face who="cliente" name={contact.name} size={shell.phone.current ? 96 : 40} />
+	<Face who="cliente" of={contact.id} name={contact.name} size={shell.phone.current ? 96 : 40} />
 	<div class="file-name named">
 		<h2>{contact.name}</h2>
 		<p class="quiet">{contact.company}</p>

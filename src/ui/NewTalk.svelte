@@ -28,7 +28,7 @@
 		{#each people as one (one.id)}
 			<li>
 				<button type="button" onclick={() => pick(one.id)}>
-					<Face who="cliente" name={one.name} size={40} />
+					<Face who="cliente" of={one.id} name={one.name} size={40} />
 					<span><strong class="cut">{one.name}</strong><span class="quiet cut">{[one.company, one.channel].filter(Boolean).join(' · ')}</span></span>
 				</button>
 			</li>

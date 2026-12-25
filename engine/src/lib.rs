@@ -13,12 +13,14 @@
 //!   harvest {profile}             lo que vende la tienda que se ve, y quién es (harvest.js)
 //!   selection {profile}           el texto seleccionado
 //!   close {profile}               lo cierra
+//!   forget {profile}              lo cierra y borra su sesión de este equipo
 //!   sound {profile, on}           que se oiga o no lo que suena en él, por los altavoces de esta máquina
 //!   wa.state {profile}            abre WhatsApp Web en él y dice cómo está su cuenta (whatsapp.rs, para el plugin WhatsApp)
 //!   wa.chats {profile}            los chats que se ven en su lista, con cuántos mensajes sin leer
 //!   wa.read {profile, chat, most} abre ese chat y da sus últimos mensajes
 //!   part {profile, key, data, first} un trozo de un archivo en base64: entre equipos, la línea de botzcore corta a quien diga más de 1 MB
 //!   wa.react {profile, chat, id, emoji} reacciona a ese mensaje; con la misma reacción otra vez, la quita
+//!   wa.face / ms.face / ig.face / mp.face {profile, chat} la foto de ese chat en la lista, sin abrirlo: `there`, si se ve, y `photo`, si tiene una
 //!   wa.past {profile, chat, most} sube por ese chat y da los que había antes, hasta `most` más
 //!   wa.send {profile, chat, text} escribe eso en ese chat y lo manda (`dry`: lo escribe y lo borra, sin mandarlo);
 //!                                 con `image`, manda esa foto de la web, con el texto de pie; con `file: {name, type,
@@ -26,7 +28,7 @@
 //!   ms.state / ig.state / mp.state {profile} abre la bandeja al arrancar y da `loading`, `login`, `ready` o `away`
 //!   ms.chats / ig.chats / mp.chats {profile} los chats que se ven en la lista, con sus mensajes sin leer
 //!   ms.read / ig.read / mp.read {profile, chat, most?} abre ese chat y da sus últimos mensajes
-//!   ms.send / ig.send / mp.send {profile, chat, text?, image?, photo?, dry?} prueba el envío y borra lo preparado;
+//!   ms.send / ig.send / mp.send {profile, chat, text?, image?, photo?, file?, dry?} prueba el envío y borra lo preparado;
 //!                                 el plugin pide la aprobación o comprueba el permiso automático antes de pasar `dry: false`
 //!   mp.publish {profile, listing: {title, price, description, category?, condition?, photos}, dry?}
 //!                                 rellena el formulario y devuelve `published` y `filled`; solo pulsa Publicar con `dry: false`
@@ -58,7 +60,7 @@ use guard::Guard;
 
 /// Cuántos navegadores abiertos a la vez en una máquina: el de cada negocio y el de cada bot que se esté usando. Al
 /// llegar al tope se cierra el que más lleva sin usarse, si nadie lo mira: sus sesiones quedan.
-const MOST: usize = 4;
+const MOST: usize = 6;
 
 struct App {
     folder: PathBuf,
@@ -70,8 +72,8 @@ struct App {
     sounds: std::sync::Mutex<HashMap<String, bool>>,
     /// Qué bots se pusieron a usar el suyo, para que Vendebot se lo enseñe a su persona (`hands.seen`).
     acts: std::sync::Mutex<Acts>,
-    /// Lo que se hace en la página de un canal, de una cosa en una.
-    channel: Mutex<()>,
+    /// Lo que se hace en la página de un canal, de una cosa en una. Cada sesión va por su lado: leer Facebook no hace esperar a WhatsApp.
+    channels: std::sync::Mutex<HashMap<String, Arc<Mutex<()>>>>,
     /// El archivo que está llegando a trozos, para mandarlo: solo el último, y se va al mandarlo.
     coming: std::sync::Mutex<(String, String)>,
 }
@@ -118,6 +120,24 @@ impl App {
         let browser = Browser::launch(browser::home(&self.folder, profile), self.guard.clone(), sound).await?;
         open.insert(profile.to_owned(), browser.clone());
         Ok(browser)
+    }
+
+    /// El turno de una sesión: dos cosas a la vez en la misma página se pisarían.
+    fn lane(&self, profile: &str) -> Arc<Mutex<()>> {
+        self.channels.lock().unwrap_or_else(std::sync::PoisonError::into_inner).entry(profile.to_owned()).or_default().clone()
+    }
+
+    /// Lo que se pide, con su archivo dentro si llegó a trozos (`part`).
+    fn whole(&self, said: &Value) -> Result<Value, String> {
+        let mut said = said.clone();
+        if let Some(key) = said["file"]["key"].as_str().map(String::from) {
+            let came = std::mem::take(&mut *self.coming.lock().unwrap_or_else(std::sync::PoisonError::into_inner));
+            if came.0 != key || came.1.is_empty() {
+                return Err("Ese archivo no llegó entero.".into());
+            }
+            said["file"]["data"] = json!(came.1);
+        }
+        Ok(said)
     }
 
     async fn does(&self, said: &Value) -> Result<Value, String> {
@@ -203,6 +223,20 @@ impl App {
             said["allowed"] = json!(self.lets(profile));
             return Ok(said);
         }
+        // Cierra la sesión de verdad: el navegador, y lo que guardaba en este equipo.
+        if does == "forget" {
+            if let Some(browser) = self.open.lock().await.remove(profile) {
+                browser.close().await;
+            }
+            let home = browser::home(&self.folder, profile);
+            for _ in 0..24 {
+                if !home.exists() || std::fs::remove_dir_all(&home).is_ok() {
+                    return Ok(json!({ "closed": true }));
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+            }
+            return Err("No se pudo borrar la sesión de este equipo. Inténtalo otra vez.".into());
+        }
         // Un archivo, a trozos: se junta aquí hasta que se manda.
         if does == "part" {
             let (key, data) = (said["key"].as_str().unwrap_or_default(), said["data"].as_str().unwrap_or_default());
@@ -221,7 +255,8 @@ impl App {
             let browser = self.opened(profile).await?;
             let chat = said["chat"].as_str().unwrap_or_default();
             // De una en una: dos cosas a la vez en la misma página se pisarían (abrir un chat mientras se escribe en otro).
-            let _one = self.channel.lock().await;
+            let lane = self.lane(profile);
+            let _one = lane.lock().await;
             return Ok(match asked {
                 "state" => json!({ "state": whatsapp::state(&browser).await? }),
                 "chats" => json!({ "chats": whatsapp::chats(&browser).await? }),
@@ -229,17 +264,11 @@ impl App {
                 // Una foto, por su dirección en la web (con su pie, si lo lleva), o un mensaje.
                 // O la foto de un producto que está en este equipo, por el nombre del producto (fotos.rs).
                 "react" => whatsapp::react(&browser, chat, said["id"].as_str().unwrap_or_default(), said["emoji"].as_str().unwrap_or_default()).await?,
+                "face" => whatsapp::face(&browser, chat).await?,
                 "past" => json!({ "chat": whatsapp::past(&browser, chat, said["most"].as_u64().unwrap_or(50)).await? }),
                 "send" if said["file"].is_object() => {
-                    let mut file = said["file"].clone();
-                    if let Some(key) = file["key"].as_str().map(String::from) {
-                        let came = std::mem::take(&mut *self.coming.lock().unwrap_or_else(std::sync::PoisonError::into_inner));
-                        if came.0 != key || came.1.is_empty() {
-                            return Err("Ese archivo no llegó entero.".into());
-                        }
-                        file["data"] = json!(came.1);
-                    }
-                    whatsapp::attached(&browser, chat, &file, said["text"].as_str().unwrap_or_default(), said["dry"] == true).await?
+                    let whole = self.whole(said)?;
+                    whatsapp::attached(&browser, chat, &whole["file"], said["text"].as_str().unwrap_or_default(), said["dry"] == true).await?
                 }
                 "send" => match (said["photo"].as_str(), said["image"].as_str()) {
                     (Some(photo), _) => {
@@ -255,8 +284,10 @@ impl App {
         if let Some((prefix, action)) = does.split_once('.')
             && let Some(canal) = canal::Canal::named(prefix)
         {
-            let order = canal.order(action, said)?;
-            let _one = self.channel.lock().await;
+            let whole = self.whole(said)?;
+            let order = canal.order(action, &whole)?;
+            let lane = self.lane(profile);
+            let _one = lane.lock().await;
             let browser = self.opened(profile).await?;
             return canal.run(&browser, &self.folder, profile, order).await;
         }
@@ -443,7 +474,7 @@ async fn run() {
     let folder = std::env::var_os("BOTZCORE_PLUGIN_FOLDER").map_or_else(|| PathBuf::from("."), PathBuf::from);
     let allowed = std::sync::Mutex::new(hands::allowed(&folder));
     let sounds = std::sync::Mutex::new(hands::sounds(&folder));
-    let app = Arc::new(App { folder, guard: Arc::default(), open: Mutex::default(), allowed, sounds, acts: Default::default(), channel: Mutex::default(), coming: Default::default() });
+    let app = Arc::new(App { folder, guard: Arc::default(), open: Mutex::default(), allowed, sounds, acts: Default::default(), channels: Default::default(), coming: Default::default() });
     // La puerta por la que un bot lo manejaría desde su terminal: en Plus no se usa, y solo se abre al probarlo.
     if std::env::var_os("NAVEGADOR_PRUEBAS").is_some() {
         tokio::spawn(hands::serve(app.clone()));

@@ -9,7 +9,7 @@
 	import { plain } from './plain';
 
 	// Por dónde empieza un bot en un canal, y qué chats puede abrir. Abrir uno lo marca como leído, y la cuenta puede ser la personal: por
-	// eso no abre ninguno hasta que la persona lo diga aquí. Para elegir entre lo pendiente, el bot trae la lista sin abrir nada.
+	// eso no abre ninguno hasta que la persona lo diga aquí. Para elegir entre lo pendiente, se trae la lista sin abrir nada.
 	let { bot, link, name, onclose }: { bot: Bot; link: Link; /** Cómo se llama el canal. */ name: string; /** Al terminar, o al dejarlo como estaba. */ onclose?: () => void } = $props();
 
 	const had = untrack(() => link.reads);
@@ -19,7 +19,7 @@
 	const id = $props.id();
 
 	const ways = $derived([
-		{ value: 'nuevos', label: 'Empezar desde ahora', about: link.quick?.on ? 'Abre lo que escriban desde ahora los números sin guardar y los clientes que ya están aquí. A quien tengas guardado en tu agenda no lo abre: te lo enseña para que decidas.' : `Lee lo que llegue a partir de este momento. ${bot.name} decide quién parece cliente: en una cuenta personal podría abrir algún chat tuyo.` },
+		{ value: 'nuevos', label: 'Empezar desde ahora', about: link.channel === 'WhatsApp' ? 'Abre lo que escriban desde ahora los números sin guardar y los clientes que ya están aquí. A quien tengas guardado en tu agenda no lo abre: te lo enseña para que decidas.' : `Abre todo lo que llegue desde ahora: en ${name} no se distingue a un cliente de alguien que conoces. Si es tu cuenta personal, elige mejor los chats.` },
 		{ value: 'elegidos', label: 'Solo los chats que yo elija', about: 'No abre ningún otro, ni siquiera si llega algo nuevo. Es lo mejor para una cuenta personal.' }
 	] as const);
 	const pending = $derived(link.pending?.chats ?? []);
@@ -64,14 +64,14 @@
 		<legend>{what === 'elegidos' ? 'Qué chats abre' : 'Chats pendientes que también quieres traer'}</legend>
 		{#if !link.pending}
 			<div class="bring">
-				<p class="quiet">{bot.name} mira la lista de {name} y te dice quién tiene mensajes sin leer. No abre ningún chat.</p>
-				<Button size="small" look="bordered" icon={List} label="Ver los pendientes" disabled={bot.paused || crm.holds(bot.id)} onclick={() => crm.list(bot.id, link.channel)} />
+				<p class="quiet">Mira la lista de {name} y te dice quién tiene mensajes sin leer. No abre ningún chat.</p>
+				<Button size="small" look="bordered" icon={List} label="Ver los pendientes" disabled={bot.paused} onclick={() => crm.list(bot.id, link.channel)} />
 			</div>
 		{:else}
 			<div class="top">
 				<p class="quiet">{pending.length ? `${pending.length === 1 ? 'Un chat' : `${pending.length} chats`} sin leer, vistos ${ago(link.pending.at, crm.now)}.` : 'No hay chats sin leer.'}</p>
 				{#if pending.length > 1}<Button size="small" label={every ? 'Quitar todos' : 'Marcar todos'} onclick={all} />{/if}
-				<Button size="small" label="Volver a mirar" disabled={bot.paused || crm.holds(bot.id)} onclick={() => crm.list(bot.id, link.channel)} />
+				<Button size="small" label="Volver a mirar" disabled={bot.paused} onclick={() => crm.list(bot.id, link.channel)} />
 			</div>
 			{#if pending.length}
 				<ul class="pending">

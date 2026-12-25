@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { firstOf } from '../crm/said';
 	import { at } from '../shell/route.svelte';
 	import { ago } from '@botzcore/ui';
 	import { crm } from '../crm/crm.svelte';
@@ -19,7 +20,7 @@
 			<Face who={event.by} name={client} size={22} />
 			<div>
 				<p class="head">
-					<strong>{event.by === 'cliente' ? client.split(' ')[0] : crm.nameOf(event.by)}</strong>
+					<strong>{event.by === 'cliente' ? firstOf(client) : crm.nameOf(event.by)}</strong>
 					{#if named && deal}<button type="button" class="lead-to cut" onclick={() => shell.show({ venta: deal.id })}>{deal.title}</button>
 					{:else if named && contact}<a class="lead-to cut" href={at(`/conversaciones?con=${contact.id}`)}>{placeOf(contact)}</a>{/if}
 					<time datetime={new Date(event.at).toISOString()}>{ago(event.at, Date.now())}</time>

@@ -94,6 +94,25 @@ async fn open(browser: &Browser, name: &str) -> Result<(), String> {
     Err("No se pudo abrir ese chat en WhatsApp.".into())
 }
 
+/// La foto que hay en ese recuadro de la página, como imagen que cabe en cualquier sitio. Nada, si no hay recuadro.
+pub async fn pictured(browser: &Browser, face: &Value) -> Option<String> {
+    let (x, y, width, height) = (face["x"].as_f64()?, face["y"].as_f64()?, face["width"].as_f64()?, face["height"].as_f64()?);
+    browser.clip(x, y, width, height).await.ok().map(|image| format!("data:image/jpeg;base64,{image}"))
+}
+
+/// La foto de un chat, sacada de su fila en la lista: no lo abre, así que no lo da por leído. `there`, si la fila está a la vista.
+pub async fn face(browser: &Browser, name: &str) -> Result<Value, String> {
+    if browser.evaluated(&called(ROW, &json!(name))).await?.is_null() {
+        return Ok(json!({ "there": false }));
+    }
+    // Pedirla la trae a la vista: se mira otra vez cuando dejó de moverse.
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    let row = browser.evaluated(&called(ROW, &json!(name))).await?;
+    let photo = pictured(browser, &row["face"]).await;
+    browser.evaluated(&called(LIST, &json!("top"))).await?;
+    Ok(json!({ "there": !row.is_null(), "photo": photo }))
+}
+
 /// Un chat, abierto para eso: si es un grupo, y sus últimos mensajes.
 pub async fn read(browser: &Browser, name: &str, most: u64) -> Result<Value, String> {
     open(browser, name).await?;
@@ -116,10 +135,7 @@ pub async fn read(browser: &Browser, name: &str, most: u64) -> Result<Value, Str
     // que cabe en cualquier sitio.
     let row = browser.evaluated(&called(ROW, &json!(name))).await.unwrap_or_default();
     let face = if row["face"].is_object() { &row["face"] } else { &chat["face"] };
-    let photo = match (face["x"].as_f64(), face["y"].as_f64(), face["width"].as_f64(), face["height"].as_f64()) {
-        (Some(x), Some(y), Some(width), Some(height)) => browser.clip(x, y, width, height).await.ok().map(|image| format!("data:image/jpeg;base64,{image}")),
-        _ => None,
-    };
+    let photo = pictured(browser, face).await;
     if let Some(chat) = chat.as_object_mut() {
         chat.remove("box");
         chat.remove("face");

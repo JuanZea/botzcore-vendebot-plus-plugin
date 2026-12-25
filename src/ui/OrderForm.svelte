@@ -6,7 +6,7 @@
 	import Plus from '@lucide/svelte/icons/plus';
 	import { untrack } from 'svelte';
 	import { crm } from '../crm/crm.svelte';
-	import { money } from '../crm/said';
+	import { money, firstOf } from '../crm/said';
 	import { totalOf, type Item } from '../crm/types';
 	import { plain } from './plain';
 	import { shell } from './shell.svelte';
@@ -118,7 +118,7 @@
 		</div>
 		</TextField>
 		<div class="pair">
-			<TextField label={crm.trade.value === 'citas' || what === 'mesa' ? 'Día' : `${words.when} (opcional)`} group problem={tried ? wrong.when : clash ? `${by} ya tiene a ${crm.contact(clash.contact)?.name.split(' ')[0]} a esa hora.` : undefined}><div class="when"><input class="settings-input" type="date" aria-label="Día" bind:value={day} />{#if crm.trade.timed}<input class="settings-input" type="time" step="900" aria-label="Hora" bind:value={time} />{/if}</div></TextField>
+			<TextField label={crm.trade.value === 'citas' || what === 'mesa' ? 'Día' : `${words.when} (opcional)`} group problem={tried ? wrong.when : clash ? `${by} ya tiene a ${firstOf(crm.contact(clash.contact)?.name ?? 'otro cliente')} a esa hora.` : undefined}><div class="when"><input class="settings-input" type="date" aria-label="Día" bind:value={day} />{#if crm.trade.timed}<input class="settings-input" type="time" step="900" aria-label="Hora" bind:value={time} />{/if}</div></TextField>
 			{#if staff.length}<TextField label="Quién atiende" group><Select bind:value={by} options={staff.map((one) => ({ value: one, label: one }))} label="Quién atiende" /></TextField>{/if}
 			{#if what === 'mesa'}<TextField label="Cuántos vienen"><input class="settings-input figures" inputmode="numeric" maxlength="3" bind:value={seats} /></TextField>{/if}
 			<TextField label="Nota (opcional)"><input class="settings-input" bind:value={note} maxlength="200" autocomplete="off" /></TextField>

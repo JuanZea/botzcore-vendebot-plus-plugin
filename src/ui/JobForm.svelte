@@ -2,7 +2,7 @@
 	import { Button, Modal, Select, TextField, ToggleRow } from '@botzcore/ui';
 	import { untrack } from 'svelte';
 	import { crm } from '../crm/crm.svelte';
-	import { moment } from '../crm/said';
+	import { moment, firstOf } from '../crm/said';
 	import { rhythms, type Rhythm } from '../crm/types';
 	import { shell } from './shell.svelte';
 
@@ -43,7 +43,7 @@
 			const at = editing && editing.at > Date.now() ? new Date(editing.at) : tomorrow;
 			bot = editing?.bot ?? crm.data.bots.find((one) => one.id === asked.bot)?.id ?? crm.data.bots[0]?.id ?? '';
 			contact = editing?.contact ?? asked.contact;
-			task = editing?.task ?? (about ? `Pregúntale a ${about.name.split(' ')[0]} ` : '');
+			task = editing?.task ?? (about ? `Pregúntale a ${firstOf(about.name)} ` : '');
 			rhythm = editing?.rhythm ?? 'once';
 			day = dayIn(at);
 			time = timeIn(at);

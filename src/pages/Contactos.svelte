@@ -65,7 +65,7 @@
 						<tr class:current={shell.contact === contact.id}>
 							<td>
 								<div class="who">
-									<Face who="cliente" name={contact.name} size={32} />
+									<Face who="cliente" of={contact.id} name={contact.name} size={32} />
 									<div class="named">
 										<button type="button" class="cut" onclick={() => shell.show({ contacto: contact.id })}>{contact.name}</button>
 										<span class="quiet cut">{contact.company}</span>

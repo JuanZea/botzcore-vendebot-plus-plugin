@@ -10,7 +10,7 @@
 
 	// La pantalla de un bot con lo que se hace con ella: ver en qué está, tomarla y devolverla; y si falta entrar con la cuenta en la página
 	// que lleva, hacerlo ahí mismo.
-	type Site = { name: string; url: string; /** Cómo se entra. */ enter: string; /** Si ya se entró. */ inside: boolean; /** Si se detuvo a media lectura. */ hold?: boolean; seen?: number; trouble?: string; looking: boolean; /** Mira si ya se entró. */ check: () => void };
+	type Site = { name: string; url: string; /** Cómo se entra. */ enter: string; /** Si ya se entró. */ inside: boolean; seen?: number; trouble?: string; looking: boolean; /** Mira si ya se entró. */ check: () => void };
 	let { bot, site }: { bot: Bot; site: Site } = $props();
 
 	let live = $state<ReturnType<typeof Live>>();
@@ -27,7 +27,6 @@
 		if (doing) return `${doing.words}…`;
 		if (bot.paused) return `${bot.name} está en pausa.`;
 		if (site.trouble) return `No pudo leer ${site.name}: ${site.trouble}`;
-		if (site.hold) return `Se detuvo la lectura de ${site.name}.`;
 		return site.seen && site.inside ? `Leyó ${site.name} ${ago(site.seen, crm.now)}.` : 'Sin nada que hacer por ahora.';
 	});
 

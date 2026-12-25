@@ -30,7 +30,7 @@
 			<li><button type="button" onclick={() => send([{ kind: 'producto', id: one.id }])}>{#if crm.pictured}<span class="photo"><Thumb product={one} /></span>{/if}<span class="what"><strong class="cut">{one.name}</strong><span class="quiet figures">{money(one.price)}{one.stock === 0 ? ', agotado' : ''}</span></span></button></li>
 		{/each}
 		{#each people as one (one.id)}
-			<li><button type="button" onclick={() => send([{ kind: 'contacto', name: one.name, phone: one.phone }])}><Face who="cliente" name={one.name} size={40} /><span class="what"><strong class="cut">{one.name}</strong><span class="quiet cut">{one.phone}</span></span></button></li>
+			<li><button type="button" onclick={() => send([{ kind: 'contacto', name: one.name, phone: one.phone }])}><Face who="cliente" of={one.id} name={one.name} size={40} /><span class="what"><strong class="cut">{one.name}</strong><span class="quiet cut">{one.phone}</span></span></button></li>
 		{/each}
 		{#if !products.length && !people.length}<li><Blank small title={asked.trim() ? `Nada con «${asked.trim()}»` : 'No hay nada que enviar'}>Prueba con menos letras.</Blank></li>{/if}
 	</ul>

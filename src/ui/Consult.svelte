@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { firstOf } from '../crm/said';
 	import { Button, Modal, TextField } from '@botzcore/ui';
 	import { crm } from '../crm/crm.svelte';
 	import type { About as Ref } from '../crm/types';
@@ -54,7 +55,7 @@
 				{/each}
 			</div>
 		</fieldset>
-		<p class="quiet">{about?.name.split(' ')[0]} no lo verá. La respuesta queda en Equipo.</p>
+		<p class="quiet">{firstOf(about?.name ?? '')} no lo verá. La respuesta queda en Equipo.</p>
 	</form>
 	{#snippet ends()}
 		<Button label="Cancelar" onclick={shut} />

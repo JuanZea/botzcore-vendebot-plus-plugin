@@ -2,14 +2,16 @@
 	import { Avatar, Me, seedOf } from '@botzcore/ui';
 	import { mine } from '../crm/account.svelte';
 	import { crm } from '../crm/crm.svelte';
+	import { faces } from '../crm/faces.svelte';
 	import type { Mood } from '../crm/mood';
 	import MoodFace from './MoodFace.svelte';
 
-	// La cara de quien lleva o hizo algo: la de un bot, la de la persona o la inicial del cliente. Cómo está el cliente va en la
+	// La cara de quien lleva o hizo algo: la de un bot, la de la persona o la del cliente: su foto de perfil, si la tiene, o su inicial. Cómo está el cliente va en la
 	// esquina de la suya, y nunca suelto junto a la de un bot: son dos caras, y no se sabría cuál es cuál.
-	let { who, name = '', size = 24, still = true, live = false, mood }: { who: string; name?: string; size?: number; still?: boolean; /** Si se le ve lo que está haciendo: solo donde importa, que moverlos a todos cuesta. */ live?: boolean; /** Cómo está el cliente. */ mood?: Mood } = $props();
+	let { who, of, name = '', size = 24, still = true, live = false, mood }: { who: string; /** Qué cliente es, para ponerle su foto. */ of?: string; name?: string; size?: number; still?: boolean; /** Si se le ve lo que está haciendo: solo donde importa, que moverlos a todos cuesta. */ live?: boolean; /** Cómo está el cliente. */ mood?: Mood } = $props();
 	const bot = $derived(crm.bot(who));
 	const now = $derived(live && bot ? crm.doingOf(bot.id) : undefined);
+	const photo = $derived(of && !bot ? faces.of(of) : undefined);
 	/** Cada cliente, de un color suyo que sale de su nombre: se le reconoce en la lista antes de leerlo. */
 	const hue = $derived([...name].reduce((sum, one) => (sum * 31 + one.codePointAt(0)!) % 360, 7));
 </script>
@@ -20,7 +22,8 @@
 	<span class="face" title="Tú"><Me email={mine.email} {size} /></span>
 {:else}
 	<span class="client">
-		<span class="initial" style:--size="{size}px" style:--hue={hue} aria-hidden="true">{name[0]?.toUpperCase()}</span>
+		{#if photo}<img src={photo} alt="" width={size} height={size} draggable="false" />
+		{:else}<span class="initial" style:--size="{size}px" style:--hue={hue} aria-hidden="true">{name[0]?.toUpperCase()}</span>{/if}
 		{#if mood}<span class="mood" title="{mood.name}, {mood.level} %. {mood.why}"><MoodFace level={mood.level} size={Math.max(15, Math.round(size * 0.42))} /></span>{/if}
 	</span>
 {/if}
@@ -44,6 +47,11 @@
 		border: 2px solid var(--surface, var(--color-card));
 		border-radius: 50%;
 		background-color: var(--surface, var(--color-card));
+	}
+	img {
+		border-radius: 50%;
+		object-fit: cover;
+		user-select: none;
 	}
 	.initial {
 		display: grid;

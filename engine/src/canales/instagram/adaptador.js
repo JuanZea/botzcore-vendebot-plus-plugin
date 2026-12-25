@@ -1,7 +1,7 @@
 // Sin calibrar. Aquí se cambian las rutas, etiquetas y selectores de Instagram Direct.
 ({
 	name: 'Instagram',
-	loginPath: /^\/(?:accounts\/login|challenge|checkpoint)(?:\/|$)/,
+	loginPath: /^\/(?:accounts\/login|accounts\/emailsignup|challenge|checkpoint|two_factor)(?:\/|$)/,
 	inboxPath: /^\/direct\/(?:inbox|t)(?:\/|$)/,
 	threadPath: /^\/direct\/t\/([^/]+)\/?$/,
 	login: ['form input[name="password"]', 'input[autocomplete="current-password"]'],
@@ -12,7 +12,7 @@
 	unread: ['[data-testid="unread-count"]', '[aria-label*="unread" i], [aria-label*="sin leer" i], [aria-label*="no leído" i]'],
 	muted: ['[aria-label="Muted" i], [aria-label="Silenciado" i], [data-testid="muted"]'],
 	rowTime: ['time', '[data-testid="thread-timestamp"]'],
-	avatar: ['[data-testid="avatar"] img', 'img[alt]'],
+	avatar: ['[data-testid="avatar"] img', 'img[alt]', 'svg image'],
 	pane: ['[data-testid="direct-thread"]', '[aria-label="Conversation"], [aria-label="Conversación"]', 'main', '[role="main"]'],
 	header: ['[data-testid="thread-header"]', 'header', '[role="banner"]'],
 	headerName: ['[data-testid="thread-name"]', '[role="heading"], h1, h2, h3', 'span[dir="auto"]'],

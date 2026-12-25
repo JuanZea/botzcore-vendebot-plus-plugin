@@ -97,7 +97,7 @@
 					</div>
 				</Tabs.Content>
 				<Tabs.Content value="navegador" class="settings-pane">
-					<p class="settings-description">Las cuentas abiertas en el navegador de {one.name}. Lo que llega a ellas se registra en Conversaciones.</p>
+					<p class="settings-description">Los canales que atiende {one.name}, con las cuentas del negocio. Lo que llega se registra en Conversaciones.</p>
 					<Channels bot={one} />
 				</Tabs.Content>
 				<Tabs.Content value="aspecto" class="settings-pane">

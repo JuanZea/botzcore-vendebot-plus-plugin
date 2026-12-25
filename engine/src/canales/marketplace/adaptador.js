@@ -13,7 +13,7 @@
 	unread: ['[data-testid="unread-count"]', '[aria-label*="unread" i], [aria-label*="sin leer" i], [aria-label*="no leído" i]'],
 	muted: ['[aria-label="Muted" i], [aria-label="Silenciado" i], [data-testid="muted"]'],
 	rowTime: ['time', '[data-testid="thread-timestamp"]'],
-	avatar: ['[data-testid="avatar"] img', 'img[alt]'],
+	avatar: ['[data-testid="avatar"] img', 'img[alt]', 'svg image'],
 	pane: ['[data-testid="marketplace-thread"]', '[role="main"][aria-label="Conversación"], [role="main"][aria-label="Conversation"]', '[role="main"]', 'main'],
 	header: ['[data-testid="conversation-header"]', 'header', '[role="banner"]'],
 	headerName: ['[data-testid="thread-name"]', '[role="heading"], h1, h2, h3', 'span[dir="auto"]'],

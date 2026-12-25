@@ -56,6 +56,7 @@
 	import { renew } from './shell/renew.svelte';
 	import { still } from './shell/still';
 	import { route } from './shell/route.svelte';
+	import { faces } from './crm/faces.svelte';
 	import { quick } from './crm/quick.svelte';
 	import { work } from './crm/work.svelte';
 	import { Vault } from './crm/vault';
@@ -121,6 +122,7 @@
 			const place = places.here.id || 'negocio';
 			await crm.begin(new Vault(kit.kept), place, places.kind);
 			quick.begin(kit);
+			faces.begin(kit.kept);
 			stop?.();
 			stop = work.begin(kit.kept, place);
 		} catch (wrong) {

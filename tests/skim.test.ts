@@ -64,3 +64,33 @@ test('un mensaje ya registrado no se repite, y el que llegó antes de enviar no 
 	expect(got.news.map((one) => one.id)).toEqual(['b', 'e']);
 	expect(got.met).toEqual([['3', 'd']]);
 });
+test('las horas de Facebook e Instagram, en español y en inglés', () => {
+	const at = (...one: [number, number, number, number, number]) => new Date(...one).getTime();
+	expect(clock('27 de mayo de 2026, 11:58 pm', now)).toBe(at(2026, 4, 27, 23, 58));
+	expect(clock('May 27, 2026, 11:58 PM', now)).toBe(at(2026, 4, 27, 23, 58));
+	expect(clock('ayer a las 9:05 a. m.', now)).toBe(at(2026, 11, 24, 9, 5));
+	expect(clock('Hoy a las 4:20 p. m.', now)).toBe(at(2026, 11, 25, 16, 20));
+	expect(clock('9:40 p. m.', now)).toBe(at(2026, 11, 24, 21, 40));
+	expect(clock('mié 8:00 a. m.', now)).toBe(at(2026, 11, 23, 8, 0));
+	expect(clock('2026-12-25T10:00:00.000Z', now)).toBe(Date.parse('2026-12-25T10:00:00.000Z'));
+});
+test('en una hora relativa, la duda cuenta como de antes', () => {
+	expect(dayOf('5 min', now, true)).toBe(now - 5 * 60_000);
+	expect(dayOf('2 h', now, false)).toBe(now - 3 * 3_600_000);
+	expect(dayOf('ahora', now, true)).toBe(now);
+	expect(dayOf('3 sem', now, true)).toBe(now - 3 * 604_800_000);
+});
+test('fuera de WhatsApp abre todo lo nuevo, y que pase el tiempo no es nuevo', () => {
+	const fila = (name: string, unread: number, time: string, tail?: string): Row => ({ name, unread, time, ...(tail && { tail }) });
+	const first = [fila('Luis', 1, '3 h', 'a'), fila('Marta', 1, '1 min', 'b')];
+	expect(sorting({ rows: first, reads: { ...nuevos, since: now - 600_000 }, knows: none, now, all: true }).open).toEqual(['Marta']);
+	const seen = seenIn(asRead(first, ['Marta']), []);
+	const later = (rows: Row[]) => sorting({ rows, reads: { ...nuevos, since: now - 600_000 }, seen, knows: none, now: now + 60_000, all: true }).open;
+	expect(later([fila('Luis', 1, '4 h', 'a'), fila('Marta', 0, '2 min', 'b')])).toEqual([]);
+	expect(later([fila('Luis', 1, '4 h', 'a'), fila('Marta', 1, 'ahora', 'c')])).toEqual(['Marta']);
+});
+test('la seña que cambia de un día a otro no se guarda', () => {
+	const [one, two] = heardIn([{ id: 'visible:ab', out: false, text: 'Hola', at: '', kind: 'texto' }, { id: 'id:1', out: true, text: 'Buenas', at: '', kind: 'texto' }] as Parameters<typeof heardIn>[0]);
+	expect(one.id).toBeUndefined();
+	expect(two.id).toBe('id:1');
+});

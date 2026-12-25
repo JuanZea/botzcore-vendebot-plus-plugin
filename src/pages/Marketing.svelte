@@ -78,7 +78,7 @@
 						<ul class="rows">
 							{#each people.slice(0, 5) as one (one.id)}
 								<li><button type="button" onclick={() => shell.show({ contacto: one.id })}>
-									<span class="who"><Face who="cliente" name={one.name} size={36} /><span class="from"><ChannelMark channel={one.channel} size={15} /></span></span>
+									<span class="who"><Face who="cliente" of={one.id} name={one.name} size={36} /><span class="from"><ChannelMark channel={one.channel} size={15} /></span></span>
 									<span class="what"><strong class="cut">{one.name}</strong><span class="quiet cut">{crm.originOf(one)}</span></span>
 									<span class="when quiet figures">{one.much ? brief(one.much) : 'Sin venta'}</span>
 								</button></li>

@@ -63,11 +63,11 @@
 						<a class="more" href={at(`/bots/programadas`)}><CalendarClock size={15} strokeWidth={1.75} /><span class="cut">{next ? next.task : 'Nada programado'}</span>{#if next}<span class="quiet figures">{moment(next.at)}</span>{/if}</a>
 						<a class="more" href={at(`/bots/navegador?bot=${bot.id}`)}>
 							<AppWindow size={15} strokeWidth={1.75} />
-							<span class="cut">Navegador</span>
-							{#if bot.links?.some((one) => !one.inside)}<span class="late">Sesión cerrada</span>{/if}
+							<span class="cut">Canales</span>
+							{#if bot.links?.some((one) => !one.inside)}<span class="late">Falta entrar</span>{/if}
 							{#each bot.links ?? [] as link (link.channel)}
-								<span class={['mark', { shut: !link.inside }]} title={link.inside ? `${link.channel}: ${link.account}` : `${link.channel}: sesión cerrada`}><ChannelMark channel={link.channel} size={20} /></span>
-							{:else}<span class="quiet">Sin cuentas todavía</span>{/each}
+								<span class={['mark', { shut: !link.inside }]} title={link.inside ? [link.channel, link.account].filter(Boolean).join(': ') : `${link.channel}: falta entrar`}><ChannelMark channel={link.channel} size={20} /></span>
+							{:else}<span class="quiet">Sin conectar todavía</span>{/each}
 						</a>
 					</li>
 				{/each}

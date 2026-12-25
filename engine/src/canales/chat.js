@@ -30,7 +30,19 @@
 		if (url.origin !== here.origin || !a.inboxPath.test(url.pathname)) return '';
 		return url.pathname.match(a.threadPath)?.[1] || a.threadQuery?.map((name) => url.searchParams.get(name)).find(Boolean) || '';
 	};
-	const picture = (root) => d.first(root, a.avatar);
+	// Quien no tiene foto lleva la silueta de la plataforma, que también es una imagen: esa no es suya, y no cuenta.
+	const blank = /^data:image\/svg|44884218_345707102882519|143086968_2856368904622192|453178253_471506465671661|silhouette|default_profile/i;
+	const own = (one) => !blank.test(one.currentSrc || one.src || one.getAttribute('href') || one.getAttribute('xlink:href') || '');
+	const pictures = (root) => (a.avatar.map((selector) => [...(root?.querySelectorAll(selector) ?? [])]).find((all) => all.length) ?? []).filter(own);
+	/** Dónde está en la página la foto de alguien, si se ve entera y no la tapa nada. */
+	const faceIn = (root) => {
+		for (const one of pictures(root)) {
+			const { left: x, top: y, width, height } = one.getBoundingClientRect();
+			if (width < 20 || Math.abs(width - height) > 4 || x < 0 || y < 0 || x + width > innerWidth || y + height > innerHeight) continue;
+			if (root.contains(document.elementFromPoint(x + width / 2, y + height / 2))) return { x, y, width, height };
+		}
+		return null;
+	};
 	const time = (node) => node?.getAttribute('datetime') || node?.getAttribute('data-timestamp') || d.label(node);
 	// Lo primero que haya, se vea o no: una lista que la página tiene a un lado, oculta, sigue siendo una lista.
 	const any = (root, selectors = []) => {
@@ -62,11 +74,15 @@
 				const preview = a.previewOf ? d.clean(a.previewOf(row)) : '';
 				const tail = preview ? [...preview].reduce((n, char) => Math.imul(n ^ char.codePointAt(0), 16777619), 2166136261) >>> 0 : 0;
 				const mine = !!preview && !!a.ownPreview?.test(preview);
-				byId.set(id, { id, row, grid, folder, info: { name, unread, muted: !!any(row, a.muted), photo: !!any(row, a.avatar), time: time(any(row, a.rowTime)), ...(folder && { folder }), ...(preview && { tail: tail.toString(36), mine }) } });
+				byId.set(id, { id, row, grid, folder, info: { name, unread, muted: !!any(row, a.muted), photo: pictures(row).length > 0, time: time(any(row, a.rowTime)), ...(folder && { folder }), ...(preview && { tail: tail.toString(36), mine }) } });
 			}
 		}
 		return [...byId.values()];
 	};
+	if (action === 'face') {
+		const row = rows().find(({ info, grid }) => d.key(info.name) === d.key(args.name) && seen(grid))?.row;
+		return { there: !!row, face: row ? faceIn(row) : null };
+	}
 	if (action === 'chats' || action === 'open') {
 		// Una carpeta que la página aún no abrió no tiene lista: se abre una vez, y se vuelve a preguntar.
 		for (const { list, folder } of a.lists ?? []) {
@@ -165,10 +181,11 @@
 		}).slice(-args.most);
 		if (!messages.length && !empty) return pending('No se encontraron los mensajes del chat');
 		if (messages.some((one) => one.out === null)) return pending('No se pudo distinguir quién escribió un mensaje');
-		const face = picture(header)?.getBoundingClientRect();
+		// En la cabecera del chat o, donde la página no trae una, en su fila de la lista.
+		const face = faceIn(header) ?? faceIn(rows().find((one) => one.id === current)?.row);
 	// El nombre que se pidió, ya comprobado arriba: es por el que quien pregunta conoce al chat (en Marketplace, el chat
 	// abierto se llama distinto que en la lista).
-	return { name: args.name, group: !!d.first(header, a.group), messages, box: box ? { text: d.value(box) } : null, preview: !!preview(), files: photoInput()?.files.length ?? 0, face: face && face.width > 8 ? { x: face.left, y: face.top, width: face.width, height: face.height } : null };
+	return { name: args.name, group: !!d.first(header, a.group), messages, box: box ? { text: d.value(box) } : null, preview: !!preview(), files: photoInput()?.files.length ?? 0, face };
 	}
 	if (!d.editable(box) || !area || !pane.contains(area)) return fail('No se encontró la caja para escribir en ese chat');
 	// Solo se envía o borra lo que esta misma orden dejó en esta caja de este chat.

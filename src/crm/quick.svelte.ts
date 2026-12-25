@@ -1,20 +1,26 @@
+import { SvelteSet } from 'svelte/reactivity';
 import type { BotzcoreKit, Machine } from '../shell/plugin';
 import type { Raw, Row } from './skim';
+import { accountOf, inboxOf, type Seat, type Web } from './types';
 
-// El navegador automatizado: un Chrome o Edge aparte, en la máquina de la persona, que maneja el programa de Plus (engine/) con órdenes
-// fijas. No piensa nada: abre el chat, escribe, envía y comprueba que salió, en un par de segundos. Tiene la sesión de WhatsApp del negocio:
-// se entra una vez, con el código, y vale para todos sus bots.
+// Las cuentas del negocio: un Chrome o Edge aparte, en la máquina de la persona, que maneja el programa de Plus (engine/) con órdenes
+// fijas. No piensa nada: abre el chat, escribe, envía y comprueba que salió, en unos segundos. En cada cuenta se entra una vez, y vale
+// para todos los bots del negocio. Messenger y Marketplace van con la misma, la de Facebook.
 
-/** Dónde está: en qué máquina, y con qué perfil de navegador. */
-export type Seat = { machine: string; profile: string };
-/** Algo que sale de una vez: un texto, o un archivo con su pie. `to`, el mensaje de WhatsApp al que responde. */
+/** Con qué nombre atiende el programa cada canal. Los chats de Marketplace son una carpeta de Messenger. */
+const wayOf: Record<Web, string> = { WhatsApp: 'wa', Messenger: 'ms', Marketplace: 'ms', Instagram: 'ig' };
+
+/** Algo que sale de una vez: un texto, o un archivo con su pie. `to`, el mensaje al que responde. */
 export type Sent = { text: string; file?: { name: string; type: string; data: string }; to?: string };
+/** Cómo está la página de una cuenta: sin entrar, dentro, en otra página, o tapada por un aviso que tiene que ver la persona. */
+export type Standing = 'loading' | 'out' | 'ready' | 'away' | 'notice';
 const slice = 600_000;
 /** Lo que el programa dice que no pudo, en palabras para la persona. */
 export class Refused extends Error {}
-/** WhatsApp está sin entrar ahí. */
+/** La cuenta está sin entrar ahí. */
 export class Shut extends Error {}
 
+const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
 const within = <T>(asked: Promise<T>, ms: number): Promise<T> =>
 	new Promise((done, failed) => {
 		const late = setTimeout(() => failed(new Error('El equipo tardó demasiado en contestar')), ms);
@@ -22,11 +28,13 @@ const within = <T>(asked: Promise<T>, ms: number): Promise<T> =>
 	});
 
 /** Lo que puede fallar antes de mandar nada. Con cualquier otra cosa no se sabe si salió. */
-const before = [/no está a la vista/i, /no se pudo abrir ese chat/i, /no se puede escribir/i, /a medio escribir/i, /no quedó escrito/i, /no se puede mandar/i, /demasiados navegadores/i, /no enseñó el archivo/i, /no llegó entero/i];
+const before = [/no está a la vista/i, /no se pudo abrir/i, /no se puede escribir/i, /a medio escribir/i, /no quedó escrito/i, /no se puede mandar/i, /solo se puede mandar/i, /demasiados navegadores/i, /no enseñó el archivo/i, /no llegó entero/i, /hay un borrador/i, /inicia sesión/i, /hay un aviso/i, /no se encontró la (caja|lista)/i, /tienes el control/i, /varios chats/i, /no se encontró dónde adjuntar/i, /no se pudo adjuntar/i, /la lista de chats no/i];
 export const unsent = (wrong: unknown) => wrong instanceof Refused && before.some((one) => one.test(wrong.message));
 
 class Quick {
 	#kit?: BotzcoreKit;
+	/** Las sesiones que la persona tiene en la mano ahora: mientras, no se toca nada en ellas. */
+	readonly taken = new SvelteSet<string>();
 	begin(kit: BotzcoreKit) {
 		this.#kit = kit;
 	}
@@ -41,28 +49,47 @@ class Quick {
 		return typeof this.#kit?.tell === 'function';
 	}
 	async ask<T>(seat: Seat, does: string, said: object = {}, ms = 45_000): Promise<T> {
-		if (!this.#kit?.tell) throw new Error('Tu botzcore no arranca el navegador automatizado. Actualízalo');
-		if (!this.nameOf(seat.machine)) throw new Error('El equipo del modo rápido no contesta: enciéndelo');
+		if (!this.#kit?.tell) throw new Error('Tu botzcore no arranca programas de plugins. Actualízalo');
+		if (!this.nameOf(seat.machine)) throw new Error('El equipo con las cuentas del negocio no contesta: enciéndelo');
 		const got = (await within(this.#kit.tell(seat.machine, { does, profile: seat.profile, ...said }), ms)) as ({ wrong?: string } & T) | undefined;
-		if (!got) throw new Error('El navegador automatizado no contestó');
+		if (!got) throw new Error('El navegador del negocio no contestó');
 		if (got.wrong) throw new Refused(got.wrong.replace(/\.$/, ''));
 		return got;
 	}
-	state = async (seat: Seat) => (await this.ask<{ state: 'loading' | 'qr' | 'ready' }>(seat, 'wa.state', {}, 75_000)).state;
-	/** Espera a que WhatsApp esté dentro: al arrancar tarda unos segundos en pintar los chats. */
-	async ready(seat: Seat): Promise<void> {
-		for (let nth = 0; nth < 40; nth++) {
-			const now = await this.state(seat);
-			if (now === 'ready') return;
-			if (now === 'qr') throw new Shut('El modo rápido se quedó sin sesión: vuelve a escanear el código');
-			await new Promise((done) => setTimeout(done, 700));
-		}
-		throw new Error('WhatsApp Web no terminó de abrir');
+	async state(seat: Seat, channel: Web): Promise<Standing> {
+		const { state } = await this.ask<{ state: string }>(seat, `${wayOf[channel]}.state`, {}, 75_000);
+		return state === 'qr' || state === 'login' ? 'out' : (state as Standing);
 	}
-	chats = async (seat: Seat) => (await this.ask<{ chats: Row[] }>(seat, 'wa.chats')).chats;
-	read = async (seat: Seat, chat: string, most: number) => (await this.ask<{ chat: { group: boolean; messages: Raw[] } }>(seat, 'wa.read', { chat, most })).chat;
+	home = (seat: Seat, channel: Web) => this.ask(seat, 'go', { url: inboxOf[accountOf(channel)] });
+	/** Espera a que los chats estén a la vista: al arrancar tardan unos segundos. */
+	async ready(seat: Seat, channel: Web): Promise<void> {
+		const name = accountOf(channel);
+		let out = 0;
+		let sent = false;
+		for (let nth = 0; nth < 40; nth++) {
+			const now = await this.state(seat, channel);
+			if (now === 'ready') return;
+			// Al arrancar, la página enseña un momento la entrada aunque ya se esté dentro.
+			out = now === 'out' ? out + 1 : 0;
+			if (out > 3) throw new Shut(`La sesión de ${name} se cerró: vuelve a entrar`);
+			if (now === 'notice') throw new Error(`${name} enseña un aviso que tapa los chats: toma el control y respóndelo`);
+			if (now === 'away' && !sent) {
+				sent = true;
+				await this.home(seat, channel);
+			}
+			await pause(700);
+		}
+		throw new Error(`${name} no terminó de abrir`);
+	}
+	async chats(seat: Seat, channel: Web): Promise<Row[]> {
+		const { chats } = await this.ask<{ chats: Row[] }>(seat, `${wayOf[channel]}.chats`);
+		return accountOf(channel) === 'Facebook' ? chats.filter((one) => (one.folder === 'Marketplace') === (channel === 'Marketplace')) : chats;
+	}
+	read = async (seat: Seat, channel: Web, chat: string, most: number) => (await this.ask<{ chat: { group: boolean; messages: Raw[]; photo?: string } }>(seat, `${wayOf[channel]}.read`, { chat, most })).chat;
+	/** La foto de perfil de un chat, mirada en la lista, sin abrirlo. Nada, si no tiene o no asoma. */
+	face = async (seat: Seat, channel: Web, chat: string) => (await this.ask<{ photo?: string | null }>(seat, `${wayOf[channel]}.face`, { chat }, 20_000)).photo ?? undefined;
 	/** Si no se puede citar, sale sin la cita: lo que importa es que llegue. */
-	async send(seat: Seat, chat: string, what: Sent): Promise<string> {
+	async send(seat: Seat, channel: Web, chat: string, what: Sent): Promise<string> {
 		let file: object | undefined;
 		if (what.file) {
 			const { data, ...its } = what.file;
@@ -74,7 +101,7 @@ class Quick {
 				file = { ...its, key };
 			}
 		}
-		const go = (it: Sent) => this.ask<{ sent: string }>(seat, 'wa.send', { chat, ...it, file }, 90_000);
+		const go = (it: Sent) => this.ask<{ sent: string }>(seat, `${wayOf[channel]}.send`, { chat, ...it, file, dry: false }, 90_000);
 		try {
 			return (await go(what)).sent;
 		} catch (wrong) {

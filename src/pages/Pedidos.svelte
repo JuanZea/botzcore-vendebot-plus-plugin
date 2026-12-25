@@ -84,7 +84,7 @@
 						{@const who = crm.contact(one.contact)}
 						<button type="button" class={['slot', one.step, { current: shell.sold === one.id }]} onclick={() => shell.show({ pedido: one.id })}>
 							<strong class="figures">{hour(one.at)}</strong>
-							<span class="whom"><Face who="cliente" name={who?.name ?? ''} size={20} /><span class="cut">{who?.name}</span></span>
+							<span class="whom"><Face who="cliente" of={who?.id} name={who?.name ?? ''} size={20} /><span class="cut">{who?.name}</span></span>
 							<span class="quiet">{holds(one)}{one.with ? `, con ${one.with}` : ''}</span>
 							{#if one.step !== 'preparando'}<span class="step">{crm.stepOf(one)}</span>{/if}
 						</button>
@@ -103,7 +103,7 @@
 									{@const late = one.due !== undefined && daysTo(one.due) < 0}
 									<li class="sheet">
 										<button type="button" class={['card', { current: shell.sold === one.id }]} onclick={() => shell.show({ pedido: one.id })}>
-											{#if one.items.some((item) => crm.product(item.product)?.photos.length)}<Stack items={one.items} />{:else}<Face who="cliente" name={who?.name ?? ''} size={44} />{/if}
+											{#if one.items.some((item) => crm.product(item.product)?.photos.length)}<Stack items={one.items} />{:else}<Face who="cliente" of={who?.id} name={who?.name ?? ''} size={44} />{/if}
 											<span class="what"><strong class="cut">{who?.company || who?.name}</strong><span class="quiet cut">{crm.titleOf(one)}</span></span>
 											<span class="things">{holds(one)}</span>
 											<span class={['quiet', { late }]}>{whenOf(one)}</span>
@@ -122,7 +122,7 @@
 						{@const late = going(one) && one.due !== undefined && daysTo(one.due) < 0}
 						<li>
 							<button type="button" class={{ current: shell.sold === one.id }} onclick={() => shell.show({ pedido: one.id })}>
-								{#if one.items.some((item) => crm.product(item.product)?.photos.length)}<Stack items={one.items} />{:else}<Face who="cliente" name={who?.name ?? ''} size={44} />{/if}
+								{#if one.items.some((item) => crm.product(item.product)?.photos.length)}<Stack items={one.items} />{:else}<Face who="cliente" of={who?.id} name={who?.name ?? ''} size={44} />{/if}
 								<span class="what">
 									<strong class="cut">{who?.company || who?.name}</strong>
 									<span class="quiet cut">{holds(one)}</span>

@@ -2,9 +2,11 @@
 	import { at } from '../shell/route.svelte';
 	import { crm } from '../crm/crm.svelte';
 	import { adsites, areaOf, webs, type Bot } from '../crm/types';
+	import Monitor from '@lucide/svelte/icons/monitor';
 	import ChannelMark from './ChannelMark.svelte';
 
-	// Los canales que un bot puede atender desde su navegador, y cómo está cada uno. Cada uno abre su página allí.
+	// Los canales que un bot atiende con las cuentas del negocio, y cómo está cada uno. Al final, su propia pantalla: la que usa para
+	// publicar y para los anuncios.
 	let { bot, current }: { bot: Bot; current?: string } = $props();
 	/** Las cuentas de anuncios son cosa de los de marketing, o de quien ya lleve alguna. */
 	const sites = $derived(areaOf(bot) === 'marketing' || crm.data.adAccounts?.some((one) => one.bot === bot.id) || adsites.some((one) => one.value === current) ? adsites.map((site) => ({ site, link: crm.adAccount(site.value) })) : []);
@@ -37,15 +39,33 @@
 				<ChannelMark channel={web.channel} size={28} />
 				<span class="what">
 					<strong>{web.name}</strong>
-					<span class={['quiet cut', { late: link && (!link.inside || !link.reads) }]}>{!link ? 'Sin conectar' : !link.inside ? 'Falta entrar' : !link.reads ? 'Falta elegir qué abre' : link.account}</span>
+					<span class={['quiet cut', { late: link && (!link.inside || !link.reads) }]}>{!link?.inside && crm.entered(web.channel) ? 'Lista para conectar' : !link ? 'Sin conectar' : !link.inside ? 'Falta entrar' : !link.reads ? 'Falta elegir qué abre' : link.account || 'Conectado'}</span>
 				</span>
 				{#if link?.inside}<span class="quiet">{!link.on ? 'Solo registra' : link.test ? 'A prueba' : link.alone ? 'Responde solo' : 'Pide permiso'}</span>{/if}
 			</a>
 		</li>
 	{/each}
 </ul>
+<p class="quiet">Aparte</p>
+<ul>
+	<li>
+		<a href={at(`/bots/navegador?bot=${bot.id}&en=propia`)} class={{ current: current === 'propia' }} aria-current={current === 'propia' ? 'page' : undefined}>
+			<span class="own"><Monitor size={16} strokeWidth={1.75} /></span>
+			<span class="what"><strong>Pantalla de {bot.name}</strong><span class="quiet cut">Para publicar y para los anuncios</span></span>
+		</a>
+	</li>
+</ul>
 
 <style>
+	.own {
+		display: grid;
+		flex: none;
+		place-items: center;
+		width: 28px;
+		height: 28px;
+		border-radius: var(--round-sm);
+		background-color: color-mix(in oklab, var(--color-ink) 8%, transparent);
+	}
 	p {
 		padding: 0.5rem 0.625rem 0.25rem;
 		font-size: 0.75rem;

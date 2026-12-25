@@ -4,7 +4,7 @@
 	import { eased } from '@botzcore/ui/look';
 	import { fade, slide } from 'svelte/transition';
 	import { crm } from '../crm/crm.svelte';
-	import { brief, daysTo, due, hour, moment, plural, today } from '../crm/said';
+	import { brief, daysTo, due, hour, moment, plural, today, firstOf } from '../crm/said';
 	import { soldNow } from '../crm/results';
 	import { isOpen, outletOf, placeOf, stageName, totalOf, type Proposal as Asked } from '../crm/types';
 	import Agenda from '../ui/Agenda.svelte';
@@ -57,13 +57,13 @@
 		: talks.length ? `${plural(talks.length, 'cliente te espera', 'clientes te esperan')}`
 		: 'Todo al día'
 	);
-	const whatOf = (one: Asked) => (one.does === 'mensaje' ? `Mensaje para ${crm.aboutOf(one)?.name.split(' ')[0]}` : one.does === 'mover' ? `Pasar a ${stageName(one.to)}` : one.does === 'pedido' ? `${crm.sayOf(one).fresh}${totalOf(one.items) ? ` por ${brief(totalOf(one.items))}` : ''}` : one.does === 'catalogo' ? `Cambiar ${crm.product(one.product)?.name ?? crm.trade.catalog.title.toLowerCase()}` : one.does === 'negocio' ? `Cambiar «${crm.data.business?.facts.find((fact) => fact.id === one.fact)?.title ?? 'la información'}»` : one.does === 'publicar' ? `Publicar en ${outletOf(one.post.outlet).label}` : one.does === 'anuncios' ? `${one.change.on === false ? 'Pausar' : one.change.on ? 'Encender' : 'Cambiar el gasto de'} un anuncio` : one.task);
+	const whatOf = (one: Asked) => (one.does === 'mensaje' ? `Mensaje para ${firstOf(crm.aboutOf(one)?.name ?? 'un cliente')}` : one.does === 'mover' ? `Pasar a ${stageName(one.to)}` : one.does === 'pedido' ? `${crm.sayOf(one).fresh}${totalOf(one.items) ? ` por ${brief(totalOf(one.items))}` : ''}` : one.does === 'catalogo' ? `Cambiar ${crm.product(one.product)?.name ?? crm.trade.catalog.title.toLowerCase()}` : one.does === 'negocio' ? `Cambiar «${crm.data.business?.facts.find((fact) => fact.id === one.fact)?.title ?? 'la información'}»` : one.does === 'publicar' ? `Publicar en ${outletOf(one.post.outlet).label}` : one.does === 'anuncios' ? `${one.change.on === false ? 'Pausar' : one.change.on ? 'Encender' : 'Cambiar el gasto de'} un anuncio` : one.task);
 	const whose = (one: Asked) => (one.does === 'catalogo' ? `en ${crm.trade.catalog.title.toLowerCase()}` : one.does === 'negocio' ? 'en la información' : one.does === 'publicar' ? moment(one.post.at).toLowerCase() : one.does === 'anuncios' ? `en ${crm.ad(one.ad)?.site ?? 'tus cuentas'}` : `para ${placeOf(crm.aboutOf(one))}`);
 </script>
 
 {#snippet feeling(contact?: string)}
 	{@const mood = crm.moodOf(contact)}
-	{#if mood}<span class="feeling"><span class="quiet figures">{mood.level} %</span><Face who="cliente" name={crm.contact(contact)?.name ?? ''} size={30} {mood} /></span>{/if}
+	{#if mood}<span class="feeling"><span class="quiet figures">{mood.level} %</span><Face who="cliente" of={contact} name={crm.contact(contact)?.name ?? ''} size={30} {mood} /></span>{/if}
 {/snippet}
 
 {#if !crm.data.deals.length && !crm.orders.length && !crm.talks.length && !crm.data.tasks.length}<Empty />{:else}
@@ -115,7 +115,7 @@
 						{#if who && last}
 							<li>
 								<a href={at(`/conversaciones?con=${who.id}`)}>
-									<span class="who"><Face who="cliente" name={who.name} size={36} mood={crm.moodOf(who.id)} /><span class="from"><ChannelMark channel={who.channel} size={15} /></span></span>
+									<span class="who"><Face who="cliente" of={who.id} name={who.name} size={36} mood={crm.moodOf(who.id)} /><span class="from"><ChannelMark channel={who.channel} size={15} /></span></span>
 									<span class="what"><strong class="cut">{who.name}</strong><span class="quiet cut"><Gist one={last} /></span></span>
 									<time class="quiet" datetime={new Date(last.at).toISOString()}>{ago(last.at, Date.now()).replace('hace ', '')}</time>
 								</a>
@@ -129,7 +129,7 @@
 					{#each deliver.slice(0, fits) as one (one.id)}
 						<li>
 							<button type="button" onclick={() => shell.show({ pedido: one.id })}>
-								{#if one.items.some((item) => crm.product(item.product)?.photos.length)}<Stack items={one.items} size={36} />{:else}<Face who="cliente" name={crm.contact(one.contact)?.name ?? ''} size={36} />{/if}
+								{#if one.items.some((item) => crm.product(item.product)?.photos.length)}<Stack items={one.items} size={36} />{:else}<Face who="cliente" of={one.contact} name={crm.contact(one.contact)?.name ?? ''} size={36} />{/if}
 								<span class="what"><strong class="cut">{placeOf(crm.contact(one.contact))}</strong><span class="quiet cut">{[one.seats && plural(one.seats, 'persona', 'personas'), one.items.length && !crm.trade.stock && one.items.map((item) => item.name).join(', '), one.with, crm.stepOf(one)].filter(Boolean).join(', ')}</span></span>
 								<span class={['when quiet', { late: daysTo(one.due!) < 0 }]}>{crm.trade.timed && daysTo(one.due!) === 0 ? hour(one.due!) : due(one.due!)}</span>
 							</button>

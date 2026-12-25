@@ -366,6 +366,10 @@
 		form {
 			padding: 0.25rem 0.75rem var(--gutter-foot);
 		}
+		.whom button {
+			height: 2.125rem;
+			font-size: 0.8125rem;
+		}
 		/* Con algo escrito, enviar es lo que hay que ver. */
 		.send:not([aria-disabled='true']) {
 			background-color: var(--accent);

@@ -388,6 +388,70 @@
 		flex: none;
 		padding: 0.25rem 0.75rem 0.75rem;
 	}
+	/* A quién se le escribe: dos pestañas pegadas al campo. */
+	.whom {
+		/* El nombre del cliente es el que se acorta; el del bot se lee entero. */
+		& > button:last-of-type {
+			flex-shrink: 0;
+		}
+		display: flex;
+		gap: 0.25rem;
+		width: fit-content;
+		max-width: 100%;
+		margin-bottom: 0.375rem;
+		padding: 0.1875rem;
+		border-radius: 999px;
+		background-color: var(--color-card);
+		box-shadow: 0 1px 2px rgb(0 0 0 / 0.08);
+
+		& button {
+			display: flex;
+			align-items: center;
+			gap: 0.375rem;
+			min-width: 0;
+			height: 1.625rem;
+			padding-inline: 0.4375rem 0.6875rem;
+			border-radius: 999px;
+			color: var(--color-muted);
+			font-size: 0.75rem;
+			font-weight: 500;
+			white-space: nowrap;
+			cursor: pointer;
+			transition: background-color 180ms var(--ease-fluid), color 180ms var(--ease-fluid);
+
+			&:hover {
+				color: var(--color-ink);
+			}
+			&[aria-pressed='true'] {
+				background-color: color-mix(in oklab, var(--color-ink) 9%, transparent);
+				color: var(--color-ink);
+			}
+			&:focus-visible {
+				outline: 2px solid var(--color-ink);
+				outline-offset: 1px;
+			}
+		}
+	}
+	/* Al bot: se queda dentro, y se nota. Toma su color, y lo rodea una línea de puntos, como una nota. */
+	form.inner {
+		--accent: color-mix(in oklab, var(--tint) 70%, var(--color-ink));
+		--surface: color-mix(in oklab, var(--tint) 16%, var(--color-card));
+
+		& .whom [aria-pressed='true'] {
+			background-color: color-mix(in oklab, var(--tint) 30%, var(--color-card));
+		}
+		& .chat-entry {
+			border-radius: var(--radius);
+			outline: 1.5px dashed color-mix(in oklab, var(--tint) 75%, var(--color-ink));
+			outline-offset: 2px;
+		}
+		& .comments {
+			margin-bottom: 0.5rem;
+			padding: 0.625rem 0.75rem;
+			border-radius: 1rem;
+			background-color: var(--color-card);
+		}
+	}
 }
 /* Lo que se graba (HoldNote.svelte) se pone sobre el campo. */
 .chat-entry {
