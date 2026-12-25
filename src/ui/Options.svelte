@@ -1,3 +1,19 @@
+<script lang="ts" module>
+	// El menú de una pulsación larga se abre bajo el dedo, y al levantarlo se cuenta un toque en lo que quedó debajo. Ese no lo
+	// eligió nadie, y podría ser una reacción que le llega al cliente: se descarta.
+	let touching = false;
+	let deaf = 0;
+	const opened = () => {
+		if (touching) deaf = Infinity;
+	};
+	if (typeof window !== 'undefined') {
+		addEventListener('touchstart', () => ((touching = true), (deaf = 0)), { capture: true, passive: true });
+		for (const end of ['touchend', 'touchcancel'])
+			addEventListener(end, () => ((touching = false), deaf && (deaf = performance.now() + 120)), { capture: true, passive: true });
+		addEventListener('click', (event) => performance.now() < deaf && (event.preventDefault(), event.stopImmediatePropagation()), true);
+	}
+</script>
+
 <script lang="ts">
 	import type { Option } from './option';
 	import { Menu, Portal } from '@ark-ui/svelte';
@@ -26,7 +42,7 @@
 	});
 </script>
 
-<Menu.Root onOpenChange={({ open }) => open && (whole = false)} lazyMount unmountOnExit positioning={{ placement: 'bottom-end', gutter: 4 }} onSelect={({ value }) => (value === 'mas' ? (whole = true) : onact(value))}>
+<Menu.Root onOpenChange={({ open }) => open && ((whole = false), opened())} lazyMount unmountOnExit positioning={{ placement: 'bottom-end', gutter: 4 }} onSelect={({ value }) => (value === 'mas' ? (whole = true) : onact(value))}>
 	{#if area}
 		<Menu.ContextTrigger>
 			{#snippet asChild(props)}{@render area(props() as Record<string, unknown>)}{/snippet}
