@@ -5,12 +5,14 @@
 	import Team from '@lucide/svelte/icons/bot-message-square';
 	import ChevronLeft from '@lucide/svelte/icons/chevron-left';
 	import LogOut from '@lucide/svelte/icons/log-out';
+	import Restart from '@lucide/svelte/icons/list-restart';
 	import { crm } from '../crm/crm.svelte';
 	import { adsites, areaOf, permits, webs, type Contact } from '../crm/types';
 	import AdsDesk from '../ui/AdsDesk.svelte';
 	import Browser from '../ui/Browser.svelte';
 	import Channels from '../ui/Channels.svelte';
 	import Reach from '../ui/Reach.svelte';
+	import { shell } from '../ui/shell.svelte';
 
 	// El navegador de un bot: sus canales a un lado y, al otro, la página del que se mira, como en botzcore. Aquí entra la
 	// persona con sus cuentas, y de aquí sale lo que se registra en Conversaciones. La página
@@ -40,6 +42,8 @@
 		if (one && bot) crm.answers(one.id, on ? bot.id : 'yo');
 	}
 </script>
+
+{#snippet restart()}{#if bot}<ConfirmButton size="small" icon={Restart} label="Empezar de cero" asked="¿Empezar de cero?" onconfirm={() => void crm.afresh(bot.id, web.channel).then(() => !crm.wrong && shell.tell(`${bot.name} empieza de cero. Lo de antes está en la papelera de botzcore`))} />{/if}{/snippet}
 
 {#if !bot}
 	<div class="none"><Blank title="Ese bot no está">{#snippet actions()}<Button label="Ver los bots" href={at(`/bots`)} />{/snippet}</Blank></div>
@@ -87,7 +91,13 @@
 							{:else}<p class="quiet">Cuando alguien escriba, lo podrás elegir aquí.</p>{/each}
 						</fieldset>
 					{/if}
+					{@render restart()}
 					<ConfirmButton size="small" icon={LogOut} label="Dejar de leerlo" asked="¿Dejar {web.name}?" onconfirm={() => crm.unlink(bot.id, web.channel)} />
+				</section>
+			{:else if link?.inside}
+				<section aria-label="Empezar de cero en {web.name}">
+					<p class="settings-description">Si {bot.name} sigue con algo de antes, empieza de cero: para, olvida lo que se le encargó y no abre nada hasta que elijas. La sesión de {web.name} sigue abierta.</p>
+					{@render restart()}
 				</section>
 			{/if}
 		</aside>

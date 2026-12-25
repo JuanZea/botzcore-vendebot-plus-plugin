@@ -304,7 +304,7 @@
 		}
 	}
 	/* Donde se escribe, con lo demás que se puede enviar a su lado. */
-	.writes {
+	.reply-row {
 		display: flex;
 		align-items: flex-end;
 		gap: 0.375rem;

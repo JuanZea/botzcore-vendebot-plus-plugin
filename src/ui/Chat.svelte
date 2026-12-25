@@ -407,7 +407,7 @@
 						<a class="lead-to" href={at(way ? `/bots/navegador?bot=${way.bot.id}&en=${contact.channel}` : '/bots')}>{way ? 'Volver a entrar' : 'Ver los bots'}</a>
 					</p>
 				{/if}
-				<div class="writes">
+				<div class="reply-row">
 					<Options class="tool bring" label="Enviar un producto, un contacto o la ubicación" groups={sends} onact={bring}>{#snippet trigger()}<Plus size={20} strokeWidth={2} />{/snippet}</Options>
 					<div class="chat-entry"><Input bind:text bind:field busy={false} out {files} voice onattach={attach} ondetach={detach} unable={preparing ? 'Se está preparando lo que adjuntaste' : undefined} onsend={send} placeholder="Escríbele a {first} por {contact.channel}…" /></div>
 				</div>

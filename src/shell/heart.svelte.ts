@@ -392,6 +392,27 @@ class Heart {
 		if (talk) await this.engine?.ask({ ask: 'chat.stop', bot, session: talk.session });
 	}
 	/**
+	 * Empieza de cero la conversación de ese nombre: lo que se dijo va a la papelera de botzcore, y el bot ya no lo tiene en cuenta. Si
+	 * está en medio de algo, primero se detiene.
+	 */
+	async afresh(bot: string, name: string): Promise<void> {
+		for (let tries = 0; !this.#listed.has(bot) && tries < 50; tries++) await new Promise((done) => setTimeout(done, 100));
+		const engine = this.engine;
+		if (!engine || engine.link !== 'open') throw new Error(words('away'));
+		const talk = this.talkOf(bot, name);
+		if (!talk) return;
+		const kept = `${name}, hasta el ${new Date().toLocaleDateString('es', { day: 'numeric', month: 'short' })}`;
+		let refused = 'busy';
+		for (let tries = 0; refused === 'busy' && tries < 20; tries++) {
+			if (tries) await new Promise((done) => setTimeout(done, 500));
+			refused = (await engine.ask({ ask: 'session.clear', bot, session: talk.session, name: kept })) ?? '';
+			if (refused === 'busy' && tries % 6 === 0) await engine.ask({ ask: 'chat.stop', bot, session: talk.session });
+		}
+		if (refused) throw new Error(words(refused));
+		talk.spoken = [];
+		talk.replying = undefined;
+	}
+	/**
 	 * El motor que tiene la pantalla de un bot: el de la máquina en que contesta, que no siempre es la que guarda los datos. Sin decir
 	 * ninguna, esa.
 	 */

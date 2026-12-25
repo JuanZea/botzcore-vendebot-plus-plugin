@@ -619,10 +619,29 @@ class Crm {
 	reach(id: string, channel: Web, what: Reads['what'], chats: string[]) {
 		const link = this.data.bots.find((one) => one.id === id)?.links?.find((one) => one.channel === channel);
 		if (!link) return;
+		if (link.reads?.what !== what || String(link.reads.chats) !== String(chats)) link.clean = false;
 		link.reads = { what, chats, since: link.reads?.what === what ? link.reads.since : Date.now() };
 		link.hold = undefined;
 		link.pending = undefined;
 		if (this.reads(id, channel)) this.look(id, channel);
+	}
+	/** Vuelve al principio en un canal: el bot para, olvida lo que se le encargó y vuelve a preguntar qué abre. La sesión y lo registrado se quedan. */
+	async afresh(id: string, channel: Web): Promise<void> {
+		const link = this.data.bots.find((one) => one.id === id)?.links?.find((one) => one.channel === channel);
+		if (!link) return;
+		link.reads = link.pending = link.trouble = link.hold = undefined;
+		link.clean = false;
+		const its = (one: Chore) => one.bot === id && (one.does === 'revisar' || one.does === 'listar') && one.channel === channel;
+		if (this.data.chores?.some((one) => its(one) && one.since)) this.halt(id);
+		link.hold = undefined;
+		this.data.chores = (this.data.chores ?? []).filter((one) => !its(one));
+		try {
+			await heart.afresh(id, desk);
+			const now = this.data.bots.find((one) => one.id === id)?.links?.find((one) => one.channel === channel);
+			if (now) now.clean = true;
+		} catch (wrong) {
+			this.wrong = `No se pudo limpiar su chat en botzcore: ${wrong instanceof Error ? wrong.message : 'inténtalo otra vez'}`;
+		}
 	}
 	/** Le encarga la lista de lo pendiente en un canal, sin abrir ningún chat. */
 	list(bot: string, channel: Web) {

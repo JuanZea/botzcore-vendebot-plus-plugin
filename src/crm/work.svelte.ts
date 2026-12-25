@@ -7,7 +7,7 @@ import { fileOf } from './files';
 import { gistOf, named } from './gist';
 import { places } from './places.svelte';
 import { aboutBusiness, aboutCatalog, checking, guide, lookingAds, marks, posting, reacting, report, reviewing, sending, spoken, tuning, type Report, given, listing, recalling, wantsScreen, within } from './protocol';
-import { siteOf, webs, type Chore, type Web } from './types';
+import { siteOf, webs, type Chore, type Link, type Web } from './types';
 import { Shift, type Kept } from './vault';
 
 // Lo que hacen los bots de verdad mientras el CRM está abierto: leer sus canales, enviar lo aprobado, publicar, mirar los anuncios y las
@@ -243,6 +243,8 @@ class Work {
 			}
 			case 'listar': {
 				const web = webs.find((one) => one.channel === chore.channel)!;
+				const its = this.#linkOf(chore);
+				if (its && !its.reads) await this.#clean(chore.bot, its);
 				const got = await this.#turn(chore.bot, listing({ name: web.name, url: web.url }));
 				const link = this.#linkOf(chore);
 				if (link) Object.assign(link, got.inside === false ? { inside: false } : { pending: { at: Date.now(), chats: got.pending ?? [] } });
@@ -304,11 +306,18 @@ class Work {
 		}
 	}
 
+	/** Lo que se le encargó antes en ese chat, a medias o no, no debe contar: podría seguir con ello. Si no se puede limpiar, no se lee. */
+	async #clean(bot: string, link: Link): Promise<void> {
+		if (link.clean) return;
+		await heart.afresh(bot, desk);
+		link.clean = true;
+	}
 	async #review(id: string, channel: Web) {
 		const bot = crm.data.bots.find((one) => one.id === id);
 		const link = bot?.links?.find((one) => one.channel === channel);
 		const web = webs.find((one) => one.channel === channel)!;
 		if (!bot || !link?.reads) return;
+		if (link.clean === false) await this.#clean(id, link);
 		const reads = link.reads;
 		const known = crm.talks.filter((talk) => crm.contact(talk.contact)?.channel === channel).slice(0, 40).map((talk) => ({ name: crm.contact(talk.contact)!.name, last: talk.said.length ? `${talk.said.at(-1)!.by === 'cliente' ? 'cliente' : 'negocio'}: ${gistOf(talk.said.at(-1)!)}` : 'nada' }));
 		const held = crm.data.talks.filter((talk) => talk.who !== id).map((talk) => crm.contact(talk.contact)).filter((one) => one?.channel === channel).map((one) => one!.name);
