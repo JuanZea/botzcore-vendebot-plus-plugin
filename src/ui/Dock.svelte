@@ -3,6 +3,8 @@
 	import Calendar from '@lucide/svelte/icons/calendar-days';
 	import CircleCheck from '@lucide/svelte/icons/circle-check';
 	import Messages from '@lucide/svelte/icons/messages-square';
+	import Download from '@lucide/svelte/icons/download';
+	import { install } from '../shell/install.svelte';
 	import Settings from '@lucide/svelte/icons/settings';
 	import Team from '@lucide/svelte/icons/bot-message-square';
 	import CalendarClock from '@lucide/svelte/icons/calendar-clock';
@@ -88,6 +90,12 @@
 			<span class="sign"><Me email={mine.email} size={22} /></span>
 			<span class="name cut" title={mine.email}>{mine.email}</span>
 		</button>
+		{#if install.ready && !install.inside}
+			<button type="button" class="way" title={shell.dock ? undefined : 'Instalar la aplicación'} onclick={() => (leave(), (shell.settings = 'app'))}>
+				<span class="sign"><Download size={17} strokeWidth={1.75} /></span>
+				<span class="name">Instalar la aplicación</span>
+			</button>
+		{/if}
 		<button type="button" class="way" title={shell.dock ? undefined : 'Configuración'} onclick={() => (leave(), (shell.settings = 'aspecto'))}>
 			<span class="sign"><Settings size={17} strokeWidth={1.75} /></span>
 			<span class="name">Configuración</span>

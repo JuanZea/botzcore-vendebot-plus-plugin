@@ -51,6 +51,7 @@
 	import Resultados from './pages/Resultados.svelte';
 	import type { BotzcoreKit } from './shell/plugin.ts';
 	import { botzcore, heart } from './shell/heart.svelte';
+	import { install } from './shell/install.svelte';
 	import { route } from './shell/route.svelte';
 	import { work } from './crm/work.svelte';
 	import { Vault } from './crm/vault';
@@ -83,6 +84,7 @@
 		return () => (document.title = was);
 	});
 	onMount(() => route.listen());
+	onMount(() => install.offer(kit.plugin.name));
 
 	// Entrar: quién es, en qué negocio está y lo que tiene guardado. Hasta entonces no se enseña nada, para no dar por vacío lo que
 	// aún no llegó.

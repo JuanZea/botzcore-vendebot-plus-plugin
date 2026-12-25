@@ -4,6 +4,8 @@
 	import Bot from '@lucide/svelte/icons/bot';
 	import CalendarClock from '@lucide/svelte/icons/calendar-clock';
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
+	import Download from '@lucide/svelte/icons/download';
+	import { install } from '../shell/install.svelte';
 	import Database from '@lucide/svelte/icons/database';
 	import LogOut from '@lucide/svelte/icons/log-out';
 	import Info from '@lucide/svelte/icons/info';
@@ -61,6 +63,7 @@
 			<li><button type="button" onclick={() => (shell.settings = 'cuenta')}><Me email={mine.email} size={24} /><span class="name">Tu cuenta</span><span class="quiet cut">{mine.email}</span><ChevronRight size={18} strokeWidth={1.75} /></button></li>
 			<li><button type="button" onclick={() => (shell.settings = 'aspecto')}><Palette size={22} strokeWidth={1.75} /><span class="name">Aspecto</span><span class="quiet">{looks.find((one) => one.value === wearing.worn)?.label}</span><ChevronRight size={18} strokeWidth={1.75} /></button></li>
 			<li><button type="button" onclick={() => (shell.settings = 'datos')}><Database size={22} strokeWidth={1.75} /><span class="name">Datos</span><ChevronRight size={18} strokeWidth={1.75} /></button></li>
+			{#if !install.inside}<li><button type="button" onclick={() => (shell.settings = 'app')}><Download size={22} strokeWidth={1.75} /><span class="name">Instalar la aplicación</span><ChevronRight size={18} strokeWidth={1.75} /></button></li>{/if}
 			<li><a href={botzcore() ?? '/'}><LogOut size={22} strokeWidth={1.75} /><span class="name">Ir a botzcore</span><ChevronRight size={18} strokeWidth={1.75} /></a></li>
 		</ul>
 	</div>

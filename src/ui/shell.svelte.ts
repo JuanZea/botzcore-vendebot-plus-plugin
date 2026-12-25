@@ -47,7 +47,7 @@ class Shell {
 
 	searching = $state(false);
 	/** La configuración: la sección en que está abierta. */
-	settings = $state<'cuenta' | 'aspecto' | 'datos'>();
+	settings = $state<'cuenta' | 'aspecto' | 'datos' | 'app'>();
 
 	/** Algo que se dice un momento, sin nada que deshacer: «Copiado». */
 	told = $state('');

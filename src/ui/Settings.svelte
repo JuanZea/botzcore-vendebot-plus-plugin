@@ -3,6 +3,7 @@
 	import { AccountView, Button, Segments, SettingsDialog } from '@botzcore/ui';
 	import { theme } from '@botzcore/ui/look';
 	import Check from '@lucide/svelte/icons/check';
+	import Download from '@lucide/svelte/icons/download';
 	import Database from '@lucide/svelte/icons/database';
 	import Palette from '@lucide/svelte/icons/palette';
 	import UserRound from '@lucide/svelte/icons/user-round';
@@ -11,12 +12,13 @@
 	import { places } from '../crm/places.svelte';
 	import { ConfirmButton, Select } from '@botzcore/ui';
 	import { paces } from '../crm/crm.svelte';
+	import { install } from '../shell/install.svelte';
 	import { work } from '../crm/work.svelte';
 	import { looks, wearing } from './looks.svelte';
 	import { shell } from './shell.svelte';
 
 	// La configuración, en el mismo diálogo que la de botzcore.
-	const sections = { cuenta: { name: 'Cuenta', icon: UserRound }, aspecto: { name: 'Aspecto', icon: Palette }, datos: { name: 'Datos', icon: Database } };
+	const sections = { cuenta: { name: 'Cuenta', icon: UserRound }, aspecto: { name: 'Aspecto', icon: Palette }, datos: { name: 'Datos', icon: Database }, app: { name: 'Aplicación', icon: Download } };
 
 	const inAll = $derived(places.known.own.length + places.known.joined.length);
 	const counted = $derived([
@@ -52,7 +54,7 @@
 
 <SettingsDialog open={!!shell.settings} asked={shell.settings} first="aspecto" {sections} onclose={() => (shell.settings = undefined)}>
 	{#snippet title()}Configuración{/snippet}
-	{#snippet list(tab)}{@render tab('cuenta')}{@render tab('aspecto')}{@render tab('datos')}{/snippet}
+	{#snippet list(tab)}{@render tab('cuenta')}{@render tab('aspecto')}{@render tab('datos')}{@render tab('app')}{/snippet}
 	{#snippet panes()}
 		<Tabs.Content value="cuenta" class="settings-pane">
 			<AccountView
@@ -127,6 +129,22 @@
 					<p class="label">Empezar de cero</p>
 					<p class="quiet">Borra contactos, chats, ventas, pedidos y catálogo de {places.here.name}. Tus bots se quedan.</p>
 					<div><ConfirmButton tone="danger" label="Vaciar los datos" asked="¿Vaciarlo todo?" onconfirm={() => (crm.restart(), (shell.settings = undefined))} /></div>
+				</div>
+			</div>
+		</Tabs.Content>
+		<Tabs.Content value="app" class="settings-pane">
+			<div class="parts">
+				<div class="part">
+					<p class="label">Vendebot Plus en este equipo</p>
+					{#if install.inside}
+						<p class="quiet">Ya lo estás usando como aplicación.</p>
+					{:else if install.done}
+						<p class="quiet">Listo. Ábrelo desde su icono, como cualquier otra aplicación.</p>
+					{:else}
+						<p class="quiet">Tendrá su icono y su ventana, y se abrirá directo aquí. Usa tu misma cuenta y se actualiza solo.</p>
+						{#if install.ready}<div><Button look="primary" icon={Download} label="Instalar Vendebot Plus" onclick={() => void install.ask()} /></div>
+						{:else}<p class="quiet">{install.how}</p>{/if}
+					{/if}
 				</div>
 			</div>
 		</Tabs.Content>
