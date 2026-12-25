@@ -11,7 +11,7 @@
 	let { who, of, name = '', size = 24, still = true, live = false, mood }: { who: string; /** Qué cliente es, para ponerle su foto. */ of?: string; name?: string; size?: number; still?: boolean; /** Si se le ve lo que está haciendo: solo donde importa, que moverlos a todos cuesta. */ live?: boolean; /** Cómo está el cliente. */ mood?: Mood } = $props();
 	const bot = $derived(crm.bot(who));
 	const now = $derived(live && bot ? crm.doingOf(bot.id) : undefined);
-	const photo = $derived(of && !bot ? faces.of(of) : undefined);
+	const photo = $derived(of && !bot ? faces.of(of, size) : undefined);
 	/** Cada cliente, de un color suyo que sale de su nombre: se le reconoce en la lista antes de leerlo. */
 	const hue = $derived([...name].reduce((sum, one) => (sum * 31 + one.codePointAt(0)!) % 360, 7));
 </script>

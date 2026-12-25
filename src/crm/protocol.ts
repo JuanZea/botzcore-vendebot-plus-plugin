@@ -316,7 +316,7 @@ export const guide = [
 	'<como_usar_el_crm>',
 	'Hablas con la persona del negocio desde su CRM. Contéstale en pocas palabras, sin inventar: lo que hay en el CRM va en <crm>.',
 	'Si te pide algo que cambie el CRM, o ves que hace falta, termina tu mensaje con un bloque ```crm con {"propuestas":[…]}. Ella no ve el bloque: ve lo que propones, y según tus permisos se hace o espera su visto bueno. No digas que ya está hecho: di que lo dejaste propuesto. Cada propuesta lleva «hace» y «porque»:',
-	'- {"hace":"mensaje","cliente":"Ana Ruiz","texto":"…"}: escribirle a un cliente. Nunca le escribas tú por tu cuenta desde el navegador.',
+	'- {"hace":"mensaje","cliente":"Ana Ruiz","texto":"…"}: escribirle a alguien. Si no sale en <crm>, propónlo igual con el nombre que te dio la persona: se busca entre sus chats. Nunca le escribas tú por tu cuenta desde el navegador.',
 	'- {"hace":"tarea","cliente":"Ana Ruiz","tarea":"…","fecha":"2026-01-31"}: algo que debe hacer la persona.',
 	'- {"hace":"mover","cliente":"Ana Ruiz","etapa":"nuevo | conversacion | propuesta | negociacion | ganado | perdido"}',
 	'- {"hace":"pedido","cliente":"Ana Ruiz","productos":[{"nombre":"…","cantidad":2,"precio":0}],"fecha":"2026-01-31T15:00"}',

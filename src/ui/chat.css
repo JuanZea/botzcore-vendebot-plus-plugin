@@ -506,3 +506,14 @@
 :root[data-wall='liso'] .wall::before {
 	display: none;
 }
+/* El menú del clic derecho deja sin seleccionar todo lo que abarca. Con ratón, lo que se dice se selecciona y se copia; con el dedo, un
+   toque largo es para el menú. */
+@media (hover: hover) and (pointer: fine) {
+	.talking .thread {
+		user-select: text !important;
+
+		& :is(.day, .meta, .acts, .bot, button) {
+			user-select: none;
+		}
+	}
+}

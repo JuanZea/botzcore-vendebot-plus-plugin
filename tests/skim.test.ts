@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { untold } from '../src/crm/protocol.ts';
-import { asRead, clock, dayOf, heardIn, isNumber, keyOf, same, seenIn, sorting, unopened, type Row } from '../src/crm/skim.ts';
+import { asRead, clock, dayOf, heardIn, isNumber, keyOf, late, same, seenIn, sorting, unopened, type Row } from '../src/crm/skim.ts';
 
 const now = new Date(2026, 11, 25, 16, 30).getTime();
 const since = new Date(2026, 11, 25, 16, 0).getTime();
@@ -121,4 +121,15 @@ test('quien se deja sin abrir sale con lo último que dice, al día, y se va al 
 	expect(next(wanted, [], { read: ['Mamá'], groups: ['Mamá'] })[0]).toMatchObject({ group: true });
 	expect(next(wanted, [], { lost: new Map([['Mamá', 'No se pudo']]) })[0]).toMatchObject({ why: 'No se pudo' });
 	expect('wanted' in next(wanted, [], { read: ['Mamá'], groups: ['Mamá'] })[0]).toBe(false);
+});
+test('la primera vez que se abre un chat, solo lo nuevo: lo de antes se trae si se pide', () => {
+	const at = (h: number, m: number) => new Date(now).setHours(h, m, 0, 0);
+	const one = (text: string, when: number, from: 'cliente' | 'negocio' = 'cliente') => ({ id: text, from, text, at: when, timed: true });
+	const all = [one('de ayer', at(8, 0)), one('ya', at(8, 5), 'negocio'), one('hola', at(16, 29) + 1), one('¿estás?', at(16, 30))];
+	const said = (heard: typeof all) => heard.map((it) => it.text);
+	expect(said(late(all, at(16, 29) + 40_000) as typeof all)).toEqual(['hola', '¿estás?']);
+	// Lo que estaba sin leer también es nuevo, aunque se notara después.
+	expect(said(late(all, at(16, 30), 2) as typeof all)).toEqual(['hola', '¿estás?']);
+	expect(said(late(all, at(20, 0)) as typeof all)).toEqual(['¿estás?']);
+	expect(late([], 0)).toEqual([]);
 });

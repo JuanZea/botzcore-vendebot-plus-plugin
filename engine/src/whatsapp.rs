@@ -17,6 +17,7 @@ use crate::browser::Browser;
 const HOME: &str = "https://web.whatsapp.com/";
 const CHAT: &str = include_str!("canales/whatsapp/chat.js");
 const ROW: &str = include_str!("canales/whatsapp/fila.js");
+const PORTRAIT: &str = include_str!("canales/whatsapp/retrato.js");
 const LIST: &str = include_str!("canales/whatsapp/bajar.js");
 
 fn called(source: &str, with: &Value) -> String {
@@ -96,8 +97,12 @@ async fn open(browser: &Browser, name: &str) -> Result<(), String> {
 
 /// La foto que hay en ese recuadro de la página, como imagen que cabe en cualquier sitio. Nada, si no hay recuadro.
 pub async fn pictured(browser: &Browser, face: &Value) -> Option<String> {
+    clear(browser, face, 2.0).await
+}
+/// Lo mismo, a tantas veces su tamaño: la página suele tener la foto más grande de como la enseña.
+async fn clear(browser: &Browser, face: &Value, scale: f64) -> Option<String> {
     let (x, y, width, height) = (face["x"].as_f64()?, face["y"].as_f64()?, face["width"].as_f64()?, face["height"].as_f64()?);
-    browser.clip(x, y, width, height).await.ok().map(|image| format!("data:image/jpeg;base64,{image}"))
+    browser.clip(x, y, width, height, scale).await.ok().map(|image| format!("data:image/jpeg;base64,{image}"))
 }
 
 /// La foto de un chat, sacada de su fila en la lista: no lo abre, así que no lo da por leído. `there`, si la fila está a la vista.
@@ -111,6 +116,38 @@ pub async fn face(browser: &Browser, name: &str) -> Result<Value, String> {
     let photo = pictured(browser, &row["face"]).await;
     browser.evaluated(&called(LIST, &json!("top"))).await?;
     Ok(json!({ "there": !row.is_null(), "photo": photo }))
+}
+
+/// La foto en grande de alguien, de la ficha de su chat, que se abre para eso: solo se pide de uno que ya esté leído.
+pub async fn portrait(browser: &Browser, name: &str) -> Result<Value, String> {
+    open(browser, name).await?;
+    let mut seen = browser.evaluated(&called(PORTRAIT, &Value::Null)).await?;
+    let (Some(x), Some(y)) = (seen["open"]["x"].as_f64(), seen["open"]["y"].as_f64()) else {
+        return Ok(json!({ "there": false }));
+    };
+    browser.tap(x, y);
+    // Primero sale la pequeña, y la grande la cambia al llegar.
+    let mut came = 0;
+    for _ in 0..16 {
+        tokio::time::sleep(Duration::from_millis(150)).await;
+        seen = browser.evaluated(&called(PORTRAIT, &Value::Null)).await?;
+        came += i32::from(seen["photo"].is_object());
+        if came > 1 && (seen["photo"]["whole"].as_f64().unwrap_or(0.0) >= 200.0 || came > 7) {
+            break;
+        }
+    }
+    let photo = match seen["photo"]["width"].as_f64() {
+        Some(width) => clear(browser, &seen["photo"], (320.0 / width).clamp(1.0, 3.0)).await,
+        None => None,
+    };
+    // Se deja como estaba, para que lo siguiente encuentre el chat en su sitio.
+    match (seen["close"]["x"].as_f64(), seen["close"]["y"].as_f64()) {
+        (Some(x), Some(y)) => browser.tap(x, y),
+        _ if seen["photo"].is_object() => browser.press("Escape")?,
+        _ => {}
+    }
+    tokio::time::sleep(Duration::from_millis(250)).await;
+    Ok(json!({ "there": true, "photo": photo }))
 }
 
 /// Un chat, abierto para eso: si es un grupo, y sus últimos mensajes.

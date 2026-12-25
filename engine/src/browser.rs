@@ -993,11 +993,11 @@ impl Browser {
         }
     }
 
-    /// Un trozo de lo que se ve, como imagen (JPEG, en base64), al doble de su tamaño: la foto de alguien, por ejemplo.
-    pub async fn clip(&self, x: f64, y: f64, width: f64, height: f64) -> Result<String, String> {
+    /// Un trozo de lo que se ve, como imagen (JPEG, en base64), a tantas veces su tamaño: la foto de alguien, por ejemplo.
+    pub async fn clip(&self, x: f64, y: f64, width: f64, height: f64, scale: f64) -> Result<String, String> {
         let session = self.touched().ok_or("El navegador no tiene pestañas.")?;
-        let clip = json!({ "x": x, "y": y, "width": width.min(400.0), "height": height.min(400.0), "scale": 2 });
-        let mut shot = self.cdp.send(Some(&session), "Page.captureScreenshot", json!({ "format": "jpeg", "quality": 72, "clip": clip })).await?;
+        let clip = json!({ "x": x, "y": y, "width": width.min(400.0), "height": height.min(400.0), "scale": scale });
+        let mut shot = self.cdp.send(Some(&session), "Page.captureScreenshot", json!({ "format": "jpeg", "quality": 92, "clip": clip })).await?;
         match shot["data"].take() {
             Value::String(image) => Ok(image),
             _ => Err("No se pudo sacar la imagen.".into()),

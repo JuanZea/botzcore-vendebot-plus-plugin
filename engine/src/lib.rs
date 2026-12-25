@@ -20,6 +20,7 @@
 //!   wa.read {profile, chat, most} abre ese chat y da sus últimos mensajes
 //!   part {profile, key, data, first} un trozo de un archivo en base64: entre equipos, la línea de botzcore corta a quien diga más de 1 MB
 //!   wa.react {profile, chat, id, emoji} reacciona a ese mensaje; con la misma reacción otra vez, la quita
+//!   wa.portrait {profile, chat} su foto en grande, de su ficha: abre ese chat, así que solo de uno ya leído
 //!   wa.face / ms.face / ig.face / mp.face {profile, chat} la foto de ese chat en la lista, sin abrirlo: `there`, si se ve, y `photo`, si tiene una
 //!   wa.past {profile, chat, most} sube por ese chat y da los que había antes, hasta `most` más
 //!   wa.send {profile, chat, text} escribe eso en ese chat y lo manda (`dry`: lo escribe y lo borra, sin mandarlo);
@@ -265,6 +266,7 @@ impl App {
                 // O la foto de un producto que está en este equipo, por el nombre del producto (fotos.rs).
                 "react" => whatsapp::react(&browser, chat, said["id"].as_str().unwrap_or_default(), said["emoji"].as_str().unwrap_or_default()).await?,
                 "face" => whatsapp::face(&browser, chat).await?,
+                "portrait" => whatsapp::portrait(&browser, chat).await?,
                 "past" => json!({ "chat": whatsapp::past(&browser, chat, said["most"].as_u64().unwrap_or(50)).await? }),
                 "send" if said["file"].is_object() => {
                     let whole = self.whole(said)?;

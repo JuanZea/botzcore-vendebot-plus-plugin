@@ -6,9 +6,11 @@
 	import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right';
 	import { slide } from 'svelte/transition';
 	import { crm } from '../crm/crm.svelte';
-	import { gistOf } from '../crm/gist';
+	import { bare, gistOf } from '../crm/gist';
 	import type { Bot, Contact, Line } from '../crm/types';
+	import BotWords from './BotWords.svelte';
 	import Face from './Face.svelte';
+	import { simple } from './rooms';
 
 	// Lo último que se comentó con un bot sobre un cliente, encima de donde se le escribe: así se lee su respuesta sin dejar el chat. Está
 	// entero en Equipo, que es donde queda.
@@ -24,7 +26,6 @@
 		return out.slice(-most);
 	});
 	const typing = $derived(crm.typing?.room === bot.id ? crm.typing : undefined);
-	const plain = (text: string) => text.replace(/<!--.*?-->/gs, '').replace(/\*\*|__|`/g, '').replace(/@\[([^\]]+)\]\([^)]*\)/g, '@$1').trim();
 	let list = $state<HTMLElement>();
 	$effect(() => {
 		void [lines.length, lines.at(-1)?.text, typing];
@@ -38,7 +39,7 @@
 			{#each lines as one (one.id)}
 				<li class={{ mine: one.by === 'yo' }}>
 					{#if one.by !== 'yo'}<Face who={one.by} size={22} />{/if}
-					<p>{plain(one.text) || (one.media ? gistOf(one) : '')}<time datetime={new Date(one.at).toISOString()}>{ago(one.at, crm.now).replace('hace ', '')}</time></p>
+					<div class="what">{#if one.by !== 'yo' && one.text}<BotWords text={one.text} />{:else}{bare(simple(one.text)) || (one.media ? gistOf(one) : '')}{/if}<time datetime={new Date(one.at).toISOString()}>{ago(one.at, crm.now).replace('hace ', '')}</time></div>
 				</li>
 			{/each}
 			{#if typing}<li role="status"><Face who={typing.bot} size={22} live /><p class="quiet">{typing.words}…</p></li>{/if}
@@ -67,7 +68,7 @@
 		font-size: 0.875rem;
 		line-height: 1.3125rem;
 
-		& p {
+		& :is(p, .what) {
 			min-width: 0;
 			padding-top: 0.0625rem;
 			overflow-wrap: anywhere;

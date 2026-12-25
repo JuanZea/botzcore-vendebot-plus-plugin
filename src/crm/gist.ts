@@ -25,3 +25,11 @@ export function gistOf(one: Pick<Said, 'text' | 'media'>): string {
 }
 /** Todo lo que se dice en él, también de viva voz: lo que se busca y lo que leen los bots. */
 export const wordsOf = (one: Pick<Said, 'text' | 'media'>): string => [one.text, ...(one.media ?? []).map((it) => (it.kind === 'audio' ? (it.words ?? '') : it.kind === 'foto' || it.kind === 'sticker' ? '' : named(it)))].filter(Boolean).join(' ');
+
+/**
+ * Lo que dice un bot, listo para darle formato. Puede repetir lo que le escribió un cliente: ninguna imagen se carga sola (iría a pedirla
+ * a donde dijera ese cliente) y ninguna etiqueta cuenta como tal.
+ */
+export const tame = (text: string): string => text.replace(/<!--.*?-->/gs, '').replace(/!(?=\[)/g, '').replace(/<(?=[a-z/!?])(?!https?:)/gi, '<\u200b').trim();
+/** Lo mismo, sin sus señas de formato: para una línea, o para copiarlo. */
+export const bare = (text: string): string => text.replace(/<!--.*?-->/gs, '').replace(/\*\*|__|`/g, '').replace(/^#{1,6} /gm, '').trim();

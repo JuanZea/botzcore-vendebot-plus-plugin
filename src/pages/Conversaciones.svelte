@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { at } from '../shell/route.svelte';
 	import { ago, Blank, SearchField, type Mood } from '@botzcore/ui';
 	import Check from '@lucide/svelte/icons/check';
@@ -15,7 +16,6 @@
 	import Unopened from '../ui/Unopened.svelte';
 	import Gist from '../ui/Gist.svelte';
 	import { wordsOf } from '../crm/gist';
-	import { same } from '../crm/skim';
 	import { near } from '../ui/near';
 	import { plain } from '../ui/plain';
 	import { shell } from '../ui/shell.svelte';
@@ -62,14 +62,15 @@
 	const con = $derived(page.url.searchParams.get('con'));
 	const chosen = $derived(crm.contact(con));
 	const sin = $derived(page.url.searchParams.get('sin'));
+	const met = (one: (typeof crm.unopened)[number]) => void goto(`/conversaciones?con=${crm.startWith(one)}`, { reset: false });
 	const late = $derived(sin ? crm.unopened.find((one) => one.id === sin) : undefined);
-	// En cuanto se trae, ya es un chat como los demás: se pasa a él.
+	// Quien escribió ya es un chat en cuanto se abre. Si resulta ser un grupo, se dice.
 	let last: { name: string; channel: string } | undefined;
 	$effect(() => {
-		if (late) return void (last = { name: late.name, channel: late.channel });
-		if (!sin || !crm.ready) return;
-		const who = last && crm.data.contacts.find((one) => one.channel === last!.channel && same(last!.name, one) && crm.talkOf(one.id));
-		void goto(who ? `/conversaciones?con=${who.id}` : '/conversaciones?con=', { reset: false });
+		if (chosen) return void (last = { name: chosen.name, channel: chosen.channel });
+		if (late && !late.group) return untrack(() => met(late));
+		const group = con && last && crm.unopened.find((one) => one.group && one.channel === last!.channel && one.name === last!.name);
+		if (group) void goto(`/conversaciones?sin=${group.id}`, { reset: false });
 	});
 	// Con sitio para las dos, al llegar se abre la última que se movió; cerrada (`con` vacío), ninguna.
 	const open = $derived(late ? undefined : chosen ?? (both && con === null && !sin ? crm.contact(crm.talks[0]?.contact) : undefined));
@@ -104,7 +105,7 @@
 								{#if 'one' in row}
 									{@const one = row.one}
 									<li>
-										<a href={at(`/conversaciones?sin=${one.id}`)} class={{ current: late?.id === one.id, unread: one.unread }} aria-current={late?.id === one.id ? 'true' : undefined}>
+										<a href={at(`/conversaciones?sin=${one.id}`)} class={{ current: late?.id === one.id, unread: one.unread }} aria-current={late?.id === one.id ? 'true' : undefined} onclick={(event) => !one.group && !event.ctrlKey && !event.metaKey && (event.preventDefault(), event.stopPropagation(), met(one))}>
 											<span class="who"><Face who="cliente" name={one.name} size={48} /><span class="from"><ChannelMark channel={one.channel} size={18} /></span></span>
 											<span class="what">
 												<span class="top"><span class="name cut">{one.name}</span><time datetime={new Date(one.at!).toISOString()}>{ago(one.at!, Date.now()).replace('hace ', '')}</time></span>
@@ -149,7 +150,7 @@
 					{/snippet}
 				</Options>
 			</div>
-			{#if late}
+			{#if late?.group}
 				<div class="open" transition:slide={shell.phone.current}><Unopened one={late} /></div>
 			{:else if open}
 				<div class="open" transition:slide={shell.phone.current}>{#key open.id}<Chat contact={open} />{/key}</div>

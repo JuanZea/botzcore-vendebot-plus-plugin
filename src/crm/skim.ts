@@ -130,7 +130,7 @@ export function sorting(what: { rows: Row[]; reads: Reads; seen?: Seen; /** Si e
 		if (known) out.open.push(row.name);
 		else if (!row.unread) continue;
 		else if (what.all || isNumber(row.name)) out.open.push(row.name);
-		else out.skipped.push({ name: row.name, at, said: row.said, unread: row.unread });
+		else out.skipped.push({ name: row.name, at, from: at, said: row.said, unread: row.unread });
 	}
 	return out;
 }
@@ -161,4 +161,11 @@ export function unopened(what: { had: Skipped[]; fresh: Skipped[]; rows: Row[]; 
 			};
 		});
 	return [...kept, ...what.fresh.filter((one) => !has(kept.map((it) => it.name), one.name) && !has(what.read, one.name))].sort((a, b) => (b.at ?? 0) - (a.at ?? 0)).slice(0, 40);
+}
+/** De un chat que se lee por primera vez, solo lo nuevo: lo que llegó desde `from`, y lo que estaba sin leer. Lo de antes se trae si se pide. */
+export function late(heard: Heard[], from: number, unread = 0): Heard[] {
+	const first = heard.findIndex((one) => one.timed && one.at >= Math.floor(from / 60_000) * 60_000);
+	let nth = heard.length;
+	for (let left = unread; left > 0 && nth > 0; ) if (heard[--nth].from === 'cliente') left--;
+	return heard.slice(Math.max(0, Math.min(first < 0 ? heard.length : first, nth, heard.length - 1)));
 }

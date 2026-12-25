@@ -6,7 +6,7 @@ import { gistOf, wordsOf } from './gist';
 import { desk, heart, planned, Unsure, type BotTold } from '../shell/heart.svelte';
 import { aboutClient, brief } from './brief';
 import { merge } from './merge';
-import { keyOf } from './skim';
+import { isNumber, keyOf, same as sameAs } from './skim';
 import { renewed } from './renewed';
 import { before, given, guide, hearing, mediaOf, marked, nameIn, report, spoken as shown, untold, wantsScreen, type ChatRead, type Report, type Wish } from './protocol';
 import { TooMuch, type Vault } from './vault';
@@ -237,9 +237,11 @@ class Crm {
 
 	/** Las conversaciones, la que se movió la última primero. */
 	readonly talks = $derived([...this.data.talks].sort((a, b) => (b.said.at(-1)?.at ?? 0) - (a.said.at(-1)?.at ?? 0)));
+	/** Con quién ya se habla por ese canal, por el nombre que tiene en él. */
+	#having = (channel: Channel, name: string) => this.data.contacts.find((one) => one.channel === channel && sameAs(name, one) && this.talkOf(one.id));
 	/** Quien escribió y aún no se ha abierto, por si no es un cliente: sale en la lista con lo que se ve sin abrirlo. */
 	readonly unopened = $derived.by((): Unopened[] => {
-		const all = this.data.bots.flatMap((bot) => (bot.links ?? []).filter((link) => link.inside).flatMap((link) => (link.skipped ?? []).filter((one) => one.at !== undefined).map((one) => ({ ...one, id: `${keyOf(one.name)}-${link.channel}`, bot: bot.id, channel: link.channel }))));
+		const all = this.data.bots.flatMap((bot) => (bot.links ?? []).filter((link) => link.inside).flatMap((link) => (link.skipped ?? []).filter((one) => one.at !== undefined && !this.#having(link.channel, one.name)).map((one) => ({ ...one, id: `${keyOf(one.name)}-${link.channel}`, bot: bot.id, channel: link.channel }))));
 		return [...new Map(all.reverse().map((one) => [one.id, one])).values()].sort((a, b) => b.at! - a.at!);
 	});
 	readonly #talking = $derived(new Map(this.data.talks.map((one) => [one.contact, one])));
@@ -318,6 +320,8 @@ class Crm {
 			if (its) this.#put(its, one.to);
 		}
 		if (one.does === 'tarea') this.data.tasks.push({ id: fresh(), deal: deal?.id ?? '', text: one.task, due: one.due, done: false });
+		const met = one.does === 'mensaje' && about && this.unopened.find((it) => it.channel === about.channel && sameAs(it.name, about));
+		if (met) this.startWith(met);
 		if (one.does === 'mensaje' && about) this.#say(about.id, one.bot, one.draft.trim());
 		if (one.does === 'pedido' && about) this.#sell({ contact: about.id, deal: one.deal, items: one.items, due: one.due, with: one.with, seats: one.seats }, one.bot);
 		if (one.does === 'catalogo') {
@@ -593,7 +597,12 @@ class Crm {
 	}
 	dismiss(id: string) {
 		const one = this.data.proposals.find((one) => one.id === id);
-		if (one) this.#act(`Descartaste lo de ${this.nameOf(one.bot)}`, () => (this.data.proposals = this.data.proposals.filter((other) => other.id !== id)));
+		if (one) this.#act(`Descartaste lo de ${this.nameOf(one.bot)}`, () => {
+			this.data.proposals = this.data.proposals.filter((other) => other.id !== id);
+			// Quien solo era contacto por este mensaje deja de serlo.
+			const who = one.does === 'mensaje' ? this.contact(one.contact) : undefined;
+			if (who && Math.abs(who.since - one.at) < 2000 && !this.talkOf(who.id) && !this.dealsOf(who.id).length) this.data.contacts = this.data.contacts.filter((it) => it.id !== who.id);
+		});
 	}
 
 	/** El bot que respondería a un contacto con el que aún no se habla: uno con su canal abierto, si no está a prueba. */
@@ -639,13 +648,38 @@ class Crm {
 		if (link.quick) link.quick.seen = undefined;
 		if (this.reads(id, channel)) this.look(id, channel);
 	}
-	/** Abre uno de los que se dejaron cerrados, y lo registra. */
-	bring(id: string, channel: Web, name: string) {
-		const link = this.data.bots.find((one) => one.id === id)?.links?.find((one) => one.channel === channel);
-		const one = link?.skipped?.find((it) => it.name === name);
-		if (!one) return;
-		Object.assign(one, { wanted: true, why: undefined });
-		this.look(id, channel);
+	/** Los nombres que se ven ahora en la lista de chats de cada canal. No se guardan ni se le dan a ningún bot. */
+	around = new Map<Channel, string[]>();
+	#person(channel: Channel, name: string): Contact {
+		const had = this.data.contacts.find((one) => one.channel === channel && sameAs(name, one));
+		if (had) return had;
+		this.data.contacts.push({ id: fresh(), name, company: '', channel, phone: isNumber(name) ? name : '', email: '', since: Date.now() });
+		return this.data.contacts.at(-1)!;
+	}
+	/** Empieza a hablar con quien escribió, desde lo que acaba de decir. Lo entero de lo nuevo llega al abrirse su chat. El contacto. */
+	startWith(one: Pick<Unopened, 'bot' | 'channel' | 'name'>): string {
+		const link = this.data.bots.find((bot) => bot.id === one.bot)?.links?.find((it) => it.channel === one.channel);
+		const its = link?.skipped?.find((it) => it.name === one.name);
+		const who = this.#person(one.channel, one.name).id;
+		if (!this.talkOf(who)) {
+			// Lo abrió la persona, y puede ser alguien suyo: contesta ella, menos si ya le dijo a ese bot que le contestara.
+			const his = !!link?.on && link.only.some((name) => plain(name) === plain(one.name));
+			this.data.talks.push({ contact: who, who: his ? one.bot : 'yo', via: one.bot, unread: 0, said: its?.said && its.unread ? [{ id: fresh(), at: its.at ?? Date.now(), by: 'cliente', text: its.said, glimpse: true }] : [] });
+		}
+		if (its) {
+			Object.assign(its, { wanted: true, why: undefined });
+			this.look(one.bot, one.channel);
+		}
+		return who;
+	}
+	/** Lo que falta por traer del chat de un contacto, si se está abriendo o no se pudo. */
+	coming = (contact: Contact) => this.wayOf(contact)?.link.skipped?.find((one) => (one.wanted || one.why) && sameAs(one.name, contact));
+	/** Al abrirlo resultó ser un grupo: no es un contacto. Si ya se le dijo algo, se queda. */
+	notOne(channel: Channel, name: string) {
+		const who = this.#having(channel, name);
+		if (!who || this.talkOf(who.id)!.said.some((one) => !one.glimpse)) return;
+		this.data.talks = this.data.talks.filter((one) => one.contact !== who.id);
+		this.data.contacts = this.data.contacts.filter((one) => one.id !== who.id);
 	}
 	ignore(id: string, channel: Web, name: string) {
 		const link = this.data.bots.find((one) => one.id === id)?.links?.find((one) => one.channel === channel);
@@ -776,6 +810,16 @@ class Crm {
 		if (!this.talkOf(who.id)) this.data.talks.push({ contact: who.id, who: mine ? id : 'yo', unread: 0, said: [] });
 		const talk = this.talkOf(who.id)!;
 		talk.via = id;
+		if (chat.heard.length && talk.said.some((one) => one.glimpse)) {
+			talk.said = talk.said.filter((one) => !one.glimpse);
+			// Si ya se le contestó con lo que se veía en la lista, lo que él dijo va antes que esa respuesta.
+			const first = talk.said[0];
+			const met = first ? untold(talk.said, chat.heard).met[0]?.[1] : undefined;
+			const nth = first ? chat.heard.findIndex((one) => one.id !== undefined && one.id === (first.wa ?? met)) : -1;
+			const mine = first && nth < 0 ? chat.heard.findIndex((one) => one.from !== 'cliente' && one.text === first.text) : nth;
+			const early = first ? (mine < 0 ? chat.heard.filter((one) => one.from === 'cliente' && one.at < first.at) : chat.heard.slice(0, mine)) : [];
+			talk.said.unshift(...early.map((one, at) => ({ id: fresh(), at: Math.min(one.at, first!.at - early.length + at), ...(one.id && { wa: one.id }), by: one.from === 'cliente' ? ('cliente' as const) : ('yo' as const), ...mediaOf(one) })));
+		}
 		talk.older ??= chat.older;
 		const last = talk.said.at(-1)?.at ?? 0;
 		const { news, met } = untold(talk.said, chat.heard);
@@ -797,7 +841,13 @@ class Crm {
 	}
 	/** Lo que un bot pide, con los nombres que él conoce, hecho una propuesta. Qué fue de ella, o por qué no se entiende. */
 	wish(bot: string, one: Wish): Permit | 'perdida' {
-		const contact = one.who ? nameIn(this.data.contacts, one.who) : undefined;
+		let contact = one.who ? nameIn(this.data.contacts, one.who) : undefined;
+		// Escribirle a alguien que aún no está en el CRM: se busca entre los chats que se ven. Queda como contacto si se aprueba.
+		if (one.does === 'mensaje' && one.who && !contact) {
+			const near = [...this.around].flatMap(([channel, names]) => names.map((name) => ({ channel, name })));
+			const its = nameIn([...this.unopened.filter((it) => !it.group), ...near], one.who);
+			if (its) contact = this.#person(its.channel, its.name);
+		}
 		if (one.who && !contact && one.does !== 'tarea') return 'perdida';
 		const deal = contact && this.dealsOf(contact.id).find(isOpen);
 		const base = { id: fresh(), bot, at: Date.now(), said: one.by || 'Me pareció que hacía falta.', ...(contact && { contact: contact.id }), ...(deal && { deal: deal.id }) };
@@ -1230,7 +1280,7 @@ class Crm {
 				const wanted = got?.wishes.find((wish) => wish.does === 'regla');
 				rule = wanted?.does === 'regla' ? wanted.text : undefined;
 				said = shown(answer) || (got?.wishes.length ? 'Te lo dejé propuesto en «Hoy».' : 'No tengo nada que añadir.');
-				if (lost) said += `\n\n(${lost === 1 ? 'Una de sus propuestas no se pudo registrar' : `${lost} de sus propuestas no se pudieron registrar`}: nombra a alguien o algo que no está en el CRM, o ya estaba.)`;
+				if (lost) said += `\n\n(${lost === 1 ? 'Una de sus propuestas no se pudo registrar' : `${lost} de sus propuestas no se pudieron registrar`}: nombra a alguien que no está en el CRM ni entre tus chats recientes, o algo que no existe o ya estaba.)`;
 			} catch (wrong) {
 				said = `No pude contestar. ${wrong instanceof Error ? wrong.message : ''}`.trim();
 				if (!spoken && !(wrong instanceof Unsure)) failed = to;

@@ -21,9 +21,10 @@
 	import { shell } from './shell.svelte';
 	import { dayOf, hour } from '../crm/said';
 	import type { Line, Room } from '../crm/types';
-	import { clock } from '../crm/gist';
+	import { bare, clock } from '../crm/gist';
 	import { call } from './call.svelte';
 	import About from './About.svelte';
+	import BotWords from './BotWords.svelte';
 	import Buddies from './Buddies.svelte';
 	import Face from './Face.svelte';
 	import Faces from './Faces.svelte';
@@ -34,7 +35,7 @@
 	import type { Option } from './option';
 	import Options from './Options.svelte';
 	import { simple, titleOf } from './rooms';
-	import { copy, menuHere } from './talking';
+	import { copy, selected, menuHere } from './talking';
 
 	// Lo que se habla con un bot, o con varios en un grupo. Nada de esto le llega a un cliente. Con una @ se llama a otro, que
 	// entra en la conversación, y lo que se acuerde se puede dejar como regla de los que están.
@@ -135,13 +136,15 @@
 	]);
 	/** El mensaje sobre el que se abre el menú; sobre el fondo, ninguno: sale el del chat. */
 	let over = $state<Line>();
+	let taken = '';
 	const point = (event: Event) => {
+		if (event.type === 'contextmenu') taken = selected();
 		const id = (event.target as Element).closest<HTMLElement>('[data-said]')?.dataset.said;
 		over = id ? room.said.find((one) => one.id === id) : undefined;
 	};
 	function online(value: string, one: Line) {
-		const words = one.rule ?? simple(one.text);
-		if (value === 'copiar') void copy(words);
+		const words = one.rule ?? bare(simple(one.text));
+		if (value === 'copiar') void copy(taken || words);
 		else crm.teach(value === 'todos' ? room.bots : [value], words);
 	}
 </script>
@@ -186,7 +189,7 @@
 										{#if one.by !== 'yo' && !at}<p class="bot"><Face who={one.by} size={15} />{crm.nameOf(one.by)}</p>{/if}
 										{#if one.about}<About about={one.about} />{/if}
 										{#each one.media ?? [] as it, nth (nth)}{#if it.kind === 'audio'}<Voice audio={it} face={{ who: one.by }} />{/if}{/each}
-										<div class="words">{#each mentionPartsOf(one.text) as part, index (index)}{#if part.mention}<a class="named" href={way(`/equipo?con=${part.mention.ref}`)}>@{crm.bot(part.mention.ref)?.name ?? part.mention.name}</a>{:else}{part.text}{/if}{/each}<span class="meta figures">{#if one.spoken}<span role="img" aria-label="Dicho en una llamada" title="Dicho en una llamada"><AudioLines size={13} strokeWidth={2} /></span>{/if}<time datetime={new Date(one.at).toISOString()}>{hour(one.at)}</time></span></div>
+										<div class="words">{#if one.by !== 'yo'}<BotWords text={one.text} />{:else}{#each mentionPartsOf(one.text) as part, index (index)}{#if part.mention}<a class="named" href={way(`/equipo?con=${part.mention.ref}`)}>@{crm.bot(part.mention.ref)?.name ?? part.mention.name}</a>{:else}{part.text}{/if}{/each}{/if}<span class="meta figures">{#if one.spoken}<span role="img" aria-label="Dicho en una llamada" title="Dicho en una llamada"><AudioLines size={13} strokeWidth={2} /></span>{/if}<time datetime={new Date(one.at).toISOString()}>{hour(one.at)}</time></span></div>
 										{#if one.screen && one.id === room.said.at(-1)?.id}
 											<div class="rule">
 												<p>{lending(crm.nameOf(one.by))}</p>

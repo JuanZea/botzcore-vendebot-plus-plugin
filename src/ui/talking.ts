@@ -105,3 +105,5 @@ export function menuHere(event: MouseEvent & { currentTarget: HTMLElement }) {
 	const { right, bottom } = event.currentTarget.getBoundingClientRect();
 	event.currentTarget.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: right - 8, clientY: bottom }));
 }
+/** El texto que se tiene seleccionado en la página. */
+export const selected = () => String(getSelection() ?? '').trim();

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import BotWords from './BotWords.svelte';
 	import { at } from '../shell/route.svelte';
 	import { goto } from '$app/navigation';
 	import { Button } from '@botzcore/ui';
@@ -77,7 +78,7 @@
 		</div>
 		{#if resting}<p class="quiet note">No se hará mientras {crm.nameOf(job.bot)} esté en pausa.</p>{/if}
 		{#if job.missed}<p class="note late">Se saltó una vez ({moment(job.missed).toLowerCase()}): el CRM estaba cerrado, o {crm.nameOf(job.bot)}, en pausa.</p>{/if}
-		{#if seen && last}<div class="result" transition:slide={eased(220)}><p class="quiet">{moment(last.at)}</p><p>{last.text}</p></div>{/if}
+		{#if seen && last}<div class="result" transition:slide={eased(220)}><p class="quiet">{moment(last.at)}</p><BotWords text={last.text} /></div>{/if}
 	</li>
 {/snippet}
 {#snippet table(name: string, jobs: Job[])}

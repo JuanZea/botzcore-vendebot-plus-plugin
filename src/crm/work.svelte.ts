@@ -10,7 +10,7 @@ import { places } from './places.svelte';
 import { faces } from './faces.svelte';
 import { pause } from './pace';
 import { quick, Refused, Shut, unsent, type Sent } from './quick.svelte';
-import { asRead, heardIn, isNumber, keyOf, same, seenIn, sorting, unopened, type Row } from './skim';
+import { asRead, heardIn, isNumber, keyOf, late, same, seenIn, sorting, unopened, type Row } from './skim';
 import { aboutBusiness, aboutCatalog, answering, guide, lookingAds, marks, posting, report, spoken, tuning, type Report, given, wantsScreen } from './protocol';
 import { accountOf, carries, isWeb, ours, siteOf, webs, type Account, type Bot, type Chore, type Link, type Said, type Skipped, type Web } from './types';
 import { Shift, type Kept } from './vault';
@@ -423,7 +423,9 @@ class Work {
 		// Con varios bots en la misma cuenta, el chat que ya lleva otro lo lee ese.
 		const theirs = crm.data.bots.filter((one) => one.id !== id && !one.paused && one.links?.some((it) => it.channel === channel && it.inside && it.reads));
 		const others = crm.data.contacts.filter((one) => one.channel === channel && theirs.some((bot) => bot.id === crm.talkOf(one.id)?.via));
-		const rows = (await quick.chats(seat, channel)).filter((row) => !others.some((one) => same(row.name, one)));
+		const all = await quick.chats(seat, channel);
+		crm.around.set(channel, all.map((row) => row.name));
+		const rows = all.filter((row) => !others.some((one) => same(row.name, one)));
 		const whose = crm.data.contacts.filter((one) => one.channel === channel && crm.talkOf(one.id));
 		const knows = (name: string) => whose.some((one) => same(name, one));
 		// Uno que se eligió y no asoma en la lista: se busca una vez.
@@ -443,7 +445,8 @@ class Work {
 		for (const name of open.slice(0, 12)) {
 			// Un mensaje que espera salir va primero, y si la persona lo detuvo o cambió qué se abre, no se sigue.
 			if (!crm.reads(id, channel) || linkNow()?.reads?.since !== reads.since || (crm.data.chores ?? []).some((one) => one.does === 'enviar' && one.at <= Date.now() && !one.since && laneOf(one) === accountOf(channel))) break;
-			const known = knows(name);
+			// La primera vez que se abre uno que acaba de escribir, solo cuenta lo nuevo.
+			const known = knows(name) && !asked.includes(name);
 			let chat: Awaited<ReturnType<typeof quick.read>>;
 			try {
 				chat = await quick.read(seat, channel, name, known ? 20 : 30);
@@ -457,11 +460,14 @@ class Work {
 			this.#looked.set(key, { at: Date.now(), open: name, read: Date.now() });
 			if (chat.group) {
 				groups.push(name);
+				crm.notOne(channel, name);
 				continue;
 			}
 			const who = whose.find((one) => same(name, one));
-			const heard = heardIn(chat.messages);
-			const said = crm.hear(id, channel, { name: who?.name ?? name, phone: who?.phone || (isNumber(name) ? name : ''), heard, older: known || channel !== 'WhatsApp' ? undefined : chat.messages.length >= 30 });
+			const all = heardIn(chat.messages);
+			const its = link.skipped?.find((one) => one.name === name);
+			const heard = !known && (its || reads.what === 'nuevos') ? late(all, its?.from ?? its?.at ?? reads.since, rows.find((one) => one.name === name)?.unread) : all;
+			const said = crm.hear(id, channel, { name: who?.name ?? name, phone: who?.phone || (isNumber(name) ? name : ''), heard, older: known || channel !== 'WhatsApp' ? undefined : chat.messages.length >= 30 || heard.length < all.length });
 			if (said) waits.push(said);
 			const now = crm.data.contacts.find((one) => one.channel === channel && same(name, one));
 			if (now && chat.photo) await faces.keep(now.id, chat.photo);
@@ -469,7 +475,7 @@ class Work {
 		const now = linkNow();
 		if (!now?.quick || now.reads?.since !== reads.since) return;
 		// Las caras, sin prisa y de a pocas: se miran en la lista, sin abrir ningún chat.
-		if (!open.length) await this.#faces(channel, rows);
+		if (!open.length) await this.#faces(channel, rows, key);
 		const left = open.filter((one) => !read.includes(one));
 		const seen = { ...seenIn(asRead(rows, read), left, had.seen), ...Object.fromEntries(lost.map((name) => [keyOf(name), 'no'])) };
 		// Solo se guarda si cambió algo: la lista se mira cada pocos segundos.
@@ -479,9 +485,21 @@ class Work {
 		if (JSON.stringify(shown) !== JSON.stringify(now.skipped ?? [])) now.skipped = shown;
 		if (waits.length) crm.ponder(id, channel, waits);
 	}
+	/** Cuándo se fue a por la última foto grande. */
+	#posed = 0;
 	/** La foto de perfil de los clientes que ya están aquí, solo de quien la tiene. */
-	async #faces(channel: Web, rows: Row[]) {
+	async #faces(channel: Web, rows: Row[], key: string) {
 		const seat = $state.snapshot(crm.seatOf(channel))!;
+		// La grande está en la ficha de su chat: solo la de clientes sin nada por leer, y de una en una, que mientras tanto no se envía.
+		if (channel === 'WhatsApp' && Date.now() - this.#posed > 15_000) {
+			for (const row of rows) {
+				const its = row.photo && !row.unread && !row.typing && crm.data.contacts.find((one) => one.channel === channel && same(row.name, one));
+				if (!its || !crm.talkOf(its.id) || crm.coming(its) || !(await faces.wantsLarge(its.id))) continue;
+				this.#posed = Date.now();
+				this.#looked.set(key, { at: Date.now(), open: row.name, read: Date.now() });
+				return void (await faces.keepLarge(its.id, await quick.portrait(seat, row.name).catch(() => undefined)));
+			}
+		}
 		let some = 0;
 		for (const row of rows) {
 			const who = crm.data.contacts.find((one) => one.channel === channel && same(row.name, one));

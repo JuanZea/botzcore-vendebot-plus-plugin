@@ -50,7 +50,7 @@
 	import { swipe } from './swipe';
 	import Gist from './Gist.svelte';
 	import MediaView from './MediaView.svelte';
-	import { act, copy, menuHere, optionsOf, written } from './talking';
+	import { act, copy, selected, menuHere, optionsOf, written } from './talking';
 
 	// Lo que se habla con un contacto, como se ve y se usa en WhatsApp: lo suyo a un lado y lo que se le contestó al otro, lo
 	// dijera un bot o la persona. Lo que se escribe aquí es para el cliente, no para el bot.
@@ -59,6 +59,7 @@
 	const said = $derived(talk?.said ?? []);
 	const who = $derived(talk?.who ?? 'yo');
 	const draft = $derived(crm.draftFor(contact.id));
+	const coming = $derived(crm.coming(contact));
 	const first = $derived(firstOf(contact.name));
 	const deals = $derived(crm.dealsOf(contact.id));
 	/** La venta a la que va lo que se guarda de aquí. */
@@ -286,7 +287,7 @@
 			answering = one;
 			setTimeout(() => field?.focus(), 50);
 		}
-		if (value === 'copiar') void copy(one.text);
+		if (value === 'copiar') void copy(taken || one.text);
 		if (value === 'elegir') choose(one.id);
 		if (value === 'equipo') shell.consult = { contact: contact.id, said: [one.id] };
 		if (value === 'tarea' || value === 'nota') crm.keep(value, deal.id, one.text);
@@ -297,7 +298,10 @@
 	/** Con qué se reacciona en su plataforma, si deja; y si el menú se abrió solo para eso. */
 	const canReact = $derived(reactsWith[contact.channel]);
 	let reacting = $state(false);
+	/** Lo que se tenía seleccionado al abrir el menú: es lo que se copia. */
+	let taken = '';
 	function point(event: Event) {
+		if (event.type === 'contextmenu') taken = selected();
 		reacting = !!(event.target as Element).closest('.react-here');
 		over = byId.get((event.target as Element).closest<HTMLElement>('[data-said]')?.dataset.said ?? '');
 	}
@@ -397,8 +401,10 @@
 								</div>
 							{/each}
 						{:else}
-							<p class="day none">Aún no hay mensajes. Lo primero que le digas a {first} sale por {contact.channel}.</p>
+							{#if !coming?.wanted}<p class="day none">Aún no hay mensajes. Lo primero que le digas a {first} sale por {contact.channel}.</p>{/if}
 						{/each}
+						{#if coming?.wanted}<p class="day recall" role="status">{way?.bot.paused ? `Lo demás que escriba llegará cuando ${way.bot.name} salga de la pausa` : `Abriendo el chat en ${contact.channel}…`}</p>
+						{:else if coming?.why}<p class="day" role="status">{coming.why}</p>{/if}
 						{#if busy}<p class="day busy" role="status"><Face who={busy.id} size={22} live />{busy.name}: {busy.words}…</p>{/if}
 						{#if draft}<div class="draft" inert={choosing}><Proposal proposal={draft} inside /></div>{/if}
 					</div>

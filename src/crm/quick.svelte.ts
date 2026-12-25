@@ -88,6 +88,8 @@ class Quick {
 	read = async (seat: Seat, channel: Web, chat: string, most: number) => (await this.ask<{ chat: { group: boolean; messages: Raw[]; photo?: string } }>(seat, `${wayOf[channel]}.read`, { chat, most })).chat;
 	/** La foto de perfil de un chat, mirada en la lista, sin abrirlo. Nada, si no tiene o no asoma. */
 	face = async (seat: Seat, channel: Web, chat: string) => (await this.ask<{ photo?: string | null }>(seat, `${wayOf[channel]}.face`, { chat }, 20_000)).photo ?? undefined;
+	/** La misma, en grande. Abre ese chat: solo se pide de uno ya leído. */
+	portrait = async (seat: Seat, chat: string) => (await this.ask<{ photo?: string | null }>(seat, 'wa.portrait', { chat }, 20_000)).photo ?? undefined;
 	/** Si no se puede citar, sale sin la cita: lo que importa es que llegue. */
 	async send(seat: Seat, channel: Web, chat: string, what: Sent): Promise<string> {
 		let file: object | undefined;
