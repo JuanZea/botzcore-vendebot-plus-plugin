@@ -10,14 +10,14 @@
 	// Hasta dónde llegó algo propio: salió, le llegó o lo leyó. Lo dice su marca, por su nombre, por cómo se llama el dibujo o, si es la
 	// doble, por su color: azul es leído. Sin marca, o aún saliendo, no se sabe.
 	const reached = (box) => {
-		for (const icon of box?.querySelectorAll('[data-icon], [data-testid*="check"], [aria-label]') ?? []) {
-			const label = (icon.getAttribute('aria-label') ?? '').trim();
-			const drawn = `${icon.getAttribute('data-icon') ?? ''} ${icon.getAttribute('data-testid') ?? ''}`;
+		for (const icon of box?.querySelectorAll('[data-icon], [data-testid*="check"], [aria-label], svg title') ?? []) {
+			const label = (icon.tagName === 'title' ? '' : (icon.getAttribute('aria-label') ?? '')).trim();
+			const drawn = `${icon.getAttribute('data-icon') ?? ''} ${icon.getAttribute('data-testid') ?? ''} ${icon.tagName === 'title' ? icon.textContent : ''}`.toLowerCase();
 			if (/^(le[ií]do|visto|read|seen)$/i.test(label)) return 'leido';
-			const [red, green, blue] = (getComputedStyle(icon).color.match(/[\d.]+/g) ?? []).map(Number);
-			if (/(status|msg)-dblcheck/.test(drawn)) return /-ack|-read/.test(drawn) || (blue > red + 60 && blue > green) ? 'leido' : 'entregado';
+			const [red, green, blue] = (getComputedStyle(icon.closest('svg') ?? icon).color.match(/[\d.]+/g) ?? []).map(Number);
+			if (/dblcheck|double-?check|check-?double|done-?all|(^|[\s-])(delivered|read)([\s-]|$)/.test(drawn)) return /-ack|(^|[\s-])read([\s-]|$)/.test(drawn) || (blue > red + 60 && blue > green) ? 'leido' : 'entregado';
 			if (/^(entregado|delivered)$/i.test(label)) return 'entregado';
-			if (/(status|msg)-check/.test(drawn) || /^(enviado|sent)$/i.test(label)) return 'enviado';
+			if (/(status|msg)-check|(^|[\s-])sent([\s-]|$)/.test(drawn) || /^(enviado|sent)$/i.test(label)) return 'enviado';
 		}
 	};
 	return rows
@@ -37,6 +37,8 @@
 				...(last && { tail: mark(last), said: [...last].slice(0, 160).join('') }),
 				...(/(escribiendo|grabando audio|typing|recording audio)\s*(\.{3}|…)$/i.test(last) && { typing: true }),
 				...(got && { got }),
+				// Sin marca reconocida, cómo se llaman los dibujos de la fila: si WhatsApp los cambia de nombre, aquí se ve. Nada de lo que dice.
+				...(!got && { icons: [...row.querySelectorAll('[data-icon], svg title')].map((one) => (one.getAttribute('data-icon') ?? one.textContent ?? '').trim()).filter((one) => /^[a-z][a-z0-9-]{2,40}$/.test(one)).slice(0, 8) }),
 				time: row.querySelector('[data-testid="chat-list-timestamp"]')?.textContent?.trim() ?? ''
 			};
 		})

@@ -154,3 +154,25 @@ test('un número al que WhatsApp le pone nombre se mira, y nadie más', () => {
 	// Dos nuevos y un solo número que falta: no se sabe.
 	expect(look([row('Tía'), row('Primo'), ...others])).toEqual([]);
 });
+
+test('lo que la persona ya leyó en su teléfono, o escribió ella, también sale', () => {
+	const at = (h: number, m: number) => new Date(2026, 11, 25, h, m).getTime();
+	const reads = { what: 'nuevos' as const, chats: [], since: at(17, 0) };
+	const one = (name: string, time: string, tail: string, unread = 0) => ({ name, unread, time, tail, said: tail });
+	const old = [one('Eva', '16:00', 'aaaa'), one('Luis', '15:00', 'bbbb')];
+	const seen = seenIn(old, []);
+	const look = (rows: Row[], more = {}) => sorting({ rows, reads, seen, knows: none, now: at(19, 52), ...more });
+	expect(look([one('Eva', '19:51', 'cccc'), old[1]])).toMatchObject({ open: [], skipped: [{ name: 'Eva', unread: 0 }] });
+	// Un número sin guardar es un posible cliente aunque ya esté leído.
+	expect(look([one('+57 323 555 0148', '19:51', 'cccc')]).open).toEqual(['+57 323 555 0148']);
+	// Lo que ya se había visto y no se enseñó sale una vez, desde que se empezó a leer.
+	const lost = [one('Eva', '18:37', 'cccc'), old[1]];
+	expect(look(lost, { seen: seenIn(lost, []) }).skipped).toEqual([]);
+	expect(look(lost, { seen: seenIn(lost, []), missed: true })).toMatchObject({ open: [], skipped: [{ name: 'Eva', from: reads.since }] });
+	// A medianoche «18:37» pasa a «ayer», y no llegó nada.
+	const next = at(19, 52) + 86_400_000;
+	expect(look([one('Eva', 'Ayer', 'cccc'), one('Luis', 'Ayer', 'bbbb')], { seen: seenIn(lost, []), now: next })).toEqual({ open: [], skipped: [] });
+	expect(look([one('Otra', 'Ayer', 'dddd')], { now: next, missed: true })).toEqual({ open: [], skipped: [] });
+	// En Messenger, a quien la persona escribe no se le abre: se enseña.
+	expect(look([one('Eva', '19:51', 'cccc')], { all: true })).toMatchObject({ open: [], skipped: [{ name: 'Eva' }] });
+});

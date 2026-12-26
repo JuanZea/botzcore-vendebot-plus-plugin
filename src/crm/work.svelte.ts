@@ -439,7 +439,7 @@ class Work {
 		const knows = (name: string) => whose.some((one) => same(name, one));
 		// Uno que se eligió y no asoma en la lista: se busca una vez.
 		const far = reads.chats.filter((name) => !rows.some((row) => plain(row.name) === plain(name)) && !knows(name) && !had.seen?.[keyOf(name)]);
-		const { open, skipped } = sorting({ rows, reads, seen: had.seen, knows, ignored: link.ignored, all: channel !== 'WhatsApp' });
+		const { open, skipped } = sorting({ rows, reads, seen: had.seen, knows, ignored: link.ignored, all: channel !== 'WhatsApp', missed: !had.caught });
 		const last = this.#looked.get(key);
 		if (last?.open && !open.includes(last.open) && rows.some((one) => one.name === last.open && (one.tail === undefined || channel === 'WhatsApp')) && knows(last.open) && Date.now() - last.read > 30_000) open.push(last.open);
 		open.push(...far);
@@ -506,6 +506,7 @@ class Work {
 		const seen = { ...seenIn(asRead(rows, read), left, had.seen), ...Object.fromEntries(lost.map((name) => [keyOf(name), 'no'])) };
 		// Solo se guarda si cambió algo: la lista se mira cada pocos segundos.
 		if (JSON.stringify(seen) !== JSON.stringify(now.quick.seen)) now.quick.seen = seen;
+		if (!now.quick.caught) now.quick.caught = true;
 		if (now.trouble || read.length || Date.now() - (now.seen ?? 0) > 120_000) Object.assign(now, { seen: Date.now(), trouble: undefined });
 		const shown = unopened({ had: $state.snapshot(now.skipped ?? []) as Skipped[], fresh: skipped, rows, read, groups, lost: refused });
 		for (const one of shown) {

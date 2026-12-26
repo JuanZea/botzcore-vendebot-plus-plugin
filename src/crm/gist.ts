@@ -9,7 +9,7 @@ export const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(
 export function named(one: Media): string {
 	if (one.kind === 'foto') return 'Foto';
 	if (one.kind === 'video') return 'Video';
-	if (one.kind === 'audio') return `Nota de voz (${clock(one.seconds)})`;
+	if (one.kind === 'audio') return `Nota de voz${one.seconds ? ` (${clock(one.seconds)})` : ''}`;
 	if (one.kind === 'sticker') return 'Sticker';
 	if (one.kind === 'archivo') return one.name;
 	if (one.kind === 'contacto') return `Contacto: ${one.name}`;

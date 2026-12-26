@@ -112,6 +112,18 @@ class Quick {
 		}
 	}
 	react = (seat: Seat, chat: string, id: string, emoji: string) => this.ask(seat, 'wa.react', { chat, id, emoji });
+	/** El sonido de una nota de voz. Para quien la mandó queda oída: solo se pide cuando la persona la quiere oír. */
+	async listen(seat: Seat, chat: string, id: string): Promise<Blob> {
+		const ask = (from: number) => this.ask<{ type: string; size: number; data: string }>(seat, 'wa.listen', { chat, id, from }, 60_000);
+		const { type, size, data: first } = await ask(0);
+		let data = first;
+		while (data.length < size) {
+			const { data: more } = await ask(data.length);
+			if (!more) throw new Refused('Esa nota de voz no llegó entera');
+			data += more;
+		}
+		return new Blob([Uint8Array.from(atob(data), (one) => one.charCodeAt(0))], { type });
+	}
 	/** Lo que hay antes de lo que se ve al abrir un chat. `more`, si puede quedar más arriba. */
 	past = async (seat: Seat, chat: string) => (await this.ask<{ chat: { messages: Raw[]; more: boolean } }>(seat, 'wa.past', { chat, most: 50 }, 60_000)).chat;
 }

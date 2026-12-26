@@ -147,7 +147,7 @@ export function renamed(what: { /** Los nombres de la lista la última vez, de a
 	const gone = what.before.slice(0, -3).filter((name) => left.some((one) => same(name, one)));
 	return gone.length && fresh.length <= gone.length ? fresh.map((row) => row.name) : [];
 }
-export function sorting(what: { rows: Row[]; reads: Reads; seen?: Seen; /** Si ese chat ya está registrado. */ knows: (name: string) => boolean; /** Si también se abre a quien sale con su nombre: donde no se distingue a un cliente de alguien de la persona. */ all?: boolean; ignored?: string[]; now?: number }): { open: string[]; skipped: Skipped[] } {
+export function sorting(what: { rows: Row[]; reads: Reads; seen?: Seen; /** Si ese chat ya está registrado. */ knows: (name: string) => boolean; /** Si también se abre a quien sale con su nombre: donde no se distingue a un cliente de alguien de la persona. */ all?: boolean; /** La primera vez: también lo que ya se había visto y no se enseñó. */ missed?: boolean; ignored?: string[]; now?: number }): { open: string[]; skipped: Skipped[] } {
 	const now = what.now ?? Date.now();
 	const [chosen, ignored] = [what.reads.chats.map(plain), (what.ignored ?? []).map(plain)];
 	const out: { open: string[]; skipped: Skipped[] } = { open: [], skipped: [] };
@@ -164,12 +164,18 @@ export function sorting(what: { rows: Row[]; reads: Reads; seen?: Seen; /** Si e
 		const at = dayOf(row.time, now, !!what.seen);
 		// Donde la lista no dice la hora, lo que cambió desde la última vez que se miró llegó después.
 		const late = at !== undefined ? at >= what.reads.since - 60_000 : !!what.all && !!what.seen;
-		if (what.seen ? asBefore(row, what.seen[keyOf(row.name)]) : !row.unread) continue;
-		if (!late) continue;
-		if (known) out.open.push(row.name);
-		else if (!row.unread) continue;
-		else if (what.all || isNumber(row.name)) out.open.push(row.name);
-		else out.skipped.push({ name: row.name, at, from: at, said: row.said, unread: row.unread });
+		const had = what.seen?.[keyOf(row.name)];
+		const changed = what.seen ? !asBefore(row, had) : !!row.unread;
+		if (known) {
+			if (changed && late) out.open.push(row.name);
+			continue;
+		}
+		// Lo que la persona ya leyó en su teléfono, o lo que escribió ella, no sale como sin leer, y es tan nuevo como lo demás. Pero a
+		// medianoche la hora pasa a decir «ayer» sin que llegue nada: sin nada por leer, tiene que decir otra cosa, o ser seguro de después.
+		const sure = !row.typing && (dayOf(row.time, now, false) ?? 0) >= what.reads.since - 60_000;
+		const fresh = changed && late && (!!row.unread || (had === undefined ? sure : row.tail !== undefined && !had.split('|').includes(row.tail)));
+		if (fresh && (isNumber(row.name) || (what.all && row.unread))) out.open.push(row.name);
+		else if (fresh || (what.missed && sure)) out.skipped.push({ name: row.name, at, from: fresh ? at : what.reads.since, said: row.said, unread: row.unread });
 	}
 	return out;
 }

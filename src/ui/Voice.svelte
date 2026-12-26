@@ -4,21 +4,60 @@
 </script>
 
 <script lang="ts">
+	import LoaderCircle from '@lucide/svelte/icons/loader-circle';
 	import Mic from '@lucide/svelte/icons/mic';
 	import Pause from '@lucide/svelte/icons/pause';
 	import Play from '@lucide/svelte/icons/play';
-	import { onDestroy } from 'svelte';
-	import { urlOf } from '../crm/files';
+	import { onDestroy, tick } from 'svelte';
+	import { heard, stash, stashed, urlOf } from '../crm/files';
 	import { clock } from '../crm/gist';
 	import type { Media } from '../crm/types';
 	import Face from './Face.svelte';
 	import type { ComponentProps } from 'svelte';
 
-	// Una nota de voz: se oye, se adelanta tocando sus barras y se lee lo que dice. De la que mandó un cliente solo
-	// se tiene lo que dice: el sonido se queda en su chat.
-	let { audio, face }: { audio: Extract<Media, { kind: 'audio' }>; face: ComponentProps<typeof Face> } = $props();
+	// Una nota de voz: se oye, se adelanta tocando sus barras y se lee lo que dice. El sonido de la que
+	// mandó un cliente se queda en su chat hasta que se quiere oír: traerlo la da por oída, así que no se hace antes.
+	type Audio = Extract<Media, { kind: 'audio' }>;
+	let { audio: given, face, bring }: { audio: Audio; face: ComponentProps<typeof Face>; /** De dónde se trae, si no está aquí, y con qué nombre se guarda. */ bring?: { name: string; sound: () => Promise<Blob> } } = $props();
+	let got = $state.raw<Audio>();
+	const audio = $derived(got ?? given);
 	const src = $derived(urlOf(audio.src));
 
+	let coming = $state(false);
+	let wrong = $state('');
+	const named = $derived(given.src ? undefined : bring?.name);
+	$effect(() => {
+		const name = named;
+		got = undefined;
+		wrong = '';
+		// La que ya se oyó en este equipo se vuelve a oír sin pedirla.
+		if (name) void stashed(name).then((file) => (file && name === named ? ready(file, name) : undefined));
+	});
+	async function ready(file: Blob, name: string) {
+		const { seconds, waves } = await heard(file).catch(() => ({ seconds: 0, waves: Array.from({ length: 40 }, () => 0.35) }));
+		if (name === named) got = { ...given, src: name, seconds, waves };
+	}
+	async function fetchIt() {
+		const from = bring;
+		if (!from || coming) return;
+		coming = true;
+		wrong = '';
+		try {
+			const file = await from.sound();
+			await stash(from.name, file);
+			await ready(file, from.name);
+			for (let nth = 0; nth < 20 && !player?.src; nth++) await new Promise((done) => setTimeout(done, 50));
+			await tick();
+			if (from.name === named && player?.src) play();
+		} catch (why) {
+			wrong = why instanceof Error ? why.message.replace(/\.$/, '') : 'No se pudo traer';
+		} finally {
+			coming = false;
+		}
+	}
+
+	/** Aún no se sabe cómo suena: unas barras cualquiera, siempre las mismas. */
+	const still = Array.from({ length: 40 }, (_, at) => 24 + Math.round(26 * Math.abs(Math.sin(at * 1.7) * Math.cos(at * 0.6))));
 	const rates = [1, 1.5, 2];
 	let rate = $state(1);
 	let playing = $state(false);
@@ -62,7 +101,7 @@
 	const long = $derived((audio.words?.length ?? 0) > 90);
 </script>
 
-{#if audio.src}<audio bind:this={player} {src} preload="metadata" onended={() => stop(true)}></audio>{/if}
+{#if audio.src}<audio bind:this={player} {src} preload="metadata" onloadedmetadata={(event) => got && !got.seconds && Number.isFinite(event.currentTarget.duration) && (got = { ...got, seconds: event.currentTarget.duration })} onended={() => stop(true)}></audio>{/if}
 {#if audio.src}
 <div class="voice">
 	<button type="button" class="play" aria-label={playing ? 'Pausar la nota de voz' : 'Oír la nota de voz'} onclick={() => (playing ? stop() : play())}>
@@ -79,7 +118,16 @@
 	{:else}<Face {...face} size={36} />{/if}
 </div>
 {:else}
-	<p class="unheard"><Mic size={16} strokeWidth={1.75} />Nota de voz{#if !audio.words}. Óyela en su chat{/if}</p>
+	{#if bring}
+		<div class="voice">
+			<button type="button" class="play" aria-label={coming ? 'Trayendo la nota de voz' : 'Oír la nota de voz'} aria-busy={coming} disabled={coming} onclick={fetchIt}>
+				{#if coming}<LoaderCircle size={20} strokeWidth={2} class="turning" />{:else}<Play size={20} fill="currentColor" strokeWidth={0} />{/if}
+			</button>
+			<div class="track"><div class="bars" style:--share={0} aria-hidden="true">{#each still as wave, index (index)}<i style:height="{wave}%"></i>{/each}</div><span class="long">{coming ? 'Trayéndola…' : 'Nota de voz'}</span></div>
+			<Face {...face} size={36} />
+		</div>
+		{#if wrong}<p class="unheard" role="alert">{wrong}.</p>{/if}
+	{:else}<p class="unheard"><Mic size={16} strokeWidth={1.75} />Nota de voz{#if !audio.words}. Óyela en su chat{/if}</p>{/if}
 {/if}
 {#if audio.words}
 	<p class={['said', { clipped: long && !open }]}>{audio.words}</p>
@@ -93,6 +141,14 @@
 		gap: 0.375rem;
 		color: var(--color-muted);
 		font-size: 0.8125rem;
+	}
+	.play :global(.turning) {
+		animation: turning 0.9s linear infinite;
+	}
+	@keyframes turning {
+		to {
+			rotate: 1turn;
+		}
 	}
 	.voice {
 		display: flex;

@@ -6,7 +6,7 @@
 	import Play from '@lucide/svelte/icons/play';
 	import { goto } from '$app/navigation';
 	import { crm } from '../crm/crm.svelte';
-	import { urlOf } from '../crm/files';
+	import { urlOf, voiceOf } from '../crm/files';
 	import { money } from '../crm/said';
 	import type { Contact, Media, Said } from '../crm/types';
 	import Face from './Face.svelte';
@@ -52,7 +52,7 @@
 {/if}
 {#each rest as it, index (index)}
 	{#if it.kind === 'audio'}
-		<Voice audio={it} face={one.by === 'cliente' ? { who: 'cliente', name: contact.name } : { who: one.by }} />
+		<Voice audio={it} bring={quiet || it.src || contact.channel !== 'WhatsApp' || !one.wa ? undefined : { name: voiceOf(one.wa), sound: () => crm.listen(contact, one) }} face={one.by === 'cliente' ? { who: 'cliente', of: contact.id, name: contact.name } : { who: one.by }} />
 	{:else if it.kind === 'sticker'}
 		{@const src = urlOf(it.src)}
 		{#if src}<img class="sticker" {src} alt="Sticker" draggable="false" />{:else}<p class="aside">Sticker, guardado en el equipo que lo leyó</p>{/if}

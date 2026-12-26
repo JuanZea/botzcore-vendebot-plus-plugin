@@ -38,6 +38,8 @@ export async function pictured(id: string, url: string): Promise<string> {
 	if (!(await stashed(name))) await stash(name, await (await fetch(url)).blob());
 	return name;
 }
+/** Cómo se guarda en este equipo el sonido de una nota de voz, por la seña de su mensaje. */
+export const voiceOf = (wa: string) => `${mark}voz-${wa}`;
 /** Guarda algo con un nombre que ya se sabe, o lo lee: solo en este equipo. */
 export const stash = (name: string, file: Blob) => use('readwrite', (all) => all.put(file, name)).catch(() => undefined);
 export const stashed = (name: string): Promise<Blob | undefined> => use('readonly', (all) => all.get(name) as IDBRequest<Blob | undefined>).catch(() => undefined);

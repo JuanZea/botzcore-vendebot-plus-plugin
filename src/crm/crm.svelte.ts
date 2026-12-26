@@ -6,6 +6,7 @@ import { gistOf, wordsOf } from './gist';
 import { desk, heart, planned, Unsure, type BotTold } from '../shell/heart.svelte';
 import { aboutClient, brief } from './brief';
 import { merge } from './merge';
+import { quick } from './quick.svelte';
 import { arrived, isNumber, keyOf, same as sameAs } from './skim';
 import { SvelteMap } from 'svelte/reactivity';
 import { renewed } from './renewed';
@@ -747,6 +748,13 @@ class Crm {
 		talk.older = !!news.length && !!chat.older;
 		if (news[0]) who.since = Math.min(who.since, news[0].at);
 		this.#touch(contact);
+	}
+	/** El sonido de una nota de voz de un cliente, que se queda en su chat hasta que la persona la quiere oír. */
+	async listen(contact: Contact, one: Said): Promise<Blob> {
+		const seat = $state.snapshot(this.seatOf('WhatsApp'));
+		if (!seat || !one.wa) throw new Error('Conecta WhatsApp para oírla');
+		if (quick.taken.has(seat.profile)) throw new Error('Tienes el control de WhatsApp: devuélvelo para oírla');
+		return quick.listen(seat, this.around.get('WhatsApp')?.find((name) => sameAs(name, contact)) ?? contact.name, one.wa);
 	}
 	/** Detiene lo que un bot está pensando o haciendo en su pantalla. */
 	halt(id: string) {

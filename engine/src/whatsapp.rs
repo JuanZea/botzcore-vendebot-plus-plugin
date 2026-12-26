@@ -329,6 +329,52 @@ pub async fn react(browser: &Browser, name: &str, id: &str, emoji: &str) -> Resu
     Ok(json!({ "reacted": true }))
 }
 
+/// El sonido de una nota de voz: se le da a sonar en WhatsApp Web, callado, y se toma lo que suena. Para quien la mandó queda oída, así
+/// que solo se pide cuando la persona la quiere oír. Llega a trozos: el primero dice cuánto es, y los demás se piden desde `from`.
+pub async fn listen(browser: &Browser, name: &str, id: &str, from: u64) -> Result<Value, String> {
+    const NO: &str = "No se pudo traer esa nota de voz de WhatsApp.";
+    let sound = async |step: &str| browser.evaluated(&format!("({})({}, {}, {from})", include_str!("canales/whatsapp/sonido.js"), json!(step), json!(id))).await;
+    if from > 0 {
+        let piece = sound("piece").await?;
+        return if piece.is_null() { Err(NO.into()) } else { Ok(piece) };
+    }
+    open(browser, name).await?;
+    // Una de hace días puede estar más arriba de lo que se ve al abrir.
+    for nth in 0..12 {
+        if part(browser, id, "place", "").await?.is_some() {
+            break;
+        }
+        if nth == 11 {
+            return Err("Esa nota de voz ya no está entre lo último de ese chat: óyela en WhatsApp.".into());
+        }
+        browser.evaluated(include_str!("canales/whatsapp/subir.js")).await?;
+        tokio::time::sleep(Duration::from_millis(400)).await;
+    }
+    tokio::time::sleep(Duration::from_millis(250)).await;
+    sound("arm").await?;
+    let mut got = Err(NO.to_owned());
+    // La primera vez puede que solo la baje, y haya que volver a darle.
+    'tries: for _ in 0..3 {
+        let at = sound("button").await?;
+        let (Some(x), Some(y)) = (at["x"].as_f64(), at["y"].as_f64()) else { break };
+        browser.tap(x, y);
+        for _ in 0..16 {
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            let now = sound("take").await?;
+            if let Some(wrong) = now["wrong"].as_str() {
+                got = Err(wrong.to_owned());
+                break 'tries;
+            }
+            if now["data"].is_string() {
+                got = Ok(now);
+                break 'tries;
+            }
+        }
+    }
+    sound("done").await?;
+    got
+}
+
 /// Sube por un chat hasta traer `most` mensajes más de los que enseña al abrirlo, o hasta que no haya más.
 pub async fn past(browser: &Browser, name: &str, most: u64) -> Result<Value, String> {
     open(browser, name).await?;
