@@ -426,10 +426,11 @@ pub async fn attached(browser: &Browser, name: &str, file: &Value, caption: &str
     }
     const VIEW: &str = include_str!("canales/whatsapp/vista.js");
     let mut view = Value::Null;
-    for _ in 0..75 {
+    // La primera vez, WhatsApp Web aún tiene que bajarse esa vista.
+    for _ in 0..150 {
         tokio::time::sleep(Duration::from_millis(80)).await;
         view = browser.evaluated(VIEW).await?;
-        if view["caption"].is_object() || view["send"].is_object() {
+        if view["caption"].is_object() || view["send"].is_object() || view["said"].is_string() {
             break;
         }
     }
@@ -452,11 +453,27 @@ pub async fn attached(browser: &Browser, name: &str, file: &Value, caption: &str
     let (titled, sends) = (place(&view["caption"]), place(&view["send"]));
     if titled.is_none() && sends.is_none() {
         discard().await;
-        return Err("WhatsApp no enseñó el archivo para mandarlo.".into());
+        return Err(match view["said"].as_str() {
+            Some(said) => format!("WhatsApp no enseñó el archivo para mandarlo. Dice: «{said}»"),
+            None => "WhatsApp no enseñó el archivo para mandarlo.".into(),
+        });
     }
     if dry {
         return Ok(json!({ "shown": true, "discarded": discard().await }));
     }
+    // Un video o un audio tarda en estar listo, y hasta entonces mandarlo no hace nada.
+    for _ in 0..200 {
+        if view["ready"] == true {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        view = browser.evaluated(VIEW).await?;
+    }
+    if view["ready"] != true {
+        discard().await;
+        return Err("WhatsApp no enseñó el archivo para mandarlo: se quedó preparándolo.".into());
+    }
+    let (titled, sends) = (place(&view["caption"]), place(&view["send"]));
     // El pie, y mandarla: Intro en la caja del pie la manda.
     if let Some((x, y)) = titled {
         browser.tap(x, y);

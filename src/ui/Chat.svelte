@@ -347,7 +347,7 @@
 			</div>
 		{:else}
 			<button type="button" {@attach shell.phone.current ? lens : undefined} class={['person', { glass: shell.phone.current }]} title="Info. del contacto" onclick={() => shell.show({ contacto: contact.id }, contact.id)}>
-				<Face who="cliente" of={contact.id} name={contact.name} size={shell.phone.current ? 36 : 40} mood={crm.moodOf(contact.id)} />
+				<Face who="cliente" of={contact.id} name={contact.name} size={shell.phone.current ? 44 : 52} mood={crm.moodOf(contact.id)} />
 				<span>
 					<strong class="cut">{contact.name}</strong>
 					<span class="quiet cut">{[contact.company, contact.channel].filter(Boolean).join(' · ')}</span>
@@ -375,6 +375,13 @@
 			{#snippet area(props)}
 				<div {...props} class="thread" bind:this={thread} oncontextmenucapture={point} onpointerdowncapture={point} onscroll={() => (far = !!thread && thread.scrollHeight - thread.scrollTop - thread.clientHeight > 160)}>
 					<div class={['lines', { choosing }]} role="log" aria-label="Mensajes">
+						{#if shown >= said.length}
+							<button type="button" class="portrait" title="Info. del contacto" inert={choosing} onclick={() => shell.show({ contacto: contact.id }, contact.id)}>
+								<Face who="cliente" of={contact.id} name={contact.name} size={shell.phone.current ? 112 : 104} />
+								<strong>{contact.name}</strong>
+								<span>{[contact.phone !== contact.name && contact.phone, contact.channel].filter(Boolean).join(' · ')}</span>
+							</button>
+						{/if}
 						{#if shown < said.length}{#key shown}<div {@attach near(() => void earlier())}></div>{/key}
 						{:else if crm.recalling(contact.id)}<p class="day recall" role="status">{#if way}<Face who={way.bot.id} size={20} live />{/if}Trayendo lo que se habló antes…</p>
 						{:else if talk?.older && way?.link.inside}<button type="button" class="day recall" disabled={way.bot.paused} title={way.bot.paused ? `${way.bot.name} está en pausa` : undefined} onclick={() => crm.recall(contact.id)}><History size={14} strokeWidth={2} />Hay mensajes anteriores. Traerlos</button>{/if}

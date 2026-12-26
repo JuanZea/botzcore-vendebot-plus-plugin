@@ -290,7 +290,7 @@
 		.person {
 			flex: 0 1 auto;
 			gap: 0.5rem;
-			height: 2.75rem;
+			height: 3.25rem;
 			margin-right: auto;
 			padding: 0 1rem 0 0.25rem;
 			border-radius: 999px;
@@ -413,20 +413,17 @@
 			font-size: 1rem;
 		}
 	}
-	/* La de una persona, con su cara en grande. */
+	/* La de una persona, con su cara en grande: los dibujitos llegan hasta arriba. */
 	:root .side .file-head.person-head {
-		position: relative;
-		flex-direction: column;
-		padding-top: 1.75rem;
-		text-align: center;
+		padding-top: 3.25rem;
 
-		& .file-name {
-			padding: 0.75rem 0 0;
+		& .wall {
+			top: calc(-1 * env(safe-area-inset-top));
+			height: calc(env(safe-area-inset-top) + 7rem);
+			border-radius: 0;
 		}
-		& .tool {
-			position: absolute;
-			top: 0.625rem;
-			right: 0.75rem;
+		& .photo {
+			border-color: var(--paper);
 		}
 	}
 
