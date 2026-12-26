@@ -2,7 +2,7 @@ import { crm } from '../crm/crm.svelte';
 import { faces } from '../crm/faces.svelte';
 import { plain } from '../ui/plain';
 import type { Channel, Contact } from '../crm/types';
-import { facebook, instagram, messenger, whatsapp } from '../ui/marks';
+import { facebook, instagram, messenger, whatsapp, zeller } from '../ui/marks';
 import { heart } from './heart.svelte';
 import { route } from './route.svelte';
 import { pairFor, seal, type Keys } from './sealed';
@@ -48,7 +48,8 @@ const marks: Partial<Record<Channel, { path: string; ground: string }>> = {
 	WhatsApp: { path: whatsapp, ground: '#25d366' },
 	Messenger: { path: messenger, ground: '#0866ff' },
 	Instagram: { path: instagram, ground: '#d6249f' },
-	Marketplace: { path: facebook, ground: '#0866ff' }
+	Marketplace: { path: facebook, ground: '#0866ff' },
+	Zeller: { path: zeller, ground: '#0b6b45' }
 };
 /** La cara de quien escribe, con la marca de su canal en la esquina. Sin foto, su inicial. */
 async function portrait(name: string, channel: Channel, photo?: string): Promise<string> {

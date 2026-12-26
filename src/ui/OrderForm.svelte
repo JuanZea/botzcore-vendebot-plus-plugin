@@ -52,7 +52,7 @@
 			tried = false;
 		});
 	});
-	const people = $derived([...(contact ? [] : [{ value: '', label: 'Elige a quién' }]), ...[...crm.data.contacts].sort((a, b) => a.name.localeCompare(b.name, 'es')).map((one) => ({ value: one.id, label: [one.name, one.company].filter(Boolean).join(', ') }))]);
+	const people = $derived([...(contact ? [] : [{ value: '', label: 'Elige a quién' }]), ...[...crm.people].sort((a, b) => a.name.localeCompare(b.name, 'es')).map((one) => ({ value: one.id, label: [one.name, one.company].filter(Boolean).join(', ') }))]);
 	const total = $derived(totalOf(items));
 	const offered = $derived.by(() => {
 		const words = plain(asked).split(/\s+/).filter(Boolean);

@@ -15,7 +15,7 @@
 	});
 	const has = (...said: string[]) => plain(asked).split(/\s+/).filter(Boolean).every((word) => plain(said.join(' ')).includes(word));
 	const products = $derived(what === 'producto' ? (crm.data.products ?? []).filter((one) => !one.hidden && has(one.name, one.group)) : []);
-	const people = $derived(what === 'contacto' ? crm.data.contacts.filter((one) => one.id !== shell.sending?.to && one.phone && has(one.name, one.company, one.phone)) : []);
+	const people = $derived(what === 'contacto' ? crm.people.filter((one) => one.id !== shell.sending?.to && one.phone && has(one.name, one.company, one.phone)) : []);
 	const shut = () => (shell.sending = undefined);
 	function send(media: Parameters<typeof crm.write>[3]) {
 		if (shell.sending) crm.write(shell.sending.to, '', undefined, media);

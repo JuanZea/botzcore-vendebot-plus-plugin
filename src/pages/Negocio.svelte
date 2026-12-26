@@ -56,7 +56,7 @@
 			<li><a href={at(`/marketing`)}><Megaphone size={22} strokeWidth={1.75} /><span class="name">Marketing</span><span class="quiet figures">{crm.campaigns.filter((one) => one.phase === 'marcha').length || ''}</span><ChevronRight size={18} strokeWidth={1.75} /></a></li>
 		</ul>
 		<ul class="sheet">
-			<li><a href={at(`/contactos`)}><Users size={22} strokeWidth={1.75} /><span class="name">Contactos</span><span class="quiet figures">{crm.data.contacts.length || ''}</span><ChevronRight size={18} strokeWidth={1.75} /></a></li>
+			<li><a href={at(`/contactos`)}><Users size={22} strokeWidth={1.75} /><span class="name">Contactos</span><span class="quiet figures">{crm.people.length || ''}</span><ChevronRight size={18} strokeWidth={1.75} /></a></li>
 			<li><a href={at(`/bots`)}><Bot size={22} strokeWidth={1.75} /><span class="name">Bots</span>{#if asks}<span class="late">Sesión cerrada</span>{:else}<span class="quiet figures">{crm.data.bots.length || ''}</span>{/if}<ChevronRight size={18} strokeWidth={1.75} /></a></li>
 			<li><a href={at(`/bots/programadas`)}><CalendarClock size={22} strokeWidth={1.75} /><span class="name">Tareas programadas</span><span class="quiet figures">{crm.planned.length || ''}</span><ChevronRight size={18} strokeWidth={1.75} /></a></li>
 		</ul>

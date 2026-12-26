@@ -420,7 +420,7 @@ pub async fn attached(browser: &Browser, name: &str, file: &Value, caption: &str
         return Err("En ese chat hay algo a medio escribir, y no se toca: mándalo o bórralo tú.".into());
     }
     let before = chat["messages"].as_array().and_then(|all| all.last()).map(|one| one["id"].clone());
-    let pasted = browser.evaluated(&format!("({})({}, {}, {})", include_str!("canales/whatsapp/pegar.js"), file["data"], json!(file["name"].as_str().unwrap_or("archivo")), json!(file["type"].as_str().unwrap_or("application/octet-stream")))).await?;
+    let pasted = browser.evaluated(&format!("({})({}, {}, {}, {})", include_str!("canales/whatsapp/pegar.js").trim(), file["data"], json!(file["name"].as_str().unwrap_or("archivo")), json!(file["type"].as_str().unwrap_or("application/octet-stream")), include_str!("canales/whatsapp/nota.js").trim())).await?;
     if let Some(wrong) = pasted["wrong"].as_str() {
         return Err(wrong.to_owned());
     }

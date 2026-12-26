@@ -322,6 +322,20 @@
 	.bubble.silent .meta {
 		margin-top: 0;
 	}
+	/* El tiempo de la nota de voz y la hora, en la misma línea. */
+	.bubble.silent > .voice + .words {
+		margin-top: -1rem;
+	}
+	/* De camino: el reloj anda. Al salir, su marca aparece. */
+	.meta :is(.leaving, .arrived) {
+		display: inline-flex;
+	}
+	@media (prefers-reduced-motion: no-preference) {
+		.meta .leaving svg > :not(circle) {
+			transform-origin: 12px 12px;
+			animation: hands 1.6s linear 28;
+		}
+	}
 	/* Un sticker va sin burbuja, y su hora, en una pastilla. */
 	.bubble.bare {
 		padding: 0;
@@ -412,6 +426,10 @@
 		font-size: 0.78125rem;
 		font-weight: 600;
 		line-height: 1.25rem;
+	}
+	/* Quién habla, en un grupo: cada uno con su color. */
+	.teller {
+		color: light-dark(oklch(0.48 0.13 var(--hue)), oklch(0.8 0.1 var(--hue)));
 	}
 	/* Donde se escribe: una píldora sobre los dibujitos. */
 	form {
@@ -547,5 +565,10 @@
 		& :is(.day, .meta, .acts, .bot, button) {
 			user-select: none;
 		}
+	}
+}
+@keyframes hands {
+	to {
+		transform: rotate(1turn);
 	}
 }

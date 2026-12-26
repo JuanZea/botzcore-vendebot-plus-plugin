@@ -8,7 +8,7 @@ import type { Got, Reads, Said, Skipped } from './types';
 /** Un chat, como sale en la lista. */
 export type Row = { name: string; unread: number; muted?: boolean; time: string; /** Si tiene foto de perfil. */ photo?: boolean; /** La carpeta en que está, si no es la de siempre. */ folder?: string; /** Una huella de lo último que dice su fila. */ tail?: string; /** Y lo que dice, donde hace falta enseñarlo. */ said?: string; /** Si ahora mismo están escribiendo: su fila dice eso y no lo último. */ typing?: boolean; /** Si lo último es propio, hasta dónde llegó. */ got?: Reached };
 /** Un mensaje, como lo da el programa. */
-export type Raw = { id: string; out: boolean; text: string; at: string; kind?: string; got?: Reached };
+export type Raw = { id: string; out: boolean; text: string; at: string; kind?: string; got?: Reached; /** En un grupo, quién lo dijo. */ who?: string };
 /** Hasta dónde llegó lo propio, por la marca que le pone la plataforma. */
 export type Reached = 'enviado' | Got;
 /**
@@ -114,7 +114,7 @@ export function dayOf(text: string, now: number, end: boolean): number | undefin
 	else return;
 	return end ? day.setHours(23, 59, 59, 0) : day.setHours(0, 0, 0, 0);
 }
-const kindOf: Record<string, string> = { audio: 'audio', photo: 'foto', sticker: 'sticker', other: 'otro' };
+const kindOf: Record<string, string> = { audio: 'audio', photo: 'foto', sticker: 'sticker', video: 'video', location: 'ubicacion', contact: 'contacto', other: 'otro' };
 /** Lo que no trae hora (un audio, una foto) va justo después de lo anterior. */
 export function heardIn(raw: Raw[], now = Date.now()): Heard[] {
 	let last = 0;
@@ -123,7 +123,7 @@ export function heardIn(raw: Raw[], now = Date.now()): Heard[] {
 		last = Math.min(now, Math.max(told ?? (last || now), last + 1));
 		const kind = kindOf[one.kind ?? ''];
 		// Donde la página no dice cuál es cada mensaje, el programa le pone una seña que cambia de un día a otro: no sirve para reconocerlo.
-		return { ...(!one.id.startsWith('visible:') && { id: one.id }), from: one.out ? 'negocio' : 'cliente', text: one.text, at: last, ...(told !== undefined && { timed: true }), ...(kind && { kind }) };
+		return { ...(!one.id.startsWith('visible:') && { id: one.id }), from: one.out ? 'negocio' : 'cliente', text: one.text, at: last, ...(told !== undefined && { timed: true }), ...(kind && { kind }), ...(one.who && !one.out && { who: one.who }) };
 	});
 }
 
@@ -149,7 +149,7 @@ export function renamed(what: { /** Los nombres de la lista la última vez, de a
 	const gone = what.before.slice(0, -3).filter((name) => left.some((one) => same(name, one)));
 	return gone.length && fresh.length <= gone.length ? fresh.map((row) => row.name) : [];
 }
-export function sorting(what: { rows: Row[]; reads: Reads; seen?: Seen; /** Si ese chat ya está registrado. */ knows: (name: string) => boolean; /** Si también se abre a quien sale con su nombre: donde no se distingue a un cliente de alguien de la persona. */ all?: boolean; /** La primera vez: también lo que ya se había visto y no se enseñó. */ missed?: boolean; ignored?: string[]; now?: number }): { open: string[]; skipped: Skipped[] } {
+export function sorting(what: { rows: Row[]; reads: Reads; seen?: Seen; /** Si ese chat ya está registrado. */ knows: (name: string) => boolean; /** Si también se abre a quien sale con su nombre: donde no se distingue a un cliente de alguien de la persona. */ all?: boolean; /** Si leer no marca nada como leído: se trae todo lo nuevo, lo haya visto alguien o no. */ free?: boolean; /** La primera vez: también lo que ya se había visto y no se enseñó. */ missed?: boolean; ignored?: string[]; now?: number }): { open: string[]; skipped: Skipped[] } {
 	const now = what.now ?? Date.now();
 	const [chosen, ignored] = [what.reads.chats.map(plain), (what.ignored ?? []).map(plain)];
 	const out: { open: string[]; skipped: Skipped[] } = { open: [], skipped: [] };
@@ -176,7 +176,7 @@ export function sorting(what: { rows: Row[]; reads: Reads; seen?: Seen; /** Si e
 		// medianoche la hora pasa a decir «ayer» sin que llegue nada: sin nada por leer, tiene que decir otra cosa, o ser seguro de después.
 		const sure = !row.typing && (dayOf(row.time, now, false) ?? 0) >= what.reads.since - 60_000;
 		const fresh = changed && late && (!!row.unread || (had === undefined ? sure : row.tail !== undefined && !had.split('|').includes(row.tail)));
-		if (fresh && (isNumber(row.name) || (what.all && row.unread))) out.open.push(row.name);
+		if ((fresh && (isNumber(row.name) || (what.all && row.unread))) || (what.free && (fresh || (what.missed && sure)))) out.open.push(row.name);
 		else if (fresh || (what.missed && sure)) out.skipped.push({ name: row.name, at, from: fresh ? at : what.reads.since, said: row.said, unread: row.unread });
 	}
 	return out;

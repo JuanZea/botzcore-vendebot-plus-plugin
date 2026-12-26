@@ -8,7 +8,7 @@ import { wearing } from './ui/looks.svelte.ts';
 import Vistazo from './Vistazo.svelte';
 
 // Vendebot Plus es un plugin de botzcore para la app Vendebot: su parte de página (`page`) recibe una caja, lo que botzcore le da a
-// todo plugin (su kit) y qué enseñar de sí (`path`). Ocupa la página entera, con su propia barra, y mientras está pone su hoja de
+// todo plugin (su kit). También le dice qué enseñar de sí, pero eso lo lee de la dirección (route.svelte.ts). Ocupa la página entera, con su propia barra, y mientras está pone su hoja de
 // estilos y su temática en la página; al irse lo quita todo y la deja como estaba.
 
 /** Su hoja de estilos: al compilar, aquí va escrita (vite.config.ts). */
@@ -27,8 +27,8 @@ function dress(whole: boolean): () => void {
 }
 
 export default {
-	page(into: HTMLElement, kit: BotzcoreKit, path: string): () => void {
-		route.begin(kit, path);
+	page(into: HTMLElement, kit: BotzcoreKit): () => void {
+		route.begin(kit);
 		holdWith(sure(kit.kept));
 		const undress = dress(route.own);
 		const target = document.createElement('div');

@@ -19,7 +19,7 @@
 		send: send ? at(send) : null,
 		// Mientras lo prepara, el botón está pero no hace nada.
 		ready: !waits,
-		said: document.querySelector('[data-testid="toast-body"]')?.innerText.trim().slice(0, 160) || null,
+		said: document.querySelector('[data-testid="main_toast_container"], [data-testid="toast-body"]')?.innerText.trim().slice(0, 160) || null,
 		discard: discard ? at(discard) : null
 	};
 })()

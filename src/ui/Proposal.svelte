@@ -17,7 +17,7 @@
 	const name = $derived(crm.nameOf(proposal.bot));
 	/** Si quiere escribir en un chat que no lleva. */
 	const outside = $derived(proposal.does === 'mensaje' && !crm.owns(proposal.bot, contact?.id));
-	const approves = $derived({ mensaje: outside ? 'Enviar solo este' : 'Aprobar mensaje', tomar: `Dejarle el chat`, mover: 'Mover venta', tarea: 'Crear tarea', pedido: `Registrar ${crm.sayOf(proposal.does === 'pedido' ? proposal : undefined).one}`, catalogo: `Cambiar ${crm.trade.catalog.title.toLowerCase()}`, negocio: 'Cambiar información', publicar: 'Programar publicación', anuncios: 'Aprobar cambio' });
+	const approves = $derived({ consulta: 'Preguntar', mensaje: outside ? 'Enviar solo este' : 'Aprobar mensaje', tomar: `Dejarle el chat`, mover: 'Mover venta', tarea: 'Crear tarea', pedido: `Registrar ${crm.sayOf(proposal.does === 'pedido' ? proposal : undefined).one}`, catalogo: `Cambiar ${crm.trade.catalog.title.toLowerCase()}`, negocio: 'Cambiar información', publicar: 'Programar publicación', anuncios: 'Aprobar cambio' });
 	const ad = $derived(proposal.does === 'anuncios' ? crm.ad(proposal.ad) : undefined);
 	const product = $derived(proposal.does === 'catalogo' ? crm.product(proposal.product) : undefined);
 	const fact = $derived(proposal.does === 'negocio' ? crm.data.business?.facts.find((one) => one.id === proposal.fact) : undefined);
@@ -50,7 +50,12 @@
 		{#if proposal.does === 'tomar'}<p class="quiet">{name} pide llevar el chat con {firstOf(contact?.name ?? 'este cliente')}. Si se lo dejas, {contact && crm.freely(proposal.bot, contact.channel) ? 'le contestará sin preguntarte' : 'te preparará las respuestas'}.</p>
 		{:else if outside}<p class="quiet">{name} no lleva este chat: necesita tu permiso para escribir en él.</p>{/if}
 
-		{#if proposal.does === 'mensaje'}
+		{#if proposal.does === 'consulta'}
+			<label class="draft">
+				<span class="quiet">Pregunta para «{crm.contact(proposal.group)?.name ?? 'un grupo'}». {contact ? `${firstOf(contact.name)} no la ve.` : ''} Puedes cambiarla antes de que salga.</span>
+				<textarea class="settings-input" rows="2" bind:value={proposal.draft}></textarea>
+			</label>
+		{:else if proposal.does === 'mensaje'}
 			<label class="draft">
 				<span class="quiet">Mensaje para {firstOf(contact?.name ?? 'un cliente')}. Puedes cambiarlo antes de aprobar.</span>
 				<textarea class="settings-input" rows="2" bind:value={proposal.draft}></textarea>
@@ -103,7 +108,7 @@
 		<div class="ends">
 			<Button size="small" label="Descartar" onclick={() => crm.dismiss(proposal.id)} />
 			{#if outside && proposal.does === 'mensaje'}<Button size="small" look="bordered" label="Enviar y dejarle el chat" disabled={!proposal.draft.trim()} onclick={() => crm.approve(proposal.id, true)} />{/if}
-			<Button size="small" look="primary" label={approves[proposal.does]} disabled={(proposal.does === 'mensaje' && !proposal.draft.trim()) || (proposal.does === 'publicar' && !proposal.post.text.trim())} onclick={() => crm.approve(proposal.id)} />
+			<Button size="small" look="primary" label={approves[proposal.does]} disabled={((proposal.does === 'mensaje' || proposal.does === 'consulta') && !proposal.draft.trim()) || (proposal.does === 'publicar' && !proposal.post.text.trim())} onclick={() => crm.approve(proposal.id)} />
 		</div>
 	</div>
 </article>

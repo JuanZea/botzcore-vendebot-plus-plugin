@@ -331,7 +331,7 @@ class Work {
 		// Si no está entre los que se ven, el programa baja a buscarlo por su nombre.
 		const name = its[0]?.name ?? who.name;
 		if (chore.does === 'historial') {
-			const chat = await quick.past(seat, name);
+			const chat = await quick.past(seat, channel, name);
 			crm.recalled(who.id, { name: who.name, phone: who.phone, heard: heardIn(chat.messages), older: chat.more });
 			return { did: true };
 		}
@@ -399,7 +399,7 @@ class Work {
 		const key = `${id}|${link.channel}`;
 		const last = this.#looked.get(key);
 		const seat = crm.seatOf(link.channel);
-		if (!seat || quick.taken.has(seat.profile) || this.#busy.has(lane) || Date.now() - (last?.at ?? 0) < (link.trouble ? 15_000 : 2500)) return;
+		if (!seat || quick.taken.has(seat.profile) || this.#busy.has(lane) || Date.now() - (last?.at ?? 0) < (link.trouble ? 15_000 : link.channel === 'Zeller' ? 4000 : 2500)) return;
 		this.#busy.add(lane);
 		void this.#skim(id, link.channel)
 			.catch((wrong) => {
@@ -442,9 +442,9 @@ class Work {
 		const knows = (name: string) => whose.some((one) => same(name, one));
 		// Uno que se eligió y no asoma en la lista: se busca una vez.
 		const far = reads.chats.filter((name) => !rows.some((row) => plain(row.name) === plain(name)) && !knows(name) && !had.seen?.[keyOf(name)]);
-		const { open, skipped } = sorting({ rows, reads, seen: had.seen, knows, ignored: link.ignored, all: channel !== 'WhatsApp', missed: !had.caught });
+		const { open, skipped } = sorting({ rows, reads, seen: had.seen, knows, ignored: link.ignored, all: channel !== 'WhatsApp', free: channel === 'Zeller', missed: !had.caught });
 		const last = this.#looked.get(key);
-		if (last?.open && !open.includes(last.open) && rows.some((one) => one.name === last.open && (one.tail === undefined || channel === 'WhatsApp')) && knows(last.open) && Date.now() - last.read > 30_000) open.push(last.open);
+		if (last?.open && !open.includes(last.open) && rows.some((one) => one.name === last.open && (one.tail === undefined || channel === 'WhatsApp' || channel === 'Zeller')) && knows(last.open) && Date.now() - last.read > 30_000) open.push(last.open);
 		open.push(...far);
 		if (channel === 'WhatsApp' && reads.what === 'nuevos') open.push(...renamed({ before, rows, seen: had.seen, mine: whose, ignored: link.ignored }).filter((name) => !open.includes(name)));
 		// Los que se dejaron sin abrir y la persona pidió traer, primero.
@@ -478,7 +478,9 @@ class Work {
 			}
 			read.push(name);
 			this.#looked.set(key, { at: Date.now(), open: name, read: Date.now() });
-			if (chat.group) {
+			// Un grupo entra aquí solo si la persona lo abrió o lo eligió: los demás se quedan sin abrir.
+			const chose = asked.includes(name) || knows(name) || reads.chats.some((one) => plain(one) === plain(name));
+			if (chat.group && !(carries(channel).groups && chose)) {
 				groups.push(name);
 				crm.notOne(channel, name);
 				continue;
@@ -486,12 +488,12 @@ class Work {
 			const who = whose.find((one) => same(name, one));
 			const all = heardIn(chat.messages);
 			for (const one of all) {
-				const picture = one.kind === 'sticker' && one.id ? chat.stickers?.[one.id] : undefined;
+				const picture = (one.kind === 'sticker' || one.kind === 'foto') && one.id ? chat.stickers?.[one.id] : undefined;
 				if (picture) one.src = await pictured(`sticker-${one.id}`, picture);
 			}
 			const its = link.skipped?.find((one) => one.name === name);
 			const heard = !known && (its || reads.what === 'nuevos') ? late(all, its?.from ?? its?.at ?? reads.since, rows.find((one) => one.name === name)?.unread) : all;
-			const said = crm.hear(id, channel, { name: who?.name ?? name, phone: who?.phone || (isNumber(name) ? name : ''), heard, older: known || channel !== 'WhatsApp' ? undefined : chat.messages.length >= 30 || heard.length < all.length, ids: all.flatMap((one) => one.id ?? []) });
+			const said = crm.hear(id, channel, { name: who?.name ?? name, phone: who?.phone || chat.phone || (isNumber(name) ? name : ''), heard, older: known || !carries(channel).past ? undefined : chat.messages.length >= 30 || heard.length < all.length, ids: all.flatMap((one) => one.id ?? []), ...(chat.group && { group: true }) });
 			if (said) {
 				waits.push(said);
 				const last = crm.talkOf(said)?.said.at(-1);
@@ -560,14 +562,17 @@ class Work {
 		const chats = contacts.flatMap((one) => {
 			const who = crm.contact(one);
 			const said = crm.talkOf(one)?.said.slice(-14) ?? [];
-			return who && said.at(-1)?.by === 'cliente' ? [{ who, name: who.name, lines: said.map((it) => `${it.by === 'cliente' ? 'Cliente' : 'Negocio'}: ${gistOf(it)}`) }] : [];
+			// Lo que preguntó por él en un grupo, si ya le contestaron.
+			const back = crm.askedFor(id, one);
+			const asked = back?.after.length && back.group ? { group: back.group.name, lines: [`Tú preguntaste: ${gistOf(crm.talkOf(back.group.id)!.said.find((it) => it.id === back.its.said)!)}`, ...back.after.slice(-20).map((it) => `${it.from ?? 'Alguien'}: ${gistOf(it)}`)] } : undefined;
+			return who && !who.group && (asked || said.at(-1)?.by === 'cliente') ? [{ who, name: who.name, asked, lines: said.map((it) => `${it.by === 'cliente' ? 'Cliente' : 'Negocio'}: ${gistOf(it)}`) }] : [];
 		});
 		if (!chats.length) return;
 		const { answers, others, guide } = this.#manner(bot, link, chats.map((one) => one.who));
-		const got = await this.#turn(id, answering({ name: webs.find((one) => one.channel === channel)!.name, chats: chats.map(({ name, lines }) => ({ name, lines })), answers, others, guide }));
+		const got = await this.#turn(id, answering({ name: webs.find((one) => one.channel === channel)!.name, chats: chats.map(({ name, lines, asked }) => ({ name, lines, asked })), groups: crm.groupsFor(id).map((one) => one.name), answers, others, guide }));
 		for (const chat of got.chats) {
 			const its = chats.find((one) => plain(one.name) === plain(chat.name));
-			if (its) crm.hear(id, channel, { ...chat, name: its.who.name, phone: its.who.phone, heard: [] });
+			if (its) crm.hear(id, channel, { ...chat, name: its.who.name, phone: its.who.phone, heard: [], ...(its.asked && chat.reply && { settled: its.asked.group }) });
 		}
 		for (const wish of got.wishes) crm.wish(id, wish);
 	}
@@ -620,16 +625,17 @@ async function asPhoto(file: File): Promise<File> {
 class Unready extends Error {}
 /** Un mensaje, en lo que sale por separado: su texto, o sus archivos con el texto de pie. */
 async function partsOf(one: Said, channel: Web): Promise<Sent[]> {
-	const { files: any } = carries(channel);
+	const { files: any, photos } = carries(channel);
 	const files: { file: File; mute: boolean; shelf?: string }[] = [];
 	for (const media of one.media ?? []) {
 		if (media.kind === 'contacto' || media.kind === 'lugar') continue;
-		const photo = media.kind === 'producto' ? crm.product(media.id)?.photos[0] : undefined;
+		const photo = media.kind === 'producto' && photos ? crm.product(media.id)?.photos[0] : undefined;
 		if (media.kind === 'producto' && !photo) continue;
 		const src = media.kind === 'producto' ? photo : media.src;
 		const called = media.kind === 'archivo' ? media.name : media.kind === 'audio' ? 'nota-de-voz' : media.kind;
 		const pictures = media.kind === 'foto' || media.kind === 'producto';
 		if (!any && !pictures) throw new Unready(`Por ${channel}, Plus solo envía texto y fotos`);
+		if (!photos && media.kind !== 'audio' && media.kind !== 'archivo') throw new Unready(`Por ${channel}, Plus envía textos, audios y documentos: las fotos y los videos se mandan desde ${channel}`);
 		// Lo que va tal cual ni pasa por aquí: ya está donde se envía, o viene de camino.
 		const there = await onShelf(src);
 		if (there && (!pictures || there.type === 'image/jpeg')) {

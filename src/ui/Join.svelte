@@ -100,7 +100,7 @@
 				{#if seat}<SightView {seat} {sight} label="Página de {account}" waiting="Abriendo {account}…" />{:else}<p class="quiet" role="status">Abriendo {account}…</p>{/if}
 			</div>
 			{#if !scans}<div class="after"><p class="quiet">¿Ya entraste y sigue aquí?</p><Button size="small" look="bordered" label={checking ? 'Mirando…' : 'Ir a los chats'} disabled={checking || !seat} onclick={() => (checking = true)} /></div>{/if}
-			<p class="quiet">Se entra una sola vez, y vale para todos los bots del negocio{others.length ? ` y también para ${others.join(' y ')}` : ''}. La sesión queda guardada en tu equipo{scans ? ', y la puedes cerrar desde tu teléfono cuando quieras' : '. Lo que escribas va a esa página: Plus no guarda tu contraseña'}. {account} no permite automatizar cuentas personales y puede {scans ? 'suspender el número: mejor uno que no sea el principal' : 'limitar la cuenta: mejor una que no sea la tuya de siempre'}.</p>
+			<p class="quiet">Se entra una sola vez, y vale para todos los bots del negocio{others.length ? ` y también para ${others.join(' y ')}` : ''}. La sesión queda guardada en tu equipo{scans ? ', y la puedes cerrar desde tu teléfono cuando quieras' : '. Lo que escribas va a esa página: Plus no guarda tu contraseña'}.{#if account !== 'Zeller'} {account} no permite automatizar cuentas personales y puede {scans ? 'suspender el número: mejor uno que no sea el principal' : 'limitar la cuenta: mejor una que no sea la tuya de siempre'}.{:else}{' '}Marca «Mantener la sesión iniciada» para no tener que entrar cada día.{/if}</p>
 		{/if}
 	</div>
 </Modal>

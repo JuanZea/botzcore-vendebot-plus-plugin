@@ -4,12 +4,14 @@
 	import FileText from '@lucide/svelte/icons/file-text';
 	import MapPin from '@lucide/svelte/icons/map-pin';
 	import Play from '@lucide/svelte/icons/play';
+	import { fade } from 'svelte/transition';
 	import { goto } from '$app/navigation';
 	import { crm } from '../crm/crm.svelte';
 	import { urlOf, voiceOf } from '../crm/files';
 	import { money } from '../crm/said';
-	import type { Contact, Media, Said } from '../crm/types';
+	import { carries, type Contact, type Media, type Said } from '../crm/types';
 	import Face from './Face.svelte';
+	import OnItsWay from './OnItsWay.svelte';
 	import Thumb from './Thumb.svelte';
 	import Voice from './Voice.svelte';
 	import { shell } from './shell.svelte';
@@ -19,6 +21,8 @@
 	let { one, contact, quiet = false }: { one: Said; contact: Contact; /** Solo para verse: nada en él se toca. */ quiet?: boolean } = $props();
 	const seen = $derived((one.media ?? []).filter((it) => it.kind === 'foto' || it.kind === 'video'));
 	const rest = $derived((one.media ?? []).filter((it) => it.kind !== 'foto' && it.kind !== 'video'));
+	/** Por dónde va de camino, mientras sale. */
+	const sending = $derived(one.state === 'saliendo' && one.by !== 'cliente' ? contact.channel : undefined);
 	/** Con más de cuatro, la cuarta dice cuántas faltan. */
 	const shown = $derived(seen.length > 4 ? seen.slice(0, 4) : seen);
 
@@ -48,11 +52,12 @@
 				{#if index === 3 && seen.length > 4}<span class="more-of figures">+{seen.length - 3}</span>{/if}
 			</button>
 		{/each}
+		{#if sending}<span class="leaving" out:fade={{ duration: 180 }}><OnItsWay channel={sending} size={52} /></span>{/if}
 	</div>
 {/if}
 {#each rest as it, index (index)}
 	{#if it.kind === 'audio'}
-		<Voice audio={it} bring={quiet || it.src || contact.channel !== 'WhatsApp' || !one.wa ? undefined : { name: voiceOf(one.wa), sound: () => crm.listen(contact, one) }} face={one.by === 'cliente' ? { who: 'cliente', of: contact.id, name: contact.name } : { who: one.by }} />
+		<Voice audio={it} {sending} bring={quiet || it.src || !carries(contact.channel).hears || !one.wa ? undefined : { name: voiceOf(one.wa), sound: () => crm.listen(contact, one) }} face={one.by === 'cliente' ? { who: 'cliente', ...(contact.group ? { name: one.from ?? contact.name } : { of: contact.id, name: contact.name }) } : { who: one.by }} />
 	{:else if it.kind === 'sticker'}
 		{@const src = urlOf(it.src)}
 		{#if src}<img class="sticker" {src} alt="Sticker" draggable="false" />{:else}<p class="aside">Sticker, guardado en el equipo que lo leyó</p>{/if}
@@ -61,7 +66,7 @@
 		<svelte:element this={src && !quiet ? 'a' : 'div'} class="card" href={src && !quiet ? src : undefined} download={src && !quiet ? it.name : undefined}>
 			<span class="paper"><FileText size={20} strokeWidth={1.75} /></span>
 			<span class="what"><strong class="cut">{it.name}</strong><span class="aside">{it.name.split('.').at(-1)?.toUpperCase()} · {size(it.size)}</span></span>
-			{#if src && !quiet}<Download size={18} strokeWidth={1.75} />{/if}
+			{#if sending}<OnItsWay channel={sending} size={34} />{:else if src && !quiet}<Download size={18} strokeWidth={1.75} />{/if}
 		</svelte:element>
 	{:else if it.kind === 'contacto'}
 		<div class="card"><Face who="cliente" name={it.name} size={40} /><span class="what"><strong class="cut">{it.name}</strong><span class="aside figures">{it.phone}</span></span></div>
@@ -92,7 +97,26 @@
 {/if}
 
 <style>
+	/* De camino: la marca de su plataforma encima, sin tapar la foto. */
+	.leaving {
+		position: absolute;
+		inset: 0;
+		display: grid;
+		place-items: center;
+		color: #fff;
+		pointer-events: none;
+
+		&::before {
+			content: '';
+			position: absolute;
+			width: 4rem;
+			height: 4rem;
+			border-radius: 50%;
+			background-color: rgb(0 0 0 / 0.5);
+		}
+	}
 	.seen {
+		position: relative;
 		display: grid;
 		gap: 0.1875rem;
 		width: min(20rem, 72cqi);

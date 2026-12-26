@@ -11,7 +11,7 @@ import { accountOf, inboxOf, type Seat, type Web } from './types';
 // para todos los bots del negocio. Messenger y Marketplace van con la misma, la de Facebook.
 
 /** Con qué nombre atiende el programa cada canal. Los chats de Marketplace son una carpeta de Messenger. */
-const wayOf: Record<Web, string> = { WhatsApp: 'wa', Messenger: 'ms', Marketplace: 'ms', Instagram: 'ig' };
+const wayOf: Record<Web, string> = { WhatsApp: 'wa', Messenger: 'ms', Marketplace: 'ms', Instagram: 'ig', Zeller: 'zl' };
 
 /** Algo que sale de una vez: un texto, o un archivo con su pie. `to`, el mensaje al que responde. */
 export type Sent = { text: string; file?: { name: string; type: string; data: string; /** Ya está en la máquina que envía, con esta clave. */ shelf?: string }; to?: string };
@@ -38,7 +38,7 @@ const within = <T>(asked: Promise<T>, ms: number): Promise<T> =>
 	});
 
 /** Lo que puede fallar antes de mandar nada. Con cualquier otra cosa no se sabe si salió. */
-const before = [/no está a la vista/i, /no se pudo abrir/i, /no se puede escribir/i, /a medio escribir/i, /no quedó escrito/i, /no se puede mandar/i, /solo se puede mandar/i, /demasiados navegadores/i, /no enseñó el archivo/i, /no llegó entero/i, /hay un borrador/i, /inicia sesión/i, /hay un aviso/i, /no se encontró la (caja|lista)/i, /tienes el control/i, /varios chats/i, /no se encontró dónde adjuntar/i, /no se pudo adjuntar/i, /la lista de chats no/i];
+const before = [/no está a la vista/i, /no se pudo abrir/i, /no se puede escribir/i, /a medio escribir/i, /no quedó escrito/i, /no se puede mandar/i, /solo se puede mandar/i, /demasiados navegadores/i, /no enseñó el archivo/i, /no se pudo preparar/i, /no lo dejó salir/i, /plus envía textos/i, /no llegó entero/i, /hay un borrador/i, /inicia sesión/i, /hay un aviso/i, /no se encontró la (caja|lista)/i, /tienes el control/i, /varios chats/i, /no se encontró dónde adjuntar/i, /no se pudo adjuntar/i, /la lista de chats no/i];
 export const unsent = (wrong: unknown) => wrong instanceof Refused && before.some((one) => one.test(wrong.message));
 
 class Quick {
@@ -136,7 +136,7 @@ class Quick {
 		const { chats } = await this.ask<{ chats: Row[] }>(seat, `${wayOf[channel]}.chats`);
 		return accountOf(channel) === 'Facebook' ? chats.filter((one) => (one.folder === 'Marketplace') === (channel === 'Marketplace')) : chats;
 	}
-	read = async (seat: Seat, channel: Web, chat: string, most: number) => (await this.ask<{ chat: { group: boolean; messages: Raw[]; photo?: string; /** Los stickers que se ven, por el mensaje en que van. */ stickers?: Record<string, string> } }>(seat, `${wayOf[channel]}.read`, { chat, most })).chat;
+	read = async (seat: Seat, channel: Web, chat: string, most: number) => (await this.ask<{ chat: { group: boolean; messages: Raw[]; photo?: string; /** Su número, donde se sabe. */ phone?: string; /** Los stickers que se ven, por el mensaje en que van. */ stickers?: Record<string, string> } }>(seat, `${wayOf[channel]}.read`, { chat, most })).chat;
 	/** La foto de perfil de un chat, mirada en la lista, sin abrirlo. Nada, si no tiene o no asoma. */
 	face = async (seat: Seat, channel: Web, chat: string) => (await this.ask<{ photo?: string | null }>(seat, `${wayOf[channel]}.face`, { chat }, 20_000)).photo ?? undefined;
 	/** La misma, en grande. Abre ese chat: solo se pide de uno ya leído. */
@@ -164,8 +164,8 @@ class Quick {
 	}
 	react = (seat: Seat, chat: string, id: string, emoji: string) => this.ask(seat, 'wa.react', { chat, id, emoji });
 	/** El sonido de una nota de voz. Para quien la mandó queda oída: solo se pide cuando la persona la quiere oír. */
-	async listen(seat: Seat, chat: string, id: string): Promise<Blob> {
-		const ask = (from: number) => this.ask<{ type: string; size: number; data: string }>(seat, 'wa.listen', { chat, id, from }, 60_000);
+	async listen(seat: Seat, channel: Web, chat: string, id: string): Promise<Blob> {
+		const ask = (from: number) => this.ask<{ type: string; size: number; data: string }>(seat, `${wayOf[channel]}.listen`, { chat, id, from }, 60_000);
 		const { type, size, data: first } = await ask(0);
 		let data = first;
 		while (data.length < size) {
@@ -176,6 +176,6 @@ class Quick {
 		return new Blob([Uint8Array.from(atob(data), (one) => one.charCodeAt(0))], { type });
 	}
 	/** Lo que hay antes de lo que se ve al abrir un chat. `more`, si puede quedar más arriba. */
-	past = async (seat: Seat, chat: string) => (await this.ask<{ chat: { messages: Raw[]; more: boolean } }>(seat, 'wa.past', { chat, most: 50 }, 60_000)).chat;
+	past = async (seat: Seat, channel: Web, chat: string) => (await this.ask<{ chat: { messages: Raw[]; more: boolean } }>(seat, `${wayOf[channel]}.past`, { chat, most: 50 }, 60_000)).chat;
 }
 export const quick = new Quick();

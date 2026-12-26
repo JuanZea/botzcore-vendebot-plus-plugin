@@ -18,7 +18,7 @@
 
 	const rows = $derived.by(() => {
 		const words = plain(asked).split(/\s+/).filter(Boolean);
-		return crm.data.contacts
+		return crm.people
 			.filter((one) => words.every((word) => plain(`${one.name} ${one.company} ${one.phone} ${one.email} ${one.channel}`).includes(word)))
 			.map((contact) => {
 				const deals = crm.dealsOf(contact.id);

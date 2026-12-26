@@ -108,7 +108,7 @@
 				<p>{ready ? `${bot.name} usará la misma cuenta del negocio: no hay que volver a entrar.` : `${account === 'WhatsApp' ? 'Escaneas un código' : `Entras con la cuenta de ${account} del negocio`} una sola vez, y vale para todos tus bots${web.channel === 'Marketplace' ? ' y también para Messenger' : web.channel === 'Messenger' ? ' y también para Marketplace' : ''}.`} Los mensajes se leen y se envían en segundos.</p>
 				<Button look="primary" label={ready ? `Conectar a ${bot.name}` : account === 'WhatsApp' ? 'Escanear el código' : `Entrar en ${account}`} onclick={() => (shell.joining = { bot: bot.id, channel: web.channel })} />
 				<p class="quiet">Al entrar, eliges si empieza desde ahora o qué pendientes trae: hasta entonces no abre ningún chat. Tampoco le responde a nadie sin que tú lo digas.</p>
-				{#if !ready}<p class="quiet">{account} no permite automatizar cuentas personales y puede {account === 'WhatsApp' ? 'suspender el número. Empieza con uno que no sea el principal' : 'limitar la cuenta. Empieza con una que no sea la tuya de siempre'}.</p>{/if}
+				{#if !ready && account !== 'Zeller'}<p class="quiet">{account} no permite automatizar cuentas personales y puede {account === 'WhatsApp' ? 'suspender el número. Empieza con uno que no sea el principal' : 'limitar la cuenta. Empieza con una que no sea la tuya de siempre'}.</p>{/if}
 			{/if}
 		</div>
 	{:else if !link.reads && !listing}

@@ -1,8 +1,10 @@
 <script lang="ts">
 	import { alerts } from '../shell/alerts.svelte';
 	import { at } from '../shell/route.svelte';
-	import { Input, tintOf, type Attachment } from '@botzcore/ui';
+	import { Button, Input, tintOf, type Attachment } from '@botzcore/ui';
 	import { eased } from '@botzcore/ui/look';
+	import { backOut } from 'svelte/easing';
+	import { scale } from 'svelte/transition';
 	import Check from '@lucide/svelte/icons/check';
 	import CircleAlert from '@lucide/svelte/icons/circle-alert';
 	import Clock from '@lucide/svelte/icons/clock';
@@ -61,7 +63,12 @@
 	const who = $derived(talk?.who ?? 'yo');
 	const draft = $derived(crm.draftFor(contact.id));
 	const coming = $derived(crm.coming(contact));
-	const first = $derived(firstOf(contact.name));
+	const first = $derived(contact.group ? contact.name : firstOf(contact.name));
+	/** De un grupo, quién puede preguntar en él. */
+	const about = $derived.by(() => {
+		const names = (contact.group?.asks ?? []).flatMap((one) => crm.bot(one)?.name ?? []);
+		return names.length ? `Grupo · ${new Intl.ListFormat('es').format(names)} ${names.length === 1 ? 'puede' : 'pueden'} preguntar aquí` : `Grupo · ${contact.channel}`;
+	});
 	const deals = $derived(crm.dealsOf(contact.id));
 	/** La venta a la que va lo que se guarda de aquí. */
 	const deal = $derived(deals.find(isOpen) ?? deals[0]);
@@ -95,7 +102,7 @@
 			let last = out.at(-1);
 			if (last?.day !== day) out.push((last = { day, runs: [] }));
 			const run = last.runs.at(-1);
-			if (run && run[0].by === one.by) run.push(one);
+			if (run && run[0].by === one.by && run[0].from === one.from) run.push(one);
 			else last.runs.push([one]);
 		}
 		return out;
@@ -146,6 +153,10 @@
 		for (const file of taken) {
 			if (!can.files && !file.type.startsWith('image/')) {
 				shell.tell(`Por ${contact.channel}, Plus solo envía texto y fotos`);
+				continue;
+			}
+			if (!can.photos && !file.type.startsWith('audio/') && !/\.(pdf|txt|docx?|xlsx?|pptx?)$/i.test(file.name)) {
+				shell.tell(`Por ${contact.channel}, Plus envía textos, audios y documentos (PDF, Word, Excel, PowerPoint o TXT). Las fotos y los videos se mandan desde ${contact.channel}`);
 				continue;
 			}
 			// Una foto se hace más pequeña; lo demás va como es.
@@ -216,7 +227,11 @@
 
 	// Se le escribe al cliente o, sin que él lo vea, al bot que lleva su chat. Cada uno con lo suyo a medio escribir.
 	const can = $derived(carries(contact.channel));
-	const helper = $derived(crm.bot(who) ?? way?.bot ?? crm.data.bots[0]);
+	/** Quién dijo algo que no es del negocio: en un grupo, cada uno el suyo. */
+	const tellerOf = (one: Said) => (contact.group ? (one.from ?? 'Alguien') : first);
+	/** Un color para cada quien, siempre el mismo. */
+	const hueOf = (name: string) => [...name].reduce((sum, one) => (sum * 31 + one.codePointAt(0)!) % 9973, 7) * 137 % 360;
+	const helper = $derived(contact.group ? undefined : crm.bot(who) ?? way?.bot ?? crm.data.bots[0]);
 	let commenting = $state(false);
 	const toBot = $derived(commenting && !!helper);
 	let aside = $state('');
@@ -346,22 +361,23 @@
 			<button type="button" class="tool" aria-label="Cerrar la búsqueda" title="Cerrar" onclick={() => (finding = false)}><X size={16} strokeWidth={1.75} /></button>
 			</div>
 		{:else}
-			<button type="button" {@attach shell.phone.current ? lens : undefined} class={['person', { glass: shell.phone.current }]} title="Info. del contacto" onclick={() => shell.show({ contacto: contact.id }, contact.id)}>
+			<button type="button" {@attach shell.phone.current ? lens : undefined} class={['person', { glass: shell.phone.current }]} title={contact.group ? 'Info. del grupo' : 'Info. del contacto'} onclick={() => shell.show({ contacto: contact.id }, contact.id)}>
 				<Face who="cliente" of={contact.id} name={contact.name} size={shell.phone.current ? 44 : 52} mood={crm.moodOf(contact.id)} />
 				<span>
 					<strong class="cut">{contact.name}</strong>
-					<span class="quiet cut">{[contact.company, contact.channel].filter(Boolean).join(' · ')}</span>
+					<span class="quiet cut">{contact.group ? about : [contact.company, contact.channel].filter(Boolean).join(' · ')}</span>
 				</span>
 			</button>
 			{#if shell.phone.current}
 				<div class="tools glass" {@attach lens}>
-					<Answers {who} name={contact.name} onpick={(to) => crm.answers(contact.id, to)} />
+					{#if !contact.group}<Answers {who} name={contact.name} onpick={(to) => crm.answers(contact.id, to)} />{/if}
 					<Options label="Opciones del chat" groups={optionsOf(contact, true)} {onact}>
 						{#snippet trigger()}<EllipsisVertical size={21} strokeWidth={1.75} />{/snippet}
 					</Options>
 				</div>
 			{:else}
-			<Answers {who} name={contact.name} onpick={(to) => crm.answers(contact.id, to)} />
+			{#if !contact.group}<Answers {who} name={contact.name} onpick={(to) => crm.answers(contact.id, to)} />
+			{:else}<Button size="small" look="bordered" label="Quién puede preguntar" onclick={() => shell.show({ contacto: contact.id }, contact.id)} />{/if}
 			{#if said.length}<button type="button" class="tool find" aria-label="Buscar en la conversación" title="Buscar" onclick={() => onact('buscar')}><Search size={17} strokeWidth={1.75} /></button>{/if}
 			<Options label="Opciones del chat" groups={optionsOf(contact, true)} {onact}>
 				{#snippet trigger()}<EllipsisVertical size={17} strokeWidth={1.75} />{/snippet}
@@ -376,10 +392,10 @@
 				<div {...props} class="thread" bind:this={thread} oncontextmenucapture={point} onpointerdowncapture={point} onscroll={() => (far = !!thread && thread.scrollHeight - thread.scrollTop - thread.clientHeight > 160)}>
 					<div class={['lines', { choosing }]} role="log" aria-label="Mensajes">
 						{#if shown >= said.length}
-							<button type="button" class="portrait" title="Info. del contacto" inert={choosing} onclick={() => shell.show({ contacto: contact.id }, contact.id)}>
+							<button type="button" class="portrait" title={contact.group ? 'Info. del grupo' : 'Info. del contacto'} inert={choosing} onclick={() => shell.show({ contacto: contact.id }, contact.id)}>
 								<Face who="cliente" of={contact.id} name={contact.name} size={shell.phone.current ? 112 : 104} />
 								<strong>{contact.name}</strong>
-								<span>{[contact.phone !== contact.name && contact.phone, contact.channel].filter(Boolean).join(' · ')}</span>
+								<span>{contact.group ? about : [contact.phone !== contact.name && contact.phone, contact.channel].filter(Boolean).join(' · ')}</span>
 							</button>
 						{/if}
 						{#if shown < said.length}{#key shown}<div {@attach near(() => void earlier())}></div>{/key}
@@ -394,18 +410,19 @@
 										{@const to = one.to ? byId.get(one.to) : undefined}
 										<div class={['line', { ours, chosen: choosing && chosen.has(one.id) }]}>
 											{#if choosing}<button type="button" class="pick" role="checkbox" aria-checked={chosen.has(one.id)} aria-label="Seleccionar: {gistOf(one)}" transition:fade={{ duration: 160 }} onclick={(event) => pick(one.id, event)}><span><Check size={14} strokeWidth={3} /></span></button>{/if}
-											{#if !ours && at === run.length - 1}<span class="beside"><Face who="cliente" of={contact.id} name={contact.name} size={28} /></span>{/if}
+											{#if !ours && at === run.length - 1}<span class="beside">{#if contact.group}<Face who="cliente" name={tellerOf(one)} size={28} />{:else}<Face who="cliente" of={contact.id} name={contact.name} size={28} />{/if}</span>{/if}
 											<div class={['bubble', shapeOf(one), { tail: !at }]} data-said={one.id} inert={choosing} {@attach swipe(choosing || !(can.quote || toBot) ? undefined : () => onmessage('responder', one))}>
 												<span class="replies" aria-hidden="true"><Reply size={16} strokeWidth={2} /></span>
 												{#if contact.channel === 'Correo'}<p class="bot"><Face who={one.by} name={contact.name} size={22} />{ours ? crm.nameOf(one.by) : contact.name}</p>
+												{:else if contact.group && !ours && !at}<p class="bot teller" style:--hue={hueOf(tellerOf(one))}><span class="cut">{tellerOf(one)}</span></p>
 												{:else if ours && one.by !== 'yo' && !at}<p class="bot"><Face who={one.by} size={15} />{crm.nameOf(one.by)}</p>{/if}
 												{#if to}
 													<button type="button" class="quote" onclick={() => goTo(to.id)}>
-														<strong>{to.by === 'cliente' ? first : crm.nameOf(to.by)}</strong><span><Gist one={to} /></span>
+														<strong>{to.by === 'cliente' ? tellerOf(to) : crm.nameOf(to.by)}</strong><span><Gist one={to} /></span>
 													</button>
 												{/if}
 												{#if one.media}<MediaView {one} {contact} />{/if}
-												<div class="words">{@render words(one)}<span class="meta figures"><time datetime={new Date(one.at).toISOString()}>{hour(one.at)}</time>{#if ours}{#if one.state === 'saliendo'}<span role="img" aria-label="Saliendo" title="Saliendo"><Clock size={13} strokeWidth={2} /></span>{:else if one.state}<span class="unsent" role="img" aria-label="Sin enviar"><CircleAlert size={14} strokeWidth={2} /></span>{:else}<Ticks {one} {answered} />{/if}{/if}</span></div>
+												<div class="words">{@render words(one)}<span class="meta figures"><time datetime={new Date(one.at).toISOString()}>{hour(one.at)}</time>{#if ours}{#if one.state === 'saliendo'}<span class="leaving" role="img" aria-label="Enviando" title="Enviando"><Clock size={13} strokeWidth={2} /></span>{:else if one.state}<span class="unsent" role="img" aria-label="Sin enviar"><CircleAlert size={14} strokeWidth={2} /></span>{:else}<span class="arrived" in:scale={{ start: 0.4, duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 260, easing: backOut }}><Ticks {one} {answered} /></span>{/if}{/if}</span></div>
 												{#if canReact}<button type="button" class="react-here" aria-haspopup="menu" aria-label="Reaccionar" title="Reaccionar" onclick={menuHere}><SmilePlus size={17} strokeWidth={1.75} /></button>{/if}
 												<div class="more">
 													<button type="button" class="open-message" aria-haspopup="menu" aria-label="Opciones del mensaje" title="Opciones del mensaje" onclick={menuHere}><ChevronDown size={16} strokeWidth={2} /></button>
@@ -457,7 +474,7 @@
 			<form inert={choosing} class={{ away: choosing, inner: toBot }} style:--tint={helper && tintOf(helper.look)} onsubmit={(event) => (event.preventDefault(), toBot ? comment() : send())}>
 				{#if answering}
 					<div class="answering">
-						<p class="quote"><strong>{answering.by === 'cliente' ? first : crm.nameOf(answering.by)}</strong><span><Gist one={answering} /></span></p>
+						<p class="quote"><strong>{answering.by === 'cliente' ? tellerOf(answering) : crm.nameOf(answering.by)}</strong><span><Gist one={answering} /></span></p>
 						<button type="button" class="tool" aria-label="Quitar este mensaje" onclick={() => (answering = undefined)}><X size={16} strokeWidth={1.75} /></button>
 					</div>
 				{/if}

@@ -4,6 +4,7 @@
 	import { fade, fly } from 'svelte/transition';
 	import { crm } from '../crm/crm.svelte';
 	import ContactFile from './ContactFile.svelte';
+	import GroupFile from './GroupFile.svelte';
 	import DealFile from './DealFile.svelte';
 	import CampaignFile from './CampaignFile.svelte';
 	import OrderFile from './OrderFile.svelte';
@@ -44,7 +45,7 @@
 		{:else if campaign}
 			{#key campaign.id}<CampaignFile {campaign} onshut={shut} />{/key}
 		{:else if contact}
-			{#key contact.id}<ContactFile {contact} onshut={shut} />{/key}
+			{#key contact.id}{#if contact.group}<GroupFile {contact} onshut={shut} />{:else}<ContactFile {contact} onshut={shut} />{/if}{/key}
 		{/if}
 	</aside>
 {/if}

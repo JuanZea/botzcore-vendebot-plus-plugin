@@ -27,6 +27,7 @@
 //!   wa.send {profile, chat, text} escribe eso en ese chat y lo manda (`dry`: lo escribe y lo borra, sin mandarlo);
 //!                                 con `image`, manda esa foto de la web, con el texto de pie; con `file: {name, type,
 //!                                 data}`, ese archivo en base64, o con `key` en vez de `data`, el que llegó con `part`; con `to`, citando el mensaje de ese número
+//!   zl.state / zl.chats / zl.read / zl.past / zl.listen / zl.send lo mismo en Zeller, por su API y sin marcar nada como leído (zeller.rs)
 //!   ms.state / ig.state / mp.state {profile} abre la bandeja al arrancar y da `loading`, `login`, `ready` o `away`
 //!   ms.chats / ig.chats / mp.chats {profile} los chats que se ven en la lista, con sus mensajes sin leer
 //!   ms.read / ig.read / mp.read {profile, chat, most?} abre ese chat y da sus últimos mensajes
@@ -50,6 +51,7 @@ mod fotos;
 mod guard;
 mod hands;
 mod whatsapp;
+mod zeller;
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -317,6 +319,13 @@ impl App {
                 },
                 _ => return Err("Eso no se le pide a WhatsApp.".into()),
             });
+        }
+        if let Some(asked) = does.strip_prefix("zl.") {
+            let whole = self.whole(said)?;
+            let browser = self.opened(profile).await?;
+            let lane = self.lane(profile);
+            let _one = lane.lock().await;
+            return zeller::ask(&browser, asked, &whole).await;
         }
         if let Some((prefix, action)) = does.split_once('.')
             && let Some(canal) = canal::Canal::named(prefix)

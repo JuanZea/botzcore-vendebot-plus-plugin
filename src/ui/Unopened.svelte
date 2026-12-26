@@ -3,12 +3,14 @@
 	import ChevronLeft from '@lucide/svelte/icons/chevron-left';
 	import { crm, type Unopened } from '../crm/crm.svelte';
 	import { hour } from '../crm/said';
+	import { goto } from '$app/navigation';
+	import { carries } from '../crm/types';
 	import { at } from '../shell/route.svelte';
 	import Face from './Face.svelte';
 	import { lens } from './lens';
 	import { shell } from './shell.svelte';
 
-	// Un grupo en el que escribieron: se ve lo último que se dijo, y nada más, porque Plus lleva chats con una persona.
+	// Un grupo en el que escribieron, sin abrir: se ve lo último que se dijo. Donde se pueden llevar, la persona dice si entra.
 	let { one }: { one: Unopened } = $props();
 </script>
 
@@ -28,7 +30,10 @@
 			</div>
 		</div>
 		<div class="fetch">
-			<p>Es un grupo. Por ahora, Plus solo lleva chats con una persona: contesta desde {one.channel}.</p>
+			{#if carries(one.channel).groups}
+				<p>Es un grupo. Si lo traes, podrás leerlo y escribir en él desde aquí, y tus bots podrán preguntar a los encargados si tú los dejas. {one.channel} lo marcará como leído.</p>
+				<Button size="small" look="primary" label="Traer el grupo" onclick={() => void goto(`/conversaciones?con=${crm.startWith(one)}`, { reset: false })} />
+			{:else}<p>Es un grupo. Por {one.channel}, Plus solo lleva chats con una persona: contesta desde allí.</p>{/if}
 			<Button size="small" look="bordered" label="No mostrarlo más" onclick={() => crm.ignore(one.bot, one.channel, one.name)} />
 		</div>
 	</div>

@@ -16,6 +16,7 @@
 	import Unopened from '../ui/Unopened.svelte';
 	import Gist from '../ui/Gist.svelte';
 	import { wordsOf } from '../crm/gist';
+	import { firstOf } from '../crm/said';
 	import { near } from '../ui/near';
 	import { plain } from '../ui/plain';
 	import { shell } from '../ui/shell.svelte';
@@ -28,7 +29,8 @@
 		{ value: 'todas', label: 'Todas', has: () => true, none: '' },
 		{ value: 'nuevas', label: 'No leídas', has: (one: Talk) => !!one.unread || !!one.marked, none: 'Todo leído' },
 		{ value: 'esperan', label: 'Te esperan', has: (one: Talk) => crm.waits(one), none: 'Nadie te espera' },
-		{ value: 'favoritas', label: 'Favoritos', has: (one: Talk) => !!one.favorite, none: 'Sin favoritos' }
+		{ value: 'favoritas', label: 'Favoritos', has: (one: Talk) => !!one.favorite, none: 'Sin favoritos' },
+		{ value: 'grupos', label: 'Grupos', has: (one: Talk) => !!crm.contact(one.contact)?.group, none: 'Sin grupos' }
 	];
 	/** En qué anda un bot en un chat, dicho en su fila. */
 	const gerund: Partial<Record<Mood, string>> = { searching: 'leyendo', thinking: 'pensando', talking: 'respondiendo' };
@@ -92,8 +94,8 @@
 					<h1 class="page-title">Conversaciones</h1>
 					<SearchField bind:value={asked} label="Buscar conversaciones" placeholder="Buscar un chat o un mensaje" />
 					<div class="kinds" role="group" aria-label="Cuáles se ven">
-						{#each kinds as one (one.value)}
-							{@const many = one.value === 'todas' ? 0 : crm.talks.filter(one.has).length + (one.value === 'nuevas' ? crm.unopened.filter((it) => it.unread).length : 0)}
+						{#each kinds.filter((it) => it.value !== 'grupos' || which === 'grupos' || crm.data.contacts.some((who) => who.group)) as one (one.value)}
+							{@const many = one.value === 'todas' || one.value === 'grupos' ? 0 : crm.talks.filter(one.has).length + (one.value === 'nuevas' ? crm.unopened.filter((it) => it.unread).length : 0)}
 							<button type="button" class="chip" aria-pressed={which === one.value} onclick={() => (which = one.value)}>{one.label}{#if many}<span class="figures">{many}</span>{/if}</button>
 						{/each}
 					</div>
@@ -130,10 +132,10 @@
 														<span class="now" role="status"><Face who={busy.id} size={20} live /><span class="cut">{busy.name} está {gerund[busy.mood] ?? 'en ello'}…</span></span>
 													{:else}
 													{#if last && last.by !== 'cliente' && !last.state}<span class="tick"><Ticks one={last} /></span>{/if}
-													<span class="last cut">{last ? (last.by === 'cliente' ? '' : `${crm.nameOf(last.by)}: `) : 'Sin mensajes'}{#if last}<Gist one={last} />{/if}</span>
+													<span class="last cut">{last ? (last.by === 'cliente' ? (last.from ? `${firstOf(last.from)}: ` : '') : `${crm.nameOf(last.by)}: `) : 'Sin mensajes'}{#if last}<Gist one={last} />{/if}</span>
 													{#if talk.favorite}<span class="tick" title="En favoritos"><Heart size={13} strokeWidth={2} /></span>{/if}
 													{/if}
-													{#if !busy}<span class={['answers', { off: crm.bot(talk.who)?.paused, yours: crm.waits(talk) }]} title={crm.waits(talk) ? 'Te espera a ti' : talk.who === 'yo' ? 'Contestas tú' : crm.bot(talk.who)?.paused ? `Lo lleva ${crm.nameOf(talk.who)}, que está en pausa` : `Contesta ${crm.nameOf(talk.who)}`}><Face who={talk.who} size={18} />{#if crm.waits(talk)}Te espera{:else}<span class="by">{talk.who === 'yo' ? 'Tú' : crm.nameOf(talk.who)}</span>{/if}</span>{/if}
+													{#if !busy && !who.group}<span class={['answers', { off: crm.bot(talk.who)?.paused, yours: crm.waits(talk) }]} title={crm.waits(talk) ? 'Te espera a ti' : talk.who === 'yo' ? 'Contestas tú' : crm.bot(talk.who)?.paused ? `Lo lleva ${crm.nameOf(talk.who)}, que está en pausa` : `Contesta ${crm.nameOf(talk.who)}`}><Face who={talk.who} size={18} />{#if crm.waits(talk)}Te espera{:else}<span class="by">{talk.who === 'yo' ? 'Tú' : crm.nameOf(talk.who)}</span>{/if}</span>{/if}
 													{#if unread}<span class={['many figures', { dot: !talk.unread }]} title="Sin leer">{talk.unread || ''}</span>{/if}
 												</span>
 											</span>
@@ -143,7 +145,7 @@
 								{/if}
 								{/if}
 							{:else}
-								<li><Blank small title={asked.trim() ? `Nada con «${asked.trim()}»` : kind.none}>{asked.trim() ? 'Busca por nombre, empresa o algo que se haya dicho.' : which === 'favoritas' ? 'Añádelos desde las opciones de cada chat.' : 'Tus bots llevan el resto.'}</Blank></li>
+								<li><Blank small title={asked.trim() ? `Nada con «${asked.trim()}»` : kind.none}>{asked.trim() ? 'Busca por nombre, empresa o algo que se haya dicho.' : which === 'favoritas' ? 'Añádelos desde las opciones de cada chat.' : which === 'grupos' ? 'Abre un grupo en la lista para traerlo.' : 'Tus bots llevan el resto.'}</Blank></li>
 							{/each}
 							{#if shown < rows.length}{#key shown}<li {@attach near(() => (shown += 40))}></li>{/key}{/if}
 						</ul>

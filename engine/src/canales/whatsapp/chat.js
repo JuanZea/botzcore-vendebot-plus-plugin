@@ -46,18 +46,31 @@
 			if (/(status|msg)-check|(^|[\s-])sent([\s-]|$)/.test(drawn) || /^(enviado|sent)$/i.test(label)) return 'enviado';
 		}
 	};
-	const messages = [...main.querySelectorAll('[data-testid^="conv-msg-"]')].slice(-most).map((one) => {
+	const group = /grupo|group|gruppe|groupe/i.test(about);
+	// En un grupo, quién lo dijo: va delante de la hora, o encima de su primer mensaje; los que siguen sin decirlo son del mismo.
+	let teller = '';
+	const tellerOf = (one, out) => {
+		if (!group || out) return (teller = '');
+		const [, told] = /^\[[^\]]*\]\s*(.+?):\s*$/s.exec(one.querySelector('[data-pre-plain-text]')?.getAttribute('data-pre-plain-text') ?? '') ?? [];
+		const above = one.querySelector('[data-testid="author"]');
+		return (teller = told || (above ? worded(above).trim() : '') || teller);
+	};
+	// Los avisos de un grupo (quién entró, quién salió) no los dice nadie.
+	const says = (one) => !group || !!one.querySelector('[data-testid="msg-container"], [data-testid="selectable-text"], [data-testid*="sticker" i], img[alt*="sticker" i], img[alt*="pegatina" i]');
+	const messages = [...main.querySelectorAll('[data-testid^="conv-msg-"]')].filter(says).slice(-most).map((one) => {
 		const bubble = one.querySelector('[data-testid="msg-container"]');
 		const sticker = one.querySelector('[data-testid*="sticker" i], [data-icon*="sticker" i], img[alt*="sticker" i], img[alt*="pegatina" i], [aria-label*="sticker" i]');
 		const box = (bubble ?? sticker)?.getBoundingClientRect();
 		// Lo que cita, si responde a otro mensaje: va en su propia caja, y no es lo que este dice.
 		const cites = one.querySelector('[data-testid="quoted-message"], [aria-label="Mensaje citado"], [aria-label="Quoted message"]');
 		const said = [...one.querySelectorAll('[data-testid="selectable-text"]')].find((text) => !cites || !cites.contains(text)) ?? null;
+		const out = box ? box.left + box.width / 2 > middle : false;
 		return {
+			who: tellerOf(one, out),
 			quoted: cites ? worded(cites).trim() : '',
 			id: one.getAttribute('data-testid').slice('conv-msg-'.length),
 			// Lo propio va a la derecha, lo del otro a la izquierda: vale en cualquier idioma.
-			out: box ? box.left + box.width / 2 > middle : false,
+			out,
 			text: said ? worded(said).trim() : '',
 			got: reached(one),
 			// Lo que no es texto, por lo que se ve de ello: una nota de voz o un audio (se reproduce), o una foto o un video.
@@ -79,7 +92,7 @@
 	const at = box?.getBoundingClientRect();
 	return {
 		name,
-		group: /grupo|group|gruppe|groupe/i.test(about),
+		group,
 		messages,
 		face: face && face.width > 8 ? { x: face.left, y: face.top, width: face.width, height: face.height } : null,
 		// Dónde se escribe, y lo que tiene escrito.

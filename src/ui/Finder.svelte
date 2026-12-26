@@ -20,7 +20,7 @@
 				? [{ id: deal.id, name: deal.title, aside: `${placeOf(who)}, ${stageName(deal.stage).toLowerCase()}`, end: brief(deal.amount), to: { venta: deal.id } }]
 				: [];
 		});
-		const contacts = crm.data.contacts.filter((one) => fits(one.name, one.company, one.phone)).map((one) => ({ id: one.id, name: one.name, aside: one.company, end: 'Contacto', to: { contacto: one.id } }));
+		const contacts = crm.data.contacts.filter((one) => fits(one.name, one.company, one.phone)).map((one) => ({ id: one.id, name: one.name, aside: one.company, end: one.group ? 'Grupo' : 'Contacto', to: { contacto: one.id } }));
 		const orders = crm.orders.flatMap((one) => {
 			const who = crm.contact(one.contact);
 			return who && fits(crm.sayOf(one).one, String(one.number), who.name, who.company) ? [{ id: one.id, name: crm.titleOf(one), aside: `${placeOf(who)}, ${crm.stepOf(one).toLowerCase()}`, end: brief(totalOf(one.items)), to: { pedido: one.id } }] : [];

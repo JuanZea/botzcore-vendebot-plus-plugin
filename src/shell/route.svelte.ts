@@ -34,12 +34,14 @@ class Route {
 		return new URL(`${within || '/'}${to.search}`, location.origin);
 	}
 
-	begin(kit: BotzcoreKit, path: string): void {
+	begin(kit: BotzcoreKit): void {
 		const here = trim(decodeURI(location.pathname));
-		const tail = trim(path).replace(/^\/+/, '');
-		const at = tail ? here.slice(0, -(tail.length + 1)) : here;
-		this.own = here.endsWith(tail) && at.endsWith(`/${kit.plugin.id}`);
-		this.#base = this.own ? at : `/plugin/${kit.plugin.id}`;
+		// Por la dirección, y no por la ruta que se le da: quien lo muestra lo vuelve a pintar cuando algo suyo cambia, y esa ruta es la de
+		// cuando se entró. Los pasos de aquí dentro no los sabe.
+		const base = `/plugin/${kit.plugin.id}`;
+		const from = `${here}/`.indexOf(`${base}/`);
+		this.own = from >= 0;
+		this.#base = this.own ? here.slice(0, from) + base : base;
 		if (this.own) this.url = this.inner();
 	}
 

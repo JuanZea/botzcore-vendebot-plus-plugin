@@ -18,6 +18,11 @@ Se añade en Vendebot, en Ajustes, Plugins, con este enlace:
 - **El bot solo piensa** qué contestar. Un canal nuevo empieza a prueba: no contesta a nadie hasta que se elija a quién, y lo que
   contesta espera el visto bueno.
 - **Por WhatsApp sale todo**; por Messenger, Instagram y Marketplace, texto y fotos.
+- **Los grupos de WhatsApp** entran solo si la persona los trae. En su ficha se dice qué bots pueden preguntar en ellos: cuando a uno le
+  falta un dato para contestarle a un cliente, lo pregunta allí, con permiso o sin él, y sigue con lo que le digan.
+- **Zeller** (WhatsApp Seller) es otro canal: se entra con su usuario y se le habla por su propia API, desde su página
+  (`engine/src/canales/zeller/api.js`). Leer no marca nada como leído; al escribir se toma el chat, y su IA deja de contestar en él.
+  Salen textos, audios y documentos.
 - **Cada bot tiene además su pantalla**, la de botzcore, para publicar y para los administradores de anuncios.
 - **Nada se envía dos veces.** Si se corta a mitad de un envío, el mensaje queda como «No se sabe si salió» y lo decide la persona.
 - **Solo trabaja con Plus abierto**, en una pestaña de un equipo a la vez. Lo programado también.

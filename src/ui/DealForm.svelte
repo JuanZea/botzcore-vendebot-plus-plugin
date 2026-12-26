@@ -30,7 +30,7 @@
 			stage = (form.stage as Stage) ?? 'nuevo';
 			owner = 'yo';
 			whose = form.contact ? 'conocido' : 'nuevo';
-			contact = form.contact ?? crm.data.contacts[0]?.id ?? '';
+			contact = form.contact ?? crm.people[0]?.id ?? '';
 			name = company = phone = '';
 			channel = 'WhatsApp';
 			tried = false;
@@ -80,7 +80,7 @@
 			</TextField>
 			{#if whose === 'conocido'}
 				<TextField label="Contacto" group>
-					<Select bind:value={contact} options={crm.data.contacts.map((one) => ({ value: one.id, label: [one.name, one.company].filter(Boolean).join(', ') }))} label="Contacto" />
+					<Select bind:value={contact} options={crm.people.map((one) => ({ value: one.id, label: [one.name, one.company].filter(Boolean).join(', ') }))} label="Contacto" />
 				</TextField>
 			{:else}
 				<div class="pair">

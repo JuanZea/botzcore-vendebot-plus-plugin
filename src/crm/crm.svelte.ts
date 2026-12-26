@@ -17,7 +17,7 @@ import { moodOf, pressing, read as readIn, rushOf, type Mood } from './mood';
 import { daysTo, due as dueOn, money, plural, firstOf } from './said';
 import { salesOf } from './results';
 import { table, tradeOf, type Kind } from './kinds';
-import { accountOf, ours, type Account, type About, type Ad, type AdSite, areaOf, outletOf, siteOf, isOpen, isWeb, phases, stageName, steps, type Bot, type Business, type Campaign, type Change, type Channel, type Chore, type Contact, type Data, type Deal, type Deed, type Doing, type Event, type Happening, type Item, type Job, type Link, type Media, type Order, type Owner, type Permit, type Post, type Product, type Results, type Reads, type Said, type Proposal, type Room, type Screen, type Seat, type Stage, type Step, type Talk, type Task, type Web, type Skipped } from './types';
+import { accountOf, ours, type Account, type Asking, type Group, type About, type Ad, type AdSite, areaOf, outletOf, siteOf, isOpen, isWeb, phases, stageName, steps, type Bot, type Business, type Campaign, type Change, type Channel, type Chore, type Contact, type Data, type Deal, type Deed, type Doing, type Event, type Happening, type Item, type Job, type Link, type Media, type Order, type Owner, type Permit, type Post, type Product, type Results, type Reads, type Said, type Proposal, type Room, type Screen, type Seat, type Stage, type Step, type Talk, type Task, type Web, type Skipped } from './types';
 
 // Lo que sabe el CRM del negocio en que se está, y lo que se puede hacer con ello. Se guarda en el motor de la persona (vault.ts), así
 // que es lo mismo en todos sus equipos. Lo que toca al mundo de fuera (escribirle a un cliente, publicar, cambiar un anuncio) no
@@ -236,6 +236,8 @@ class Crm {
 	copy = (): string => JSON.stringify($state.snapshot(this.data), null, '\t');
 
 	readonly #deals = $derived(new Map(this.data.deals.map((one) => [one.id, one])));
+	/** Los contactos que son personas: los grupos no compran. */
+	readonly people = $derived(this.data.contacts.filter((one) => !one.group));
 	readonly #contacts = $derived(new Map(this.data.contacts.map((one) => [one.id, one])));
 	deal = (id?: string | null) => (id ? this.#deals.get(id) : undefined);
 	contact = (id?: string | null) => (id ? (this.#contacts.get(id) ?? this.#contacts.get(this.#joined.get(id) ?? '')) : undefined);
@@ -281,17 +283,34 @@ class Crm {
 	readonly #talking = $derived(new Map(this.data.talks.map((one) => [one.contact, one])));
 	talkOf = (contact?: string) => (contact ? this.#talking.get(contact) : undefined);
 	/** El mensaje que un bot le mandaría a ese contacto y espera el visto bueno. */
-	readonly #drafts = $derived(new Map(this.data.proposals.filter((one) => one.does === 'mensaje' || one.does === 'tomar').map((one) => [this.aboutOf(one)?.id, one] as const).reverse()));
+	readonly #drafts = $derived(new Map(this.data.proposals.filter((one) => one.does === 'mensaje' || one.does === 'tomar' || one.does === 'consulta').map((one) => [this.aboutOf(one)?.id, one] as const).reverse()));
 	draftFor = (contact: string) => this.#drafts.get(contact);
 	/** De quién es lo que un bot propone. */
 	aboutOf = (one: Proposal) => this.contact(one.contact ?? this.deal(one.deal)?.contact);
 	/** Si una conversación espera a la persona: por un mensaje que aprobar, o porque lo último lo dijo el cliente y responde ella, o un bot en pausa. */
-	waits = (talk: Talk) => !!this.draftFor(talk.contact) || ((talk.who === 'yo' || !!this.bot(talk.who)?.paused) && talk.said.at(-1)?.by === 'cliente');
+	waits = (talk: Talk) => !!this.draftFor(talk.contact) || (!this.contact(talk.contact)?.group && (talk.who === 'yo' || !!this.bot(talk.who)?.paused) && talk.said.at(-1)?.by === 'cliente');
+	/** Lo que un bot preguntó por un cliente en un grupo, con lo que se dijo allí después. Lo de hace más de tres días ya no cuenta. */
+	askedFor = (bot: string, contact: string) => {
+		const its = this.data.asked?.findLast((one) => one.bot === bot && one.contact === contact && Date.now() - one.at < 3 * 86_400_000);
+		return its && { its, group: this.contact(its.group), after: this.#after(its) };
+	};
+	#after(one: Asking): Said[] {
+		const said = this.talkOf(one.group)?.said ?? [];
+		const from = said.findIndex((it) => it.id === one.said);
+		return from < 0 ? [] : said.slice(from + 1).filter((it) => it.by === 'cliente');
+	}
+	/** Los grupos en que un bot puede preguntar. */
+	groupsFor = (bot: string) => this.data.contacts.filter((one) => one.group?.asks.includes(bot));
+	/** Quién puede preguntar en un grupo, y si pide permiso. */
+	letAsk(group: string, to: Partial<Group>) {
+		const who = this.data.contacts.find((one) => one.id === group);
+		if (who?.group) who.group = { ...who.group, ...to };
+	}
 	/** Lo siguiente que hay que hacer en una venta. */
 	nextOf = (deal: string) => this.tasksOf(deal).find((one) => !one.done);
 	/** La hora, que pasa: la paciencia y la prisa dependen de ella. */
 	now = $state(Date.now());
-	readonly #moods = $derived(new Map(this.data.contacts.map((one) => [one.id, moodOf(one, this.talkOf(one.id), { orders: (this.data.orders ?? []).filter((order) => order.contact === one.id), tasks: this.dealsOf(one.id).flatMap((deal) => this.tasksOf(deal.id)) }, this.now)])));
+	readonly #moods = $derived(new Map(this.people.map((one) => [one.id, moodOf(one, this.talkOf(one.id), { orders: (this.data.orders ?? []).filter((order) => order.contact === one.id), tasks: this.dealsOf(one.id).flatMap((deal) => this.tasksOf(deal.id)) }, this.now)])));
 	/** Cómo está un cliente ahora. */
 	moodOf = (contact?: string): Mood | undefined => (contact ? this.#moods.get(contact) : undefined);
 	rushOf = (task: Task) => rushOf(task, this.moodOf(this.deal(task.deal)?.contact), this.now);
@@ -360,6 +379,10 @@ class Crm {
 		const met = one.does === 'mensaje' && about && this.unopened.find((it) => it.channel === about.channel && sameAs(it.name, about));
 		if (met) this.startWith(met);
 		if (one.does === 'mensaje' && about) this.#say(about.id, one.bot, one.draft.trim());
+		if (one.does === 'consulta' && this.contact(one.group)?.group) {
+			const said = this.#say(one.group, one.bot, one.draft.trim());
+			this.data.asked = [...(this.data.asked ?? []).filter((it) => Date.now() - it.at < 3 * 86_400_000), { id: fresh(), bot: one.bot, group: one.group, ...(about && { contact: about.id }), said, at: Date.now() }];
+		}
 		if (one.does === 'pedido' && about) this.#sell({ contact: about.id, deal: one.deal, items: one.items, due: one.due, with: one.with, seats: one.seats }, one.bot);
 		if (one.does === 'catalogo') {
 			const product = this.product(one.product);
@@ -389,7 +412,7 @@ class Crm {
 	}
 	/** Lo que un bot quiere hacer, según lo que se le deje: lo hace, lo propone, o nada. */
 	offer(one: Proposal): Permit {
-		let may = one.does === 'tomar' ? (this.can(one.bot, 'mensaje') === 'no' ? 'no' : 'pide') : this.can(one.bot, one.does);
+		let may: Permit = one.does === 'consulta' ? (this.contact(one.group)?.group?.alone ? 'solo' : 'pide') : one.does === 'tomar' ? (this.can(one.bot, 'mensaje') === 'no' ? 'no' : 'pide') : this.can(one.bot, one.does);
 		// En un chat que no lleva no escribe por su cuenta, aunque pueda hacerlo en los suyos.
 		if (may === 'solo' && one.does === 'mensaje' && !this.owns(one.bot, one.contact)) may = 'pide';
 		// Pasar del tope de gasto lo decide siempre la persona, aunque el bot pueda hacer lo demás solo.
@@ -770,17 +793,18 @@ class Crm {
 		const has = new Set(talk.said.flatMap((one) => one.wa ?? []));
 		const from = chat.heard.findIndex((one) => one.id && has.has(one.id));
 		const news = before(talk.said, from < 0 ? chat.heard : chat.heard.slice(0, from));
-		talk.said.unshift(...news.map((one): Said => ({ id: fresh(), ...(one.id && { wa: one.id }), at: one.at, by: one.from === 'cliente' ? 'cliente' : 'yo', ...mediaOf(one) })));
+		talk.said.unshift(...news.map((one): Said => ({ id: fresh(), ...(one.id && { wa: one.id }), at: one.at, by: one.from === 'cliente' ? 'cliente' : 'yo', ...(one.who && { from: one.who }), ...mediaOf(one) })));
 		talk.older = !!news.length && !!chat.older;
 		if (news[0]) who.since = Math.min(who.since, news[0].at);
 		this.#touch(contact);
 	}
 	/** El sonido de una nota de voz de un cliente, que se queda en su chat hasta que la persona la quiere oír. */
 	async listen(contact: Contact, one: Said): Promise<Blob> {
-		const seat = $state.snapshot(this.seatOf('WhatsApp'));
-		if (!seat || !one.wa) throw new Error('Conecta WhatsApp para oírla');
-		if (quick.taken.has(seat.profile)) throw new Error('Tienes el control de WhatsApp: devuélvelo para oírla');
-		return quick.listen(seat, this.around.get('WhatsApp')?.find((name) => sameAs(name, contact)) ?? contact.name, one.wa);
+		const { channel } = contact;
+		const seat = isWeb(channel) ? $state.snapshot(this.seatOf(channel)) : undefined;
+		if (!isWeb(channel) || !seat || !one.wa) throw new Error(`Conecta ${channel} para oírla`);
+		if (quick.taken.has(seat.profile)) throw new Error(`Tienes el control de ${channel}: devuélvelo para oírla`);
+		return quick.listen(seat, channel, this.around.get(channel)?.find((name) => sameAs(name, contact)) ?? contact.name, one.wa);
 	}
 	/** Detiene lo que un bot está pensando o haciendo en su pantalla. */
 	halt(id: string) {
@@ -857,7 +881,7 @@ class Crm {
 		if (known) who = this.contact(known.id);
 		const chosen = !!link?.only.some((name) => plain(name) === plain(chat.name));
 		// De quién es, si es nuevo. Después manda quién lo lleva.
-		const mine = !!link?.on && (!link.test || chosen);
+		const mine = !chat.group && !!link?.on && (!link.test || chosen);
 		if (!who) {
 			if (!chat.heard.length) return;
 			const id = fresh();
@@ -867,6 +891,7 @@ class Crm {
 			if (channel === 'Marketplace') who.post = (this.data.posts ?? []).filter((one) => one.outlet === 'Marketplace' && one.done).sort((a, b) => b.at - a.at)[0]?.id;
 		}
 		if (!this.talkOf(who.id)) this.data.talks.push({ contact: who.id, who: mine ? id : 'yo', unread: 0, said: [] });
+		if (chat.group) who.group ??= { asks: [] };
 		const talk = this.talkOf(who.id)!;
 		// Por dónde entró: quien solo lo piensa no lo lee.
 		if (chat.heard.length || !talk.via) talk.via = id;
@@ -878,30 +903,42 @@ class Crm {
 			const nth = first ? chat.heard.findIndex((one) => one.id !== undefined && one.id === (first.wa ?? met)) : -1;
 			const mine = first && nth < 0 ? chat.heard.findIndex((one) => one.from !== 'cliente' && one.text === first.text) : nth;
 			const early = first ? (mine < 0 ? chat.heard.filter((one) => one.from === 'cliente' && one.at < first.at) : chat.heard.slice(0, mine)) : [];
-			talk.said.unshift(...early.map((one, at) => ({ id: fresh(), at: Math.min(one.at, first!.at - early.length + at), ...(one.id && { wa: one.id }), by: one.from === 'cliente' ? ('cliente' as const) : ('yo' as const), ...mediaOf(one) })));
+			talk.said.unshift(...early.map((one, at) => ({ id: fresh(), at: Math.min(one.at, first!.at - early.length + at), ...(one.id && { wa: one.id }), by: one.from === 'cliente' ? ('cliente' as const) : ('yo' as const), ...(one.who && { from: one.who }), ...mediaOf(one) })));
 		}
 		talk.older ??= chat.older;
 		const last = talk.said.at(-1)?.at ?? 0;
 		const { news, met } = untold(talk.said, chat.heard);
 		for (const [had, wa] of met) talk.said.find((one) => one.id === had)!.wa = wa;
-		for (const [nth, one] of news.entries()) talk.said.push({ id: fresh(), at: Math.max(one.at, last + nth + 1), ...(one.id && { wa: one.id }), by: one.from === 'cliente' ? 'cliente' : 'yo', ...mediaOf(one) });
+		for (const [nth, one] of news.entries()) talk.said.push({ id: fresh(), at: Math.max(one.at, last + nth + 1), ...(one.id && { wa: one.id }), by: one.from === 'cliente' ? 'cliente' : 'yo', ...(one.who && { from: one.who }), ...mediaOf(one) });
 		const tail = news.length - 1 - news.findLastIndex((one) => one.from !== 'cliente');
 		if (news.length) talk.unread = tail === news.length ? talk.unread + tail : tail;
+		if (who.group) {
+			// En un grupo se habla mucho: aquí se queda lo último.
+			if (talk.said.length > 200) talk.said = talk.said.slice(-200);
+			// No es un cliente: nadie le contesta ni le mide la paciencia. Si contestaron a lo que preguntó un bot, él sigue con su cliente.
+			if (news.some((one) => one.from === 'cliente'))
+				for (const one of this.data.asked ?? []) {
+					const about = one.group === who.id && one.contact ? this.contact(one.contact) : undefined;
+					if (about && isWeb(about.channel) && this.#after(one).length && Date.now() - one.at < 3 * 86_400_000) this.ponder(one.bot, about.channel, [about.id]);
+				}
+			return;
+		}
 		const waits = news.length && talk.said.at(-1)?.by === 'cliente' ? who.id : undefined;
 		if ((news.length || !chat.heard.length) && chat.level !== undefined) who.mood = { level: chat.level, why: chat.why ?? '', by: id, at: Date.now() };
 		else if (news.length) this.#feel(who.id, id);
-		if (!chat.reply || link?.on === false || talk.who !== id || this.bot(id)?.paused || talk.said.at(-1)?.by !== 'cliente') return waits;
+		if (!chat.reply || link?.on === false || talk.who !== id || this.bot(id)?.paused || (talk.said.at(-1)?.by !== 'cliente' && !chat.settled)) return waits;
+		if (chat.settled) this.data.asked = this.data.asked?.filter((one) => !(one.bot === id && one.contact === who.id));
 		if (link?.alone) this.#say(who.id, id, chat.reply);
 		else {
 			// Si escribió otra vez antes de aprobarle lo anterior, vale la respuesta de ahora.
 			this.data.proposals = this.data.proposals.filter((one) => !(one.does === 'mensaje' && one.bot === id && one.contact === who.id));
-			this.data.proposals.push({ id: fresh(), bot: id, contact: who.id, at: Date.now(), said: `${firstOf(who.name)} escribió por ${channel} y preparé esta respuesta.`, does: 'mensaje', draft: chat.reply });
+			this.data.proposals.push({ id: fresh(), bot: id, contact: who.id, at: Date.now(), said: chat.settled ? `Contestaron en ${chat.settled} y preparé esta respuesta para ${firstOf(who.name)}.` : `${firstOf(who.name)} escribió por ${channel} y preparé esta respuesta.`, does: 'mensaje', draft: chat.reply });
 		}
 		return waits;
 	}
 	/** Lo que un bot pide, con los nombres que él conoce, hecho una propuesta. Qué fue de ella, o por qué no se entiende. */
 	wish(bot: string, one: Wish): Permit | 'perdida' {
-		let contact = one.who ? nameIn(this.data.contacts, one.who) : undefined;
+		let contact = one.who ? nameIn(this.people, one.who) : undefined;
 		// Escribirle a alguien que aún no está en el CRM: se busca entre los chats que se ven. Queda como contacto si se aprueba.
 		if (one.does === 'mensaje' && one.who && !contact) {
 			const near = [...this.around].flatMap(([channel, names]) => names.map((name) => ({ channel, name })));
@@ -914,7 +951,12 @@ class Crm {
 		if (one.does === 'tomar') return this.owns(bot, contact!.id) || this.draftFor(contact!.id) ? 'perdida' : this.offer({ ...base, does: 'tomar' });
 		// Lo que quiere decir vale más que pedir el chat sin decir nada.
 		if (one.does === 'mensaje') this.data.proposals = this.data.proposals.filter((it) => !(it.does === 'tomar' && it.contact === contact!.id));
-		if (one.does === 'mensaje') return this.draftFor(contact!.id) ? 'perdida' : this.offer({ ...base, does: 'mensaje', draft: one.text });
+		if (one.does === 'consulta') {
+			const group = nameIn(this.groupsFor(bot), one.group);
+			const twice = [...(this.data.asked ?? []).filter((it) => it.contact && !this.#after(it).length && Date.now() - it.at < 86_400_000), ...this.data.proposals.filter((it) => it.does === 'consulta')].some((it) => it.bot === bot && it.group === group?.id && it.contact === contact?.id);
+			return !group || twice ? 'perdida' : this.offer({ ...base, does: 'consulta', group: group.id, draft: one.text });
+		}
+		if (one.does === 'mensaje') return this.data.proposals.some((it) => it.does === 'mensaje' && it.contact === contact!.id) ? 'perdida' : this.offer({ ...base, does: 'mensaje', draft: one.text });
 		if (one.does === 'mover') return deal?.stage === one.to ? 'perdida' : this.offer({ ...base, does: 'mover', to: one.to });
 		if (one.does === 'tarea') return this.offer({ ...base, does: 'tarea', task: one.text, due: one.due });
 		if (one.does === 'pedido') {
@@ -1387,7 +1429,7 @@ class Crm {
 		return this.talkOf(contact)!;
 	}
 	/** Dice algo a un cliente. Por un canal que va en un navegador, sale cuando el bot que lo lleva lo envía. */
-	#say(contact: string, by: Owner, text: string, to?: string, media?: Media[], wait = 8000) {
+	#say(contact: string, by: Owner, text: string, to?: string, media?: Media[], wait = 8000): string {
 		const talk = this.#talk(contact);
 		const who = this.contact(contact);
 		const id = fresh();
@@ -1396,6 +1438,7 @@ class Crm {
 		const out = !web ? {} : way?.link.inside ? { state: 'saliendo' as const } : { state: 'fallo' as const, trouble: way ? `Falta entrar en ${who!.channel}` : `Ningún bot lleva ${who!.channel}` };
 		talk.said.push({ id, at: Date.now(), by, text, ...(to && { to }), ...(media?.length && { media }), ...out });
 		if (out.state === 'saliendo') this.#give({ bot: way!.bot.id, does: 'enviar', contact, said: id }, Math.min(wait, by === 'yo' ? 200 : 3000));
+		return id;
 	}
 	/** Vuelve a enviar algo que no salió; o, si se vio que sí había salido, lo da por enviado. */
 	resend(contact: string, id: string, did = false) {

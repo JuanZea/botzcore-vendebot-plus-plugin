@@ -32,7 +32,7 @@
 				{ href: '/conversaciones', name: 'Conversaciones', icon: Messages, many: crm.data.talks.filter((one) => one.unread || one.marked || crm.waits(one)).length },
 				...(crm.trade.funnel || crm.data.deals.length ? [{ href: '/embudo', name: 'Embudo', icon: Kanban, many: crm.data.deals.filter(isOpen).length }] : []),
 				{ href: '/pedidos', name: crm.trade.order.title, icon: signOf[crm.trade.value], many: crm.orders.filter(crm.going).length },
-				{ href: '/contactos', name: 'Contactos', icon: Users, many: crm.data.contacts.length }
+				{ href: '/contactos', name: 'Contactos', icon: Users, many: crm.people.length }
 			]
 		},
 		{

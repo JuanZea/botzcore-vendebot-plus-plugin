@@ -19,8 +19,8 @@
 	const id = $props.id();
 
 	const ways = $derived([
-		{ value: 'nuevos', label: 'Empezar desde ahora', about: link.channel === 'WhatsApp' ? 'Abre lo que escriban desde ahora los números sin guardar y los clientes que ya están aquí. A quien tengas guardado en tu agenda no lo abre: te lo enseña para que decidas.' : `Abre todo lo que llegue desde ahora: en ${name} no se distingue a un cliente de alguien que conoces. Si es tu cuenta personal, elige mejor los chats.` },
-		{ value: 'elegidos', label: 'Solo los chats que yo elija', about: 'No abre ningún otro, ni siquiera si llega algo nuevo. Es lo mejor para una cuenta personal.' }
+		{ value: 'nuevos', label: 'Empezar desde ahora', about: link.channel === 'Zeller' ? 'Trae todo lo que llegue desde ahora, también lo que conteste la IA de Zeller.' : link.channel === 'WhatsApp' ? 'Abre lo que escriban desde ahora los números sin guardar y los clientes que ya están aquí. A quien tengas guardado en tu agenda no lo abre: te lo enseña para que decidas.' : `Abre todo lo que llegue desde ahora: en ${name} no se distingue a un cliente de alguien que conoces. Si es tu cuenta personal, elige mejor los chats.` },
+		{ value: 'elegidos', label: 'Solo los chats que yo elija', about: `No abre ningún otro, ni siquiera si llega algo nuevo.${link.channel === 'Zeller' ? '' : ' Es lo mejor para una cuenta personal.'}` }
 	] as const);
 	const pending = $derived(link.pending?.chats ?? []);
 	const has = (one: string) => chats.some((it) => plain(it) === plain(one));
@@ -51,7 +51,7 @@
 <form class="reach" onsubmit={start}>
 	<fieldset>
 		<legend>¿Por dónde empieza {bot.name}?</legend>
-		<p class="quiet">Al abrir un chat, {name} lo marca como leído.{had ? '' : ' Hasta que elijas, no abre ninguno.'}</p>
+		<p class="quiet">{link.channel === 'Zeller' ? 'Leer aquí no marca nada como leído en Zeller. Si escribes desde Plus, tomas el chat y la IA de Zeller deja de contestarle.' : `Al abrir un chat, ${name} lo marca como leído.`}{had ? '' : ' Hasta que elijas, no abre ninguno.'}</p>
 		{#each ways as way (way.value)}
 			<label class="way">
 				<input type="radio" name="{id}-que" value={way.value} bind:group={what} />

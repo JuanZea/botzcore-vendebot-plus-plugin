@@ -18,7 +18,7 @@ import SquareCheck from '@lucide/svelte/icons/square-check';
 import Trash from '@lucide/svelte/icons/trash-2';
 import { crm } from '../crm/crm.svelte';
 import { gistOf, wordsOf } from '../crm/gist';
-import type { Contact, Said } from '../crm/types';
+import { carries, type Contact, type Said } from '../crm/types';
 import type { Option } from './option';
 import { shell } from './shell.svelte';
 
@@ -31,7 +31,7 @@ export function optionsOf(contact: Contact, opened: boolean): Option[][] {
 	const way = crm.wayOf(contact);
 	return [
 		[
-			{ value: 'info', label: 'Info. del contacto', icon: Info },
+			{ value: 'info', label: contact.group ? 'Info. del grupo' : 'Info. del contacto', icon: Info },
 			...(opened && said ? [{ value: 'buscar', label: 'Buscar', icon: Search }, { value: 'seleccionar', label: 'Seleccionar mensajes', icon: SquareCheck }] : []),
 			...(opened ? [{ value: 'estilo', label: 'Estilo del chat', icon: Palette }] : []),
 			talk?.favorite ? { value: 'favorito', label: 'Quitar de favoritos', icon: HeartOff } : { value: 'favorito', label: 'Añadir a favoritos', icon: Heart },
@@ -40,10 +40,9 @@ export function optionsOf(contact: Contact, opened: boolean): Option[][] {
 			...(opened ? [{ value: 'cerrar', label: 'Cerrar chat', icon: CircleX }] : [])
 		],
 		[
-			{ value: 'venta', label: 'Nueva venta', icon: BadgeDollarSign },
-			{ value: 'pedido', label: crm.trade.order.fresh, icon: signOf[crm.trade.value] },
-			...(crm.data.bots.length ? [{ value: 'programar', label: 'Programar seguimiento', icon: CalendarClock }, { value: 'equipo', label: 'Comentar con el equipo', icon: Team }] : []),
-			...(said && contact.channel === 'WhatsApp' && way?.link.inside && !way.bot.paused && talk?.older !== false && !crm.recalling(contact.id) ? [{ value: 'historial', label: 'Traer el historial', icon: History }] : []),
+			...(contact.group ? [] : [{ value: 'venta', label: 'Nueva venta', icon: BadgeDollarSign }, { value: 'pedido', label: crm.trade.order.fresh, icon: signOf[crm.trade.value] }]),
+			...(crm.data.bots.length && !contact.group ? [{ value: 'programar', label: 'Programar seguimiento', icon: CalendarClock }, { value: 'equipo', label: 'Comentar con el equipo', icon: Team }] : []),
+			...(said && carries(contact.channel).past && way?.link.inside && !way.bot.paused && talk?.older !== false && !crm.recalling(contact.id) ? [{ value: 'historial', label: 'Traer el historial', icon: History }] : []),
 			...(way?.link.inside ? [{ value: 'navegador', label: `Ver ${contact.channel} en directo`, icon: AppWindow }] : [])
 		],
 		[...(said ? [{ value: 'vaciar', label: 'Vaciar chat', icon: CircleMinus, danger: true }] : []), { value: 'eliminar', label: 'Eliminar chat', icon: Trash, danger: true }]
@@ -82,7 +81,7 @@ export function act(value: string, contact: Contact, opened: boolean) {
 
 const stamp = new Intl.DateTimeFormat('es-CO', { dateStyle: 'short', timeStyle: 'short' });
 /** Lo que se dijo, en texto: quién y cuándo, un mensaje por línea. */
-export const written = (contact: Contact, said: Said[]) => said.map((one) => `[${stamp.format(one.at)}] ${one.by === 'cliente' ? contact.name : crm.nameOf(one.by)}: ${wordsOf(one) || gistOf(one)}`).join('\n');
+export const written = (contact: Contact, said: Said[]) => said.map((one) => `[${stamp.format(one.at)}] ${one.by === 'cliente' ? (one.from ?? contact.name) : crm.nameOf(one.by)}: ${wordsOf(one) || gistOf(one)}`).join('\n');
 
 function save(contact: Contact) {
 	const url = URL.createObjectURL(new Blob([written(contact, crm.talkOf(contact.id)?.said ?? [])], { type: 'text/plain;charset=utf-8' }));

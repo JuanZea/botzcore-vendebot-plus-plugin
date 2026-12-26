@@ -1,14 +1,13 @@
 <script lang="ts">
 	import { ago, Button, Select } from '@botzcore/ui';
 	import Plus from '@lucide/svelte/icons/plus';
-	import X from '@lucide/svelte/icons/x';
 	import { crm } from '../crm/crm.svelte';
 	import { moods } from '../crm/mood';
 	import { brief, date } from '../crm/said';
 	import { outletOf, stageName, totalOf, type Contact } from '../crm/types';
 	import Events from './Events.svelte';
 	import MoodFace from './MoodFace.svelte';
-	import Face from './Face.svelte';
+	import PersonHead from './PersonHead.svelte';
 	import TalkLink from './TalkLink.svelte';
 	import { shell } from './shell.svelte';
 
@@ -33,15 +32,7 @@
 	const happened = $derived(crm.events.filter((one) => one.contact === contact.id && one.deal));
 </script>
 
-<header class="file-head person-head">
-	<div class="wall" aria-hidden="true"></div>
-	<span class="photo"><Face who="cliente" of={contact.id} name={contact.name} size={112} /></span>
-	<div class="file-name named">
-		<h2>{contact.name}</h2>
-		<p class="quiet">{contact.company}</p>
-	</div>
-	<button type="button" class="tool" aria-label="Cerrar la ficha" title="Cerrar la ficha" onclick={onshut}><X size={16} strokeWidth={1.75} /></button>
-</header>
+<PersonHead {contact} said={contact.company} {onshut} />
 
 <div class="file-body">
 	<dl class="settings-facts">
@@ -151,37 +142,6 @@
 				outline-offset: -2px;
 			}
 		}
-	}
-	/* Su cara en grande, sobre los dibujitos de los chats, como la del negocio. */
-	header.file-head.person-head {
-		position: relative;
-		flex-direction: column;
-		align-items: center;
-		padding-top: 2.5rem;
-		text-align: center;
-
-		& .tool {
-			position: absolute;
-			top: 0.625rem;
-			right: 0.625rem;
-		}
-	}
-	.wall {
-		position: absolute;
-		inset: 0 0 auto;
-		height: 6rem;
-		border-radius: var(--radius) var(--radius) 0 0;
-		overflow: hidden;
-	}
-	.photo {
-		position: relative;
-		border: 4px solid var(--surface, var(--color-card));
-		border-radius: 50%;
-	}
-	.named {
-		flex: none;
-		max-width: 100%;
-		padding: 0.5rem 1rem 0;
 	}
 	ul {
 		margin: 0 -0.5rem 0.5rem;
