@@ -26,6 +26,11 @@ export function merge<T>(base: T | undefined, mine: T, theirs: T): T {
 	if (same(base, mine)) return theirs;
 	if (Array.isArray(mine) && Array.isArray(theirs)) {
 		const all = [...mine, ...theirs, ...(Array.isArray(base) ? base : [])];
+		// De textos sueltos (etiquetas, fotos): lo que quitó el otro se va, y lo que añadió se queda.
+		if (all.length && all.every((one) => typeof one === 'string')) {
+			const [was, ours, its] = [new Set(Array.isArray(base) ? base : []), new Set(mine), new Set(theirs)];
+			return [...mine.filter((one) => its.has(one) || !was.has(one)), ...theirs.filter((one) => !ours.has(one) && !was.has(one))] as T;
+		}
 		if (!all.every((one) => nameOf(one) !== undefined)) return mine;
 		const [was, ours, its] = [Array.isArray(base) ? base : [], mine, theirs].map((list) => new Map(list.map((one: unknown) => [nameOf(one)!, one])));
 		const out: unknown[] = [];

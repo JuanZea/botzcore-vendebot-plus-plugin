@@ -40,6 +40,8 @@
 	const soon = $derived(crm.soon);
 	/** Los pedidos que hay que entregar ya, o que se pasaron. */
 	const deliver = $derived(crm.orders.filter((one) => one.due && daysTo(one.due) <= (crm.trade.timed ? 0 : 1) && crm.going(one)).sort((a, b) => a.due! - b.due!));
+	/** Los que están en curso sin día puesto: no caen en ninguno, y aquí se recuerdan. */
+	const undated = $derived(crm.trade.timed ? 0 : crm.orders.filter((one) => !one.due && crm.going(one)).length);
 	const jobs = $derived(crm.planned.filter((one) => !one.paused && !crm.bot(one.bot)?.paused && daysTo(one.at) === 0));
 	const posts = $derived((crm.data.posts ?? []).filter((one) => !one.done && daysTo(one.at) === 0));
 	/** Lo que hacen hoy los bots: sus tareas y lo que publican, por hora. */
@@ -124,7 +126,7 @@
 					{/each}
 				</ul>
 			</Panel>
-			<Panel name={crm.trade.order.today} many={deliver.length} none={crm.trade.order.todayNone} more={{ href: '/pedidos', label: `Ver ${crm.trade.order.many}` }}>
+			<Panel name={crm.trade.order.today} many={deliver.length} none={undated ? `${crm.trade.order.todayNone} Tienes ${plural(undated, crm.trade.order.one, crm.trade.order.many)} sin fecha.` : crm.trade.order.todayNone} more={{ href: '/pedidos', label: `Ver ${crm.trade.order.many}` }}>
 				<ul class="rows">
 					{#each deliver.slice(0, fits) as one (one.id)}
 						<li>

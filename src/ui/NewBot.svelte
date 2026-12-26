@@ -25,7 +25,9 @@
 	let does = $state('');
 	let area = $state<Area>('ventas');
 	let field = $state<HTMLInputElement>();
-	const taken = $derived(crm.data.bots.some((one) => one.name.toLowerCase() === name.trim().toLowerCase()));
+	let busy = $state(false);
+	/** Mientras se crea no cuenta: el que ya aparece con ese nombre es él. */
+	const taken = $derived(!busy && crm.data.bots.some((one) => one.name.toLowerCase() === name.trim().toLowerCase()));
 
 	function another() {
 		look = { ...defaultLook, shape: pick(bodies, look.shape), tint: pick(colors, look.tint), eyes: Math.random() < 0.5 ? 'visor' : 'pill' };
@@ -42,7 +44,6 @@
 		});
 	});
 
-	let busy = $state(false);
 	let trouble = $state('');
 	async function make(event: SubmitEvent) {
 		event.preventDefault();

@@ -40,3 +40,9 @@ test('deshacer solo quita lo que se hizo, y lo que llegó después se queda', ()
 	expect(out.tasks[0].done).toBe(false);
 	expect(out.talks[0].said).toHaveLength(2);
 });
+
+test('en una lista de textos queda lo que añadió cada uno, y se va lo que se quitó', () => {
+	expect(merge(['mesa', 'silla'], ['mesa', 'silla', 'cama'], ['silla', 'sofá'])).toEqual(['silla', 'cama', 'sofá']);
+	expect(merge(undefined, ['a'], ['b'])).toEqual(['a', 'b']);
+	expect(merge(['a'], ['a', 'b'], [])).toEqual(['b']);
+});

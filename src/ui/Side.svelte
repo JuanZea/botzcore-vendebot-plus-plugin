@@ -9,14 +9,18 @@
 	import CampaignFile from './CampaignFile.svelte';
 	import OrderFile from './OrderFile.svelte';
 	import { shell } from './shell.svelte';
+	import type { Campaign, Contact, Deal, Order } from '../crm/types';
 
 	// La ficha de una venta o de un contacto: al lado de la pantalla donde cabe, y por encima donde no.
 	const beside = new MediaQuery('(width >= 78rem)', true);
-	const deal = $derived(crm.deal(shell.deal));
-	const contact = $derived(deal ? undefined : crm.contact(shell.contact));
-	const order = $derived(deal ? undefined : crm.order(shell.sold));
-	const campaign = $derived(deal || order ? undefined : crm.campaign(shell.campaign));
-	const open = $derived(!!(deal ?? order ?? campaign ?? contact));
+	const asked = $derived.by(() => {
+		const [deal, order, campaign, contact] = [crm.deal(shell.deal), crm.order(shell.sold), crm.campaign(shell.campaign), crm.contact(shell.contact)];
+		return deal ? { deal } : order ? { order } : campaign ? { campaign } : contact ? { contact } : undefined;
+	});
+	const open = $derived(!!asked);
+	// Al cerrarse sigue a la vista mientras se va: con lo último que enseñó, que ya no está en la dirección o se acaba de eliminar.
+	let last: { deal?: Deal; order?: Order; campaign?: Campaign; contact?: Contact } = {};
+	const { deal, order, campaign, contact } = $derived((last = asked ?? last));
 	const shut = () => shell.show(undefined);
 
 	let panel = $state<HTMLElement>();

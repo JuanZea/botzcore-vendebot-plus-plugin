@@ -47,8 +47,9 @@
 		busy = true;
 		trouble = '';
 		try {
-			await shell.enter(await places.make(name.trim()), kind);
+			const id = await places.make(name.trim());
 			making = false;
+			void shell.enter(id, kind);
 		} catch (wrong) {
 			trouble = wrong instanceof Error ? wrong.message : 'No se pudo crear el negocio.';
 		} finally {
@@ -87,6 +88,13 @@
 		</Menu.Positioner>
 	</Portal>
 </Menu.Root>
+
+<Modal open={look !== 'title' && !!shell.absent} title="Vendebot Plus no está en «{shell.absent?.name}»" said="Cada negocio tiene sus propios plugins. ¿Lo ponemos y pasamos a él?" width="25rem" onclose={() => (shell.absent = undefined)}>
+	{#snippet ends()}
+		<Button label="Quedarme aquí" onclick={() => (shell.absent = undefined)} />
+		<Button look="primary" label="Ponerlo y pasar" onclick={() => shell.absent && void shell.enter(shell.absent.id, undefined, true)} />
+	{/snippet}
+</Modal>
 
 <Modal open={making} title="Nuevo negocio" said="Tendrá sus propios contactos, ventas y bots." width="27rem" onclose={() => (making = false)} initialFocusEl={() => field ?? null}>
 	<form id="nuevo-negocio" onsubmit={make} novalidate>

@@ -2,6 +2,7 @@ import { fileURLToPath } from 'node:url';
 import tailwindcss from '@tailwindcss/vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { defineConfig, type Plugin } from 'vite';
+import { packed, withoutCode } from './scripts/ligero.ts';
 
 // La parte de página del plugin: un solo módulo (built/ui.js) con todo dentro, también sus estilos, sus letras y sus dibujos.
 // Lo que se publica lo hace con él el CLI de botzcore (`botzcore plugin pack`, a dist/).
@@ -34,7 +35,7 @@ export default defineConfig({
 		alias: { '$app/state': here('./src/shell/app/state.ts'), '$app/navigation': here('./src/shell/app/navigation.ts') },
 		dedupe: ['svelte', '@ark-ui/svelte', '@lucide/svelte']
 	},
-	plugins: [onlyUsed, tailwindcss(), svelte({ compilerOptions: { runes: ({ filename }) => (filename.split(/[/\\]/).includes('node_modules') ? undefined : true) } }), within],
+	plugins: [withoutCode, onlyUsed, tailwindcss(), svelte({ compilerOptions: { runes: ({ filename }) => (filename.split(/[/\\]/).includes('node_modules') ? undefined : true) } }), within, ...(process.env.SUELTO ? [] : [packed(['page'])])],
 	build: {
 		target: 'es2023',
 		cssTarget: ['chrome131', 'safari18', 'firefox128'],

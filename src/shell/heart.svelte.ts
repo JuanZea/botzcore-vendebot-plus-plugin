@@ -1,3 +1,4 @@
+import { pause } from '../crm/pace';
 import { looksOwed, type AccountPasskey, type AccountSession } from '@botzcore/ui';
 import { untrack } from 'svelte';
 import { SvelteMap } from 'svelte/reactivity';
@@ -41,7 +42,10 @@ interface Engine {
 	agenda?(bot: string, change: { kind: string }): Promise<{ said: unknown } | { refused: string }>;
 	onAgenda?(heard: (bot: string) => void): () => void;
 	mind?(bot: string, change: { kind: string }): Promise<{ said: unknown } | { refused: string }>;
-	plugins?(now?: boolean): Promise<{ said: { id: string; version: string }[] } | { refused: string }>;
+	plugins?(now?: boolean): Promise<Plugged>;
+	/** Pone uno por su enlace, apagado; y lo enciende. */
+	addPlugin?(link: string): Promise<Plugged>;
+	turnPlugin?(id: string, on: boolean): Promise<Plugged>;
 	/** Lo que se ve en el navegador de un bot, en directo. No todas las versiones de botzcore lo dan. */
 	watchDesktop?(bot: string, preview: boolean, receive: (data: string | Blob | Uint8Array) => void | Promise<void>, closed: (why?: string) => void, which?: Which): Channel;
 	desktopCommand?(bot: string, action: 'status' | 'open' | 'browser', which?: Which): Promise<{ said: { assigned: boolean; running: boolean } } | { refused: string }>;
@@ -59,6 +63,9 @@ interface Engines {
 	open(): () => void;
 	watch(): unknown;
 }
+type Plugged = { said: { id: string; version: string; at?: string; added?: boolean; on?: boolean }[] } | { refused: string };
+/** Por dónde se avisan de un cambio de negocio las pestañas de botzcore y las de Vendebot. */
+const channels = ['botzcore-environment', 'vendebot-business'];
 export type Client = {
 	Engine: new (where: Where, means: { known: object; heard: (told: Told) => void; owed: typeof looksOwed }) => Engine;
 	Engines: new (own: Engine, tending: { listed: object; far: Map<string, Engine>; line: (where: Where) => Engine }) => Engines;
@@ -192,11 +199,7 @@ class Heart {
 				.catch(() => undefined)
 		]);
 		this.client = client;
-		const line = (where: Where) => {
-			const engine: Engine = new client.Engine(where, { known: watched(client.unknown(where)), heard: (told) => this.#hear(engine, told), owed: looksOwed });
-			return engine;
-		};
-		const engines = new client.Engines(line(client.here()), { listed: watched({ listed: Date.now() }), far: new SvelteMap(), line });
+		const engines = this.#gather(client);
 		engines.open();
 		$effect.root(() => {
 			$effect(() => void engines.watch());
@@ -230,6 +233,14 @@ class Heart {
 			});
 		});
 		this.#engines = engines;
+	}
+
+	#gather(client: Client): Engines {
+		const line = (where: Where) => {
+			const engine: Engine = new client.Engine(where, { known: watched(client.unknown(where)), heard: (told) => this.#hear(engine, told), owed: looksOwed });
+			return engine;
+		};
+		return new client.Engines(line(client.here()), { listed: watched({ listed: Date.now() }), far: new SvelteMap(), line });
 	}
 
 	#hear(engine: Engine, told: Told): void {
@@ -331,7 +342,7 @@ class Heart {
 		for (let tries = 0; tries < 40; tries++) {
 			const made = this.bots.find((one) => !before.has(one.id) && one.name === name) ?? this.bots.find((one) => !before.has(one.id));
 			if (made) return made.id;
-			await new Promise((done) => setTimeout(done, 100));
+			await pause(100);
 		}
 		throw new Error(words('missing'));
 	}
@@ -342,11 +353,11 @@ class Heart {
 
 	/** La conversación con un bot que lleva ese nombre: la que hay, o una que se empieza. */
 	async session(bot: string, name: string): Promise<string> {
-		for (let tries = 0; !this.#listed.has(bot) && tries < 50; tries++) await new Promise((done) => setTimeout(done, 100));
+		for (let tries = 0; !this.#listed.has(bot) && tries < 50; tries++) await pause(100);
 		const had = [...this.#talks.values()].filter((one) => one.bot === bot && one.name === name).sort((a, b) => b.created - a.created)[0];
 		if (had) {
 			if (!had.read) await this.#do({ ask: 'chat.look', bot, session: had.session });
-			for (let tries = 0; !this.#talks.get(key(bot, had.session))?.read && tries < 50; tries++) await new Promise((done) => setTimeout(done, 100));
+			for (let tries = 0; !this.#talks.get(key(bot, had.session))?.read && tries < 50; tries++) await pause(100);
 			return had.session;
 		}
 		this.#begun = undefined;
@@ -378,7 +389,7 @@ class Heart {
 		// Si aún contesta algo de antes (de otra pestaña, o de antes de recargar), se le deja acabar.
 		for (let waited = 0; this.#talks.get(at)?.replying !== undefined; waited += 500) {
 			if (waited > 5 * 60_000) throw new Error(words('busy'));
-			await new Promise((done) => setTimeout(done, 500));
+			await pause(500);
 		}
 		const attached: Attached[] = [];
 		const began = Date.now();
@@ -410,7 +421,7 @@ class Heart {
 			// botzcore tarda un poco en cerrar un turno aunque ya se vea la respuesta, y al recargar no se sabe si queda uno: no se dijo nada, así
 			// que se espera y se vuelve a decir.
 			if ((refused !== 'busy' && refused !== 'updating') || Date.now() - began > 3 * 60_000) throw new Error(words(refused));
-			await new Promise((done) => setTimeout(done, 1200));
+			await pause(1200);
 		}
 	}
 
@@ -463,7 +474,7 @@ class Heart {
 	 * está en medio de algo, primero se detiene.
 	 */
 	async afresh(bot: string, name: string): Promise<void> {
-		for (let tries = 0; !this.#listed.has(bot) && tries < 50; tries++) await new Promise((done) => setTimeout(done, 100));
+		for (let tries = 0; !this.#listed.has(bot) && tries < 50; tries++) await pause(100);
 		const engine = this.engine;
 		if (!engine || engine.link !== 'open') throw new Error(words('away'));
 		const talk = this.talkOf(bot, name);
@@ -471,7 +482,7 @@ class Heart {
 		const kept = `${name}, hasta el ${new Date().toLocaleDateString('es', { day: 'numeric', month: 'short' })}`;
 		let refused = 'busy';
 		for (let tries = 0; refused === 'busy' && tries < 20; tries++) {
-			if (tries) await new Promise((done) => setTimeout(done, 500));
+			if (tries) await pause(500);
 			refused = (await engine.ask({ ask: 'session.clear', bot, session: talk.session, name: kept })) ?? '';
 			if (refused === 'busy' && tries % 6 === 0) await engine.ask({ ask: 'chat.stop', bot, session: talk.session });
 		}
@@ -530,20 +541,93 @@ class Heart {
 	// Los negocios: cada uno es un entorno de botzcore. Pasar a otro cambia de bots, de datos y de permisos, así que la página
 	// se hace de nuevo, aquí y en las demás pestañas de Vendebot.
 
-	async enter(environment: string, to: string): Promise<void> {
-		await door('/door/in', 'POST', { environment }, 'No se pudo cambiar de negocio.');
-		if (typeof BroadcastChannel === 'function') {
-			const telling = new BroadcastChannel('vendebot-business');
-			telling.postMessage('entered');
-			telling.close();
+	/** Lleva el navegador a otro negocio. */
+	async go(environment: string): Promise<void> {
+		try {
+			await door('/door/in', 'POST', { environment }, 'No se pudo cambiar de negocio. Inténtalo otra vez.');
+		} catch (wrong) {
+			// Se pudo hacer y perderse la respuesta: vale lo que botzcore diga ahora.
+			if ((await this.#in()) !== environment) throw wrong;
 		}
-		location.assign(to);
+	}
+	/** En qué negocio está ahora el navegador, si botzcore lo dice. */
+	#in = async (): Promise<string | undefined> =>
+		((await fetch('/door/environments', { cache: 'no-store', signal: AbortSignal.timeout(5000) }).then((got) => (got.ok ? got.json() : undefined)).catch(() => undefined)) as Environments | undefined)?.in;
+	/** Si el navegador sigue en el negocio de esta página, hasta donde se sabe. */
+	async still(): Promise<boolean> {
+		const now = this.places?.in && (await this.#in());
+		return !now || now === this.places!.in;
+	}
+	/** Les dice a las demás pestañas que se pasó a otro, y olvida con qué se entraba al motor de este equipo, que era del de antes. */
+	tell(): void {
+		try {
+			localStorage.removeItem('botzcore:near');
+		} catch {
+			// Un navegador que no guarda nada: no hay nada que olvidar.
+		}
+		if (typeof BroadcastChannel !== 'function') return;
+		for (const name of channels) {
+			const line = new BroadcastChannel(name);
+			line.postMessage('entered');
+			line.close();
+		}
+	}
+	/** Avisa si el navegador pasa a otro negocio desde otra pestaña. Devuelve cómo dejar de mirar. */
+	watch(moved: () => void): () => void {
+		const heard = async () => void ((await this.still()) || moved());
+		const seen = () => document.visibilityState === 'visible' && void heard();
+		document.addEventListener('visibilitychange', seen);
+		const lines = typeof BroadcastChannel === 'function' ? channels.map((name) => Object.assign(new BroadcastChannel(name), { onmessage: heard })) : [];
+		return () => (document.removeEventListener('visibilitychange', seen), lines.forEach((one) => one.close()));
+	}
+	/** De qué enlace viene un plugin puesto aquí. */
+	async linkOf(plugin: string): Promise<string | undefined> {
+		const got = await this.engine?.plugins?.().catch(() => undefined);
+		return got && 'said' in got ? got.said.find(({ id }) => id === plugin)?.at : undefined;
+	}
+	/**
+	 * Mira si un plugin está puesto en el negocio en que está ahora el navegador, que aún no es el de esta página: cada uno tiene los suyos.
+	 * Con `link`, lo pone. Falla, dicho para la persona, si su máquina no contesta o no la deja.
+	 */
+	async placed(plugin: string, business: string, link?: string): Promise<boolean> {
+		const client = this.client;
+		if (!client) return true;
+		const engines = this.#gather(client);
+		const shut = engines.open();
+		const unwatch = $effect.root(() => {
+			$effect(() => void engines.watch());
+		});
+		const why = (refused: string) => new Error(refused === 'denied' ? `Para abrir «${business}» necesitas acceso completo. Pídeselo a quien lo creó.` : `El equipo que guarda «${business}» no contesta ahora. Enciéndelo y vuelve a intentarlo.`);
+		try {
+			for (let tries = 0; engines.data?.link !== 'open'; tries++) {
+				if (tries > 120) throw why('away');
+				await pause(100);
+			}
+			const engine = engines.data;
+			// Un botzcore de antes no sabe decirlo desde aquí: se entra, como siempre.
+			if (!engine.plugins || !engine.addPlugin || !engine.turnPlugin) return true;
+			const got = await engine.plugins();
+			if ('refused' in got) throw why(got.refused);
+			const one = got.said.find(({ id }) => id === plugin);
+			if (one?.on || !link) return !!one?.on;
+			if (!one || one.added === false) {
+				const added = await engine.addPlugin(one?.at ?? link);
+				if ('refused' in added && added.refused !== 'taken') throw why(added.refused);
+			}
+			const turned = await engine.turnPlugin(plugin, true);
+			if ('refused' in turned) throw why(turned.refused);
+			return true;
+		} finally {
+			unwatch();
+			shut();
+		}
 	}
 	/** Crea un negocio en un motor de la persona. Su id. */
 	async found(name: string): Promise<string> {
 		const installed = (await fetch('/door/engines', { cache: 'no-store' }).then((got) => got.json()).catch(() => undefined)) as Installed[] | undefined;
 		const keeper = this.#engines?.keeper?.id;
-		const engine = installed?.find((one) => one.own && one.id === keeper) ?? installed?.find((one) => one.own);
+		const mine = installed?.filter((one) => one.own);
+		const engine = mine?.find((one) => one.id === keeper) ?? mine?.find((one) => one.line) ?? mine?.[0];
 		if (!engine) throw new Error('Para crear un negocio hace falta el motor de botzcore instalado en un equipo tuyo: instálalo en botzcore, Ajustes → «Máquinas».');
 		const before = new Set(this.places?.own.map(({ id }) => id));
 		const now = await door<Environments>('/door/environments', 'POST', { name, engine: engine.id }, 'No se pudo crear el negocio.');

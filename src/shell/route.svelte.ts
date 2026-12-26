@@ -18,6 +18,8 @@ class Route {
 	/** Dónde está, por dentro: `/conversaciones?con=…`. */
 	url = $state.raw(new URL('/', location.origin));
 	#base = '/plugin/plus';
+	/** Cómo se llama el plugin para botzcore. */
+	plugin = 'plus';
 	/** Si se le dio la página entera, y no un hueco entre otras cosas. */
 	own = false;
 	readonly before = new Set<(move: Move) => void | Promise<void>>();
@@ -38,6 +40,7 @@ class Route {
 		const here = trim(decodeURI(location.pathname));
 		// Por la dirección, y no por la ruta que se le da: quien lo muestra lo vuelve a pintar cuando algo suyo cambia, y esa ruta es la de
 		// cuando se entró. Los pasos de aquí dentro no los sabe.
+		this.plugin = kit.plugin.id;
 		const base = `/plugin/${kit.plugin.id}`;
 		const from = `${here}/`.indexOf(`${base}/`);
 		this.own = from >= 0;

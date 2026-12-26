@@ -1,10 +1,13 @@
+import { pause } from './pace';
+
 // Dónde se guarda lo del CRM: en el motor de la persona, con lo que botzcore le da a cada plugin (`kept`), así que está en todos
 // sus equipos y no en un navegador. Cada cosa guardada tiene un tope de 16.000 letras y hay hasta cien, de modo que va
 // comprimido y en trozos. Se escribe siempre en el juego de trozos que no está en uso y al final se dice cuál vale: si algo se
 // corta a la mitad, sigue valiendo lo anterior.
 
 export type Kept = { get(name: string): Promise<string | undefined>; put(name: string, value: string): Promise<void>; drop(name: string): Promise<void> };
-type Index = { v: 1; rev: number; set: 'a' | 'b'; n: number; size: number };
+/** `at`, de qué negocio es: el que lo guardó primero. */
+type Index = { v: 1; rev: number; set: 'a' | 'b'; n: number; size: number; at?: string };
 
 const index = 'crm';
 const proof = 'crm-eco';
@@ -28,7 +31,7 @@ export function sure(kept: Kept, wait = 700, tries = 12): Kept {
 				// Contesta: entonces no hay nada. Se vuelve a leer, por si la línea llegó entre lo uno y lo otro.
 				if (await answers()) return kept.get(name);
 				if (nth + 1 >= tries) throw new Error('botzcore no contestó. Lo tuyo sigue guardado.');
-				await new Promise((done) => setTimeout(done, wait));
+				await pause(wait);
 			}
 		},
 		put: (name, value) => kept.put(name, value),
@@ -57,15 +60,31 @@ export async function unpack(packed: string): Promise<string> {
 }
 
 export class TooMuch extends Error {}
+/** Lo que hay guardado ahora es de otro negocio: el navegador pasó a él desde otra pestaña. */
+export class Elsewhere extends Error {}
 
 export class Vault {
 	#kept: Kept;
-	constructor(kept: Kept) {
+	/** De qué negocio es lo que se guarda: lo que diga la primera vez, que una copia puede traer el de donde se hizo. */
+	#at: string;
+	#seen = false;
+	/** `place`, el negocio con que se abrió la página. */
+	constructor(kept: Kept, place = '') {
 		this.#kept = kept;
+		this.#at = place;
 	}
+	/**
+	 * Lo guardado es del negocio en que esté ahora el navegador, no del de esta página. Si alguien pasó a otro desde otra pestaña, ni se lee
+	 * ni se escribe: se juntarían los clientes de los dos.
+	 */
 	async #index(): Promise<Index | undefined> {
 		const raw = await this.#kept.get(index);
-		return raw === undefined ? undefined : (JSON.parse(raw) as Index);
+		const now = raw === undefined ? undefined : (JSON.parse(raw) as Index);
+		if (!this.#seen) {
+			this.#seen = true;
+			this.#at = now?.at ?? this.#at;
+		} else if (now?.at && this.#at && now.at !== this.#at) throw new Elsewhere('Pasaste a otro negocio desde otra pestaña.');
+		return now;
 	}
 	/** Por cuál versión va lo guardado: cero, si aún no hay nada. */
 	rev = async (): Promise<number> => (await this.#index())?.rev ?? 0;
@@ -79,7 +98,7 @@ export class Vault {
 			// Mientras se leía, otro pudo escribir encima dos veces: se vuelve a mirar.
 			if (packed.length === at.size) return { rev: at.rev, text: await unpack(packed) };
 			if (tries === 3) throw new Error('Lo guardado en botzcore no está completo.');
-			await new Promise((done) => setTimeout(done, 400));
+			await pause(400);
 		}
 	}
 	/** Lo escribe, y comprueba que quedó: quien lo guarda no dice si no pudo. La versión que queda. */
@@ -93,7 +112,7 @@ export class Vault {
 		await Promise.all(Array.from({ length: n }, (_, nth) => this.#kept.put(pieceOf(set, nth), packed.slice(nth * piece, (nth + 1) * piece))));
 		const last = await this.#kept.get(pieceOf(set, n - 1));
 		if (last !== packed.slice((n - 1) * piece)) throw new Error('botzcore no guardó el cambio.');
-		const next: Index = { v: 1, rev: Math.max(over, now?.rev ?? 0) + 1, set, n, size: packed.length };
+		const next: Index = { v: 1, rev: Math.max(over, now?.rev ?? 0) + 1, set, n, size: packed.length, ...(this.#at && { at: this.#at }) };
 		await this.#kept.put(index, JSON.stringify(next));
 		if ((await this.#index())?.rev !== next.rev) throw new Error('botzcore no guardó el cambio.');
 		return next.rev;
@@ -122,7 +141,7 @@ export class Shift {
 		if (had && had.who !== this.#who && had.until > Date.now()) return false;
 		await this.#kept.put('crm-turno', JSON.stringify({ who: this.#who, until: Date.now() + Shift.long }));
 		// Dos que lo toman a la vez: vale el último que lo escribió, y se ve al rato.
-		if (had?.who !== this.#who) await new Promise((done) => setTimeout(done, wait));
+		if (had?.who !== this.#who) await pause(wait);
 		return (await this.#now())?.who === this.#who;
 	}
 	async leave(): Promise<void> {

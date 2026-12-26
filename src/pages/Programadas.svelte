@@ -60,7 +60,7 @@
 				{#if agenda.works}
 					<p class="quiet where">Son las mismas que ves en botzcore, en los trabajos de cada bot. Se hacen aunque Plus esté cerrado, si el equipo que guarda tus datos está encendido.</p>
 				{:else if agenda.works === false}
-					<p class="quiet where">Tu botzcore no puede llevar estas tareas ahora: las lleva Plus, y se hacen mientras esté abierto.</p>
+					<p class="quiet where">botzcore todavía no acepta tareas programadas desde aquí: las lleva Plus, y se hacen mientras esté abierto en algún equipo.</p>
 				{/if}
 			</section>
 		{/if}

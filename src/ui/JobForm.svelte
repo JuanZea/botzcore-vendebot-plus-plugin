@@ -6,6 +6,7 @@
 	import { moment, firstOf } from '../crm/said';
 	import { rhythms, type Rhythm } from '../crm/types';
 	import { shell } from './shell.svelte';
+	import { shown } from './shown';
 
 	// Una tarea programada de un bot: qué tiene que hacer y cuándo. Nueva, o la que se cambia.
 	const pad = (one: number) => String(one).padStart(2, '0');
@@ -121,7 +122,7 @@
 		{/if}
 		<ul class="settings-picks"><ToggleRow name="Avisarme cuando termine" bind:checked={notify} aside="El resultado queda en su chat, en Equipo." /></ul>
 		<p class="quiet">{about ? `Es sobre ${about.name}. ` : ''}Puede leer los chats y las ventas, y preparar mensajes. Lo que sea para un cliente te lo propone antes en «Hoy».{#if agenda.works}{' '}Queda también en botzcore, y se hace aunque Plus esté cerrado.{/if}</p>
-		{#if trouble}<p class="late" role="alert">{trouble}</p>{/if}
+		{#if trouble}<p class="late" role="alert" {@attach shown}>{trouble}</p>{/if}
 	</form>
 	{#snippet ends()}
 		<Button label="Cancelar" onclick={shut} />

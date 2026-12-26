@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { Blank, Button } from '@botzcore/ui';
+	import { places } from '../crm/places.svelte';
 	import { botzcore, heart } from '../shell/heart.svelte';
 	import { shell } from './shell.svelte';
 
@@ -25,6 +26,8 @@
 		<Blank title="Conecta con tus bots">Tus bots viven en este equipo. El navegador te va a preguntar si esta página puede hablar con él: dile que sí.{#snippet actions()}<Button look="primary" label="Conectar" onclick={() => void heart.allow()} />{/snippet}</Blank>
 	{:else if now === 'away'}
 		<Blank title="El motor de botzcore no contesta">Es el que guarda tu negocio y mueve a tus bots. Revisa que el equipo donde está instalado esté encendido y con botzcore abierto.{#snippet actions()}<Button look="primary" label="Volver a intentar" onclick={() => void heart.allow()} />{/snippet}</Blank>
+	{:else if places.entering}
+		<p class="quiet" role="status">Pasando a {places.entering}…</p>
 	{:else if slow}
 		<p class="quiet" role="status">Abriendo tu negocio…</p>
 	{/if}

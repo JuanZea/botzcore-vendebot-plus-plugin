@@ -10,6 +10,7 @@
 	import { money } from '../crm/said';
 	import Proposal from './Proposal.svelte';
 	import { shell } from './shell.svelte';
+	import { shown } from './shown';
 	import Thumb from './Thumb.svelte';
 
 	// Un producto del catálogo: uno nuevo, o el que se cambia.
@@ -84,7 +85,7 @@
 				<li><label class="add"><ImagePlus size={20} strokeWidth={1.75} /><span>{photos.length ? 'Otra' : 'Fotos'}</span><input type="file" accept="image/*" multiple onchange={(event) => (void bring(event.currentTarget.files), (event.currentTarget.value = ''))} /></label></li>
 			{/if}
 		</ul>
-		{#if trouble}<p class="late" role="alert">{trouble}</p>{/if}
+		{#if trouble}<p class="late" role="alert" {@attach shown}>{trouble}</p>{/if}
 		<TextField label="Nombre" problem={tried ? wrong.name : undefined}><input class="settings-input" bind:this={first} bind:value={name} maxlength="80" autocomplete="off" aria-invalid={tried && !!wrong.name} /></TextField>
 		<div class="pair">
 			<TextField label="{crm.trade.value === 'suscripcion' ? 'Precio al mes, en pesos' : 'Precio en pesos'}" hint={worth ? money(worth) : undefined} problem={tried ? wrong.price : undefined}><input class="settings-input figures" bind:value={price} inputmode="numeric" maxlength="16" aria-invalid={tried && !!wrong.price} /></TextField>

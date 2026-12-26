@@ -61,7 +61,7 @@ class Quick {
 			const began = Date.now();
 			while ((await ask<{ mine?: boolean }>('turn', { place, who })).mine === false) {
 				if (Date.now() - began > 9000) break;
-				await new Promise((done) => setTimeout(done, 120));
+				await pause(120);
 			}
 			return () => void ask('turn', { place, who, over: true }).catch(() => undefined);
 		};
@@ -140,7 +140,7 @@ class Quick {
 	/** La foto de perfil de un chat, mirada en la lista, sin abrirlo. Nada, si no tiene o no asoma. */
 	face = async (seat: Seat, channel: Web, chat: string) => (await this.ask<{ photo?: string | null }>(seat, `${wayOf[channel]}.face`, { chat }, 20_000)).photo ?? undefined;
 	/** La misma, en grande. Abre ese chat: solo se pide de uno ya leído. */
-	portrait = async (seat: Seat, chat: string) => (await this.ask<{ photo?: string | null }>(seat, 'wa.portrait', { chat }, 20_000)).photo ?? undefined;
+	portrait = async (seat: Seat, chat: string) => await this.ask<{ photo?: string | null; /** Se dejó a medias: había algo que mandar. */ later?: boolean }>(seat, 'wa.portrait', { chat }, 20_000);
 	/** Si no se puede citar, sale sin la cita: lo que importa es que llegue. */
 	async send(seat: Seat, channel: Web, chat: string, what: Sent): Promise<string> {
 		let file: object | undefined;

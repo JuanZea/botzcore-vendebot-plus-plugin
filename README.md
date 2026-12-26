@@ -30,8 +30,13 @@ Se añade en Vendebot, en Ajustes, Plugins, con este enlace:
   volver a pedir una respuesta. Lo que Plus hace por su cuenta es porque `/client.js` o `@botzcore/ui` aún no lo dan (las llamadas, lanzar a
   los bots, la lista para nombrarlos con @): en cuanto lo den, se cambia.
 - **Lo programado es la agenda de botzcore** (`src/crm/agenda.svelte.ts`): lo creado en un sitio se ve en el otro, y se hace a su hora aunque
-  Plus esté cerrado. Lo que el bot sabe entonces del negocio está en una memoria suya, que Plus pone al día mientras está abierto. Si
-  ese botzcore no la tiene, o los datos no están en una máquina, las lleva Plus como antes.
+  Plus esté cerrado. Lo que el bot sabe entonces del negocio está en una memoria suya, que Plus pone al día mientras está abierto. Donde
+  botzcore no las acepta, las lleva Plus mientras está abierto, y pasan a la agenda en cuanto se pueda. Hoy es así desde Vendebot: el motor
+  solo programa a los bots de la app de botzcore, y a los demás contesta `missing`.
+- **Cada negocio, lo suyo.** Lo guardado lleva escrito de qué negocio es. Si el navegador pasa a otro desde otra pestaña, esta deja de
+  guardar y se abre de nuevo. Al crear uno se le pone Plus; al pasar a uno que no lo tiene, se pregunta.
+- **Lo que pesa se nota.** botzcore manda `ui.js` entero cada vez que se abre, así que va comprimido y sin lo que no se usa
+  (`scripts/ligero.ts`). Con `SUELTO=1` se construye sin comprimir, para leerlo.
 - **Los datos** quedan en el motor de botzcore del negocio, dentro del sitio que da a cada plugin (unos 280 000 caracteres, comprimidos).
   Al llenarse avisa. Las fotos y los audios enviados en un chat se quedan en el navegador desde el que salieron.
 

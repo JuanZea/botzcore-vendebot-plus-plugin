@@ -20,7 +20,7 @@
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="veil" style:--tint={tintOf(bot.look)} onclick={() => nudged++}>
 	<span class="light" aria-hidden="true"></span>
-	<InkRim bot={bot.id} mood={now.mood} whole />
+	<InkRim now={{ bot: bot.id, mood: now.mood }} whole />
 	{#key nudged}
 		<div class={['card', { nudged }]}>
 			<span class="who"><Avatar avatar={bot.look} seed={seedOf(bot.id)} size={38} mood={now.mood} still={false} quiet /></span>

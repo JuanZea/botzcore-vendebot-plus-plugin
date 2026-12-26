@@ -136,8 +136,11 @@ pub async fn face(browser: &Browser, name: &str) -> Result<Value, String> {
 }
 
 /// La foto en grande de alguien, de la ficha de su chat, que se abre para eso: solo se pide de uno que ya esté leído.
-pub async fn portrait(browser: &Browser, name: &str) -> Result<Value, String> {
+pub async fn portrait(browser: &Browser, name: &str, hurry: impl Fn() -> bool) -> Result<Value, String> {
     open(browser, name).await?;
+    if hurry() {
+        return Ok(json!({ "later": true }));
+    }
     let mut seen = browser.evaluated(&called(PORTRAIT, &Value::Null)).await?;
     let (Some(x), Some(y)) = (seen["open"]["x"].as_f64(), seen["open"]["y"].as_f64()) else {
         return Ok(json!({ "there": false }));
@@ -148,14 +151,19 @@ pub async fn portrait(browser: &Browser, name: &str) -> Result<Value, String> {
     for _ in 0..16 {
         tokio::time::sleep(Duration::from_millis(150)).await;
         seen = browser.evaluated(&called(PORTRAIT, &Value::Null)).await?;
+        // Hay algo que mandar: se cierra ya, y la foto queda para otro rato.
+        if hurry() && seen["photo"].is_object() {
+            break;
+        }
         came += i32::from(seen["photo"].is_object());
         if came > 1 && (seen["photo"]["whole"].as_f64().unwrap_or(0.0) >= 200.0 || came > 7) {
             break;
         }
     }
+    let later = hurry();
     let photo = match seen["photo"]["width"].as_f64() {
-        Some(width) => clear(browser, &seen["photo"], (320.0 / width).clamp(1.0, 3.0)).await,
-        None => None,
+        Some(width) if !later => clear(browser, &seen["photo"], (320.0 / width).clamp(1.0, 3.0)).await,
+        _ => None,
     };
     // Se deja como estaba, para que lo siguiente encuentre el chat en su sitio.
     match (seen["close"]["x"].as_f64(), seen["close"]["y"].as_f64()) {
@@ -164,7 +172,7 @@ pub async fn portrait(browser: &Browser, name: &str) -> Result<Value, String> {
         _ => {}
     }
     tokio::time::sleep(Duration::from_millis(250)).await;
-    Ok(json!({ "there": true, "photo": photo }))
+    Ok(json!({ "there": true, "photo": photo, "later": later }))
 }
 
 /// Un chat, abierto para eso: si es un grupo, y sus últimos mensajes.

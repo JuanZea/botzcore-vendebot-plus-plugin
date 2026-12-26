@@ -45,6 +45,9 @@
 	const title = $derived(titleOf(room));
 	const others = $derived(room.bots.filter((id) => id !== room.id).map(crm.nameOf));
 	const typing = $derived(crm.typing?.room === room.id ? crm.typing : undefined);
+	/** Quién fue el último que hizo algo: al acabar, lo que lo cuenta aún se está quitando. */
+	let was: typeof typing;
+	const doing = $derived((was = typing ?? was));
 	const list = new Intl.ListFormat('es', { type: 'conjunction' });
 	const names = (ids: string[]) => list.format(ids.map(crm.nameOf));
 
@@ -219,7 +222,7 @@
 				{:else}
 					<p class="day none">{room.name ? `Cuéntales qué hay que resolver. Contestan todos, o solo a quien nombres con @.` : `Pregúntale o pídele algo a ${title}. Con @ llamas a otro bot.`}</p>
 				{/each}
-				{#if typing && room.bots.length > 1}<p class="day typing" role="status"><Face who={typing.bot} size={20} live />{crm.nameOf(typing.bot)}: {typing.words}…</p>{/if}
+				{#if typing && room.bots.length > 1}<p class="day typing" role="status"><Face who={doing!.bot} size={20} live />{crm.nameOf(doing!.bot)}: {doing!.words}…</p>{/if}
 			</div>
 		</div>
 			{/snippet}

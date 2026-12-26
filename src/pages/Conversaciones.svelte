@@ -76,6 +76,10 @@
 	});
 	// Con sitio para las dos, al llegar se abre la última que se movió; cerrada (`con` vacío), ninguna.
 	const open = $derived(late ? undefined : chosen ?? (both && con === null && !sin ? crm.contact(crm.talks[0]?.contact) : undefined));
+	/** Mientras se va, lo de antes: a lo que se desliza hacia fuera aún le preguntan por ello. */
+	let [wasOpen, wasLate]: [typeof open, typeof late] = [undefined, undefined];
+	const kept = $derived((wasOpen = open ?? wasOpen));
+	const keptLate = $derived((wasLate = late ?? wasLate));
 
 	// El clic derecho en la lista: las opciones de la conversación sobre la que se hizo.
 	let over = $state<Contact>();
@@ -140,7 +144,7 @@
 												</span>
 											</span>
 										</a>
-										{#if busy}<InkRim bot={busy.id} mood={busy.mood} />{/if}
+										{#if busy}<InkRim now={busy && { bot: busy.id, mood: busy.mood }} />{/if}
 									</li>
 								{/if}
 								{/if}
@@ -153,9 +157,9 @@
 				</Options>
 			</div>
 			{#if late?.group}
-				<div class="open" transition:slide={shell.phone.current}><Unopened one={late} /></div>
+				<div class="open" transition:slide={shell.phone.current}><Unopened one={keptLate!} /></div>
 			{:else if open}
-				<div class="open" transition:slide={shell.phone.current}>{#key open.id}<Chat contact={open} />{/key}</div>
+				<div class="open" transition:slide={shell.phone.current}>{#key kept!.id}<Chat contact={kept!} />{/key}</div>
 			{:else if both}
 				<div class="open nothing"><Blank title="Elige una conversación">O empieza una desde la ficha de un contacto.</Blank></div>
 			{/if}

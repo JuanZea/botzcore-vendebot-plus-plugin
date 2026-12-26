@@ -7,8 +7,9 @@ import { bare, jobOf, noted, noteMark, ours, planOf, writings, type Entry, type 
 import type { Job } from './types';
 
 // Las tareas programadas son las de la agenda de botzcore: allí se guardan, se ven y se hacen a su hora, también con Plus cerrado. Aquí se
-// enseñan, se crean y se cambian, y se recoge lo que dejan. Si un botzcore no la tiene, o los datos del negocio no están en una máquina,
-// las lleva Plus como antes, mientras está abierto.
+// enseñan, se crean y se cambian, y se recoge lo que dejan. Donde botzcore no las acepta, las lleva Plus mientras está abierto, y pasan a él
+// en cuanto las acepte. Hoy es así desde Vendebot: su motor solo programa a los bots que se abren en botzcore, y a los demás les dice que no
+// están («missing», engine/src/server/mod.rs).
 
 type View = { desktop: boolean; entries: Entry[] };
 type Note = { key: string; revision: string; text: string; kind?: string };
@@ -69,7 +70,9 @@ class Agenda {
 		this.#turns.set(bot, turn);
 		const got = await heart.agenda<View>(bot, change);
 		if ('refused' in got) {
-			if (got.refused === 'elsewhere' && change.kind === 'list') this.works = false;
+			// Que el bot «no está», estando en la lista, es que aquí no se le puede programar. Un corte de la línea no dice nada de eso.
+			const here = got.refused === 'missing' && heart.bots.some((one) => one.id === bot);
+			if (change.kind === 'list' && (got.refused === 'elsewhere' || here || (got.refused === 'denied' && this.works === undefined))) this.works = false;
 			throw new Error(refusal(got.refused));
 		}
 		this.works = true;

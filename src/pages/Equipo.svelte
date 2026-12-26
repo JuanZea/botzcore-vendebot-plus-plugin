@@ -32,6 +32,10 @@
 	const open = $derived(chosen ?? (both && con === null ? crm.rooms[0] : undefined));
 	/** El bot cuyo navegador se ve al lado del chat: uno de los que están en él. Donde no caben los dos, solo el navegador. */
 	const seen = $derived(crm.data.bots.find((one) => one.id === page.url.searchParams.get('ver') && open?.bots.includes(one.id)));
+	/** Mientras se va, lo de antes: a lo que se desliza hacia fuera aún le preguntan por ello. */
+	let [wasOpen, wasSeen]: [typeof open, typeof seen] = [undefined, undefined];
+	const kept = $derived((wasOpen = open ?? wasOpen));
+	const screen = $derived((wasSeen = seen ?? wasSeen));
 	const beside = $derived(width >= 760);
 	/** El navegador se expande desde la derecha mientras la lista se va por la izquierda; donde no caben los dos, se desliza sobre el chat. */
 	const expand = (_: Element) => ({
@@ -101,25 +105,25 @@
 									</span>
 								</span>
 							</a>
-							{#if now}<InkRim bot={now.bot} mood={now.mood} />{/if}
+							{#if now}<InkRim {now} />{/if}
 						</li>
 					{/each}
 				</ul>
 				{/if}
 			</div>
 			{#if open}
-				<div class={['open', { narrow: seen && beside }]} inert={!!seen && !beside} transition:slide={shell.phone.current}>{#key open.id}<RoomView room={open} watching={!!seen} onedit={() => (editing = true)} />{/key}</div>
+				<div class={['open', { narrow: seen && beside }]} inert={!!seen && !beside} transition:slide={shell.phone.current}>{#key kept!.id}<RoomView room={kept!} watching={!!seen} onedit={() => (editing = true)} />{/key}</div>
 				{#if seen}
 					<div class={['seen', { over: !beside }]} transition:expand><div class="whole">
-						<Browser bot={seen} tabs>
+						<Browser bot={screen!} tabs>
 							{#snippet head()}
 								{#if !beside}<Button size="small" icon={ChevronLeft} label="Chat" onclick={() => see()} />{/if}
-								<Face who={seen.id} size={28} live />
-								{#if open.bots.length > 1}
-									<Select value={seen.id} options={crm.data.bots.filter((one) => open.bots.includes(one.id)).map((one) => ({ value: one.id, label: `Lo que ve ${one.name}` }))} label="De qué bot" onchange={see} />
-								{:else}<h2 class="part-title cut">Lo que ve {seen.name}</h2>{/if}
+								<Face who={screen!.id} size={28} live />
+								{#if kept!.bots.length > 1}
+									<Select value={screen!.id} options={crm.data.bots.filter((one) => kept!.bots.includes(one.id)).map((one) => ({ value: one.id, label: `Lo que ve ${one.name}` }))} label="De qué bot" onchange={see} />
+								{:else}<h2 class="part-title cut">Lo que ve {screen!.name}</h2>{/if}
 								<span class="gap"></span>
-								<a class="tool" href={at(`/bots/navegador?bot=${seen.id}&en=${crm.screenOf(seen.id)?.channel ?? ''}`)} aria-label="Abrirlo entero, con sus ajustes" title="Abrirlo entero, con sus ajustes"><Maximize size={16} strokeWidth={1.75} /></a>
+								<a class="tool" href={at(`/bots/navegador?bot=${screen!.id}&en=${crm.screenOf(screen!.id)?.channel ?? ''}`)} aria-label="Abrirlo entero, con sus ajustes" title="Abrirlo entero, con sus ajustes"><Maximize size={16} strokeWidth={1.75} /></a>
 								{#if beside}<button type="button" class="tool" aria-label="Cerrar" title="Cerrar" onclick={() => see()}><X size={17} strokeWidth={1.75} /></button>{/if}
 							{/snippet}
 						</Browser>

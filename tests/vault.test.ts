@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { sure, pack, piece, room, Shift, TooMuch, unpack, Vault, type Kept } from '../src/crm/vault.ts';
+import { Elsewhere, sure, pack, piece, room, Shift, TooMuch, unpack, Vault, type Kept } from '../src/crm/vault.ts';
 
 /** Como lo guarda botzcore: con su tope de tamaño y de cantidad, y sin decir nada cuando no guarda. */
 function store() {
@@ -60,4 +60,21 @@ test('que botzcore no conteste no es que no haya nada', async () => {
 	const none = sure({ ...kept, get: async () => undefined, put: async () => undefined }, 1, 3);
 	expect(new Vault(none).read()).rejects.toThrow('no contestó');
 	expect(await new Vault(sure(store().kept, 1)).read()).toBeUndefined();
+});
+test('si el navegador pasó a otro negocio, no lee lo de él ni le escribe', async () => {
+	const [mine, other] = [store(), store()];
+	let there = mine;
+	const kept: Kept = { get: (name) => there.kept.get(name), put: (name, value) => there.kept.put(name, value), drop: (name) => there.kept.drop(name) };
+	const vault = new Vault(kept, 'a');
+	await vault.read();
+	await vault.write('lo de a', 0);
+	await new Vault(other.kept, 'b').write('lo de b', 0);
+	there = other;
+	expect(vault.rev()).rejects.toBeInstanceOf(Elsewhere);
+	expect(vault.write('lo de a, encima', 1)).rejects.toBeInstanceOf(Elsewhere);
+	expect((await new Vault(other.kept, 'b').read())!.text).toBe('lo de b');
+	// Una copia de seguridad puesta en otro negocio trae el sello del suyo, y se abre igual.
+	const copy = new Vault(mine.kept, 'c');
+	expect((await copy.read())!.text).toBe('lo de a');
+	expect(await copy.write('sigue', 1)).toBe(2);
 });

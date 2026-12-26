@@ -18,7 +18,10 @@
 
 	// La llamada, pequeña, mientras se hace otra cosa: quién es, si habla y lo que dice. Se toca para volver a ella, y se
 	// arrastra o se lanza hacia el borde donde menos estorbe, que allí se queda.
-	const room = $derived(crm.rooms.find((one) => one.id === (call.room ?? call.ended?.room)));
+	const on = $derived(crm.rooms.find((one) => one.id === (call.room ?? call.ended?.room)));
+	/** Al irse se sigue viendo con quién era, hasta que se va del todo. */
+	let was: typeof on;
+	const room = $derived((was = on ?? was));
 	const bots = $derived((room?.bots ?? []).flatMap((id) => crm.bot(id) ?? []));
 	/** A quién se le ve la cara: al que habla; si no, al primero, y cuántos más hay. */
 	const face = $derived(bots.find((one) => one.id === call.speaking) ?? bots[0]);
@@ -110,7 +113,7 @@
 
 <svelte:window bind:innerWidth={width} bind:innerHeight={height} />
 
-{#if room && face && !call.big}
+{#if on && room && face && !call.big}
 	<div class={['place', { held }]} style:translate="{place.current.x}px {place.current.y}px" style:rotate="{lean}deg">
 		<section
 			class={['mini', { speaking: call.speaking, ringing: call.room && call.phase === 'connecting', over: !call.room }]}
@@ -136,7 +139,7 @@
 					</span>
 					<span class="beat">
 						<span class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
-						<span class="time">{#if live}<Clock since={call.since} />{:else if call.ended && !call.room}<span class="figures">{clock(call.ended.seconds)}</span>{/if}</span>
+						<span class="time">{#if live}<Clock since={call.since} />{:else if call.ended && !call.room}<span class="figures">{clock(call.ended?.seconds ?? 0)}</span>{/if}</span>
 					</span>
 				</button>
 				{#if call.room}

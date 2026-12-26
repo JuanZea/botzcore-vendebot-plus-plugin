@@ -1,3 +1,4 @@
+import { pause } from './pace';
 import { lookOf, mentionsIn } from '@botzcore/ui';
 import { untrack } from 'svelte';
 import { plain } from '../ui/plain';
@@ -12,7 +13,7 @@ import { SvelteMap } from 'svelte/reactivity';
 import { renewed } from './renewed';
 import { join, knownBy, twins } from './twins';
 import { before, given, guide, hearing, mediaOf, marked, nameIn, report, spoken as shown, untold, wantsScreen, type ChatRead, type Report, type Wish } from './protocol';
-import { TooMuch, type Vault } from './vault';
+import { Elsewhere, TooMuch, type Vault } from './vault';
 import { moodOf, pressing, read as readIn, rushOf, type Mood } from './mood';
 import { daysTo, due as dueOn, money, plural, firstOf } from './said';
 import { salesOf } from './results';
@@ -62,6 +63,11 @@ class Crm {
 	#saved = '';
 	/** Dónde queda, en este navegador, lo que no dio tiempo a guardar al irse. */
 	#left = '';
+	/** Mientras se pasa a otro negocio no se guarda nada: ya no iría a este. */
+	leaving = false;
+	/** Mira que el navegador siga en este negocio, y qué hacer si no. */
+	still?: () => Promise<boolean>;
+	moved?: () => void;
 
 	/** Trae lo guardado del negocio. `kind`, a qué se dedica si es nuevo. */
 	async begin(vault: Vault, place: string, kind?: Kind): Promise<void> {
@@ -146,19 +152,22 @@ class Crm {
 		this.#due = true;
 		while (this.#busy || (this.#due && !this.unsaved)) {
 			if (!this.#busy) await this.sync();
-			await new Promise((done) => setTimeout(done, 120));
+			await pause(120);
 		}
 	}
 	/** Se pone de acuerdo con lo guardado: trae lo que cambió en otro sitio y deja lo de aquí. */
 	async sync(): Promise<void> {
 		const vault = this.#vault;
-		if (!vault || !this.ready || this.#busy) return;
+		if (!vault || !this.ready || this.#busy || this.leaving) return;
 		this.#busy = true;
 		let leave: (() => void) | undefined;
 		try {
 			await this.#pull(vault);
 			if (gutted(this.#base, this.data)) this.data = renewed(JSON.parse(this.#saved) as Data);
+			// Se mira cada segundo: sin nada nuevo no se vuelve a escribir todo para compararlo.
+			else if (!this.#due) return void (this.unsaved = '');
 			this.#due = false;
+			if (untrack(() => this.#write()) !== this.#saved && this.still && !(await this.still())) throw new Elsewhere('Otro negocio.');
 			if (untrack(() => this.#write()) !== this.#saved && this.alone) {
 				leave = await this.alone(this.#place).catch(() => undefined);
 				// Mientras se esperaba el turno, el otro pudo guardar lo suyo.
@@ -182,6 +191,7 @@ class Crm {
 			localStorage.removeItem(this.#left);
 		} catch (wrong) {
 			this.#due = true;
+			if (wrong instanceof Elsewhere) return void this.moved?.();
 			this.unsaved = wrong instanceof TooMuch ? 'Ya no cabe más en botzcore: elimina fotos o conversaciones viejas.' : heart.standing === 'open' ? 'botzcore no guardó el último cambio. Se volverá a intentar.' : 'Sin conexión con botzcore: lo que cambies se guardará cuando vuelva.';
 		} finally {
 			leave?.();
@@ -195,9 +205,10 @@ class Crm {
 		if (!got || got.rev <= this.#rev) return;
 		const theirs = JSON.parse(got.text) as Data;
 		// Lo vació un equipo con una versión de antes: no se le sigue, y al guardar vuelve lo que había.
-		if (gutted(this.#base, theirs)) return void ([this.#rev, this.#saved] = [got.rev, got.text]);
+		if (gutted(this.#base, theirs)) return void ([this.#rev, this.#saved, this.#due] = [got.rev, got.text, true]);
 		const mine = $state.snapshot(this.data) as Data;
 		this.data = merge(this.#base, mine, theirs);
+		this.#due = true;
 		this.#base = theirs;
 		this.#rev = got.rev;
 		this.#saved = got.text;

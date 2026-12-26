@@ -362,7 +362,7 @@ class Work {
 					wa = await quick.send(seat, channel, name, it).catch(async (wrong) => {
 						// Sin haber salido nada, se intenta otra vez: la página a veces tarda en abrir el chat.
 						if (!unsent(wrong) || /por este canal|solo se puede|varios chats|tienes el control/i.test(wrong.message)) throw wrong;
-						await new Promise((done) => setTimeout(done, 1500));
+						await pause(1500);
 						return quick.send(seat, channel, name, it);
 					});
 					part++;
@@ -402,7 +402,7 @@ class Work {
 		const key = `${id}|${link.channel}`;
 		const last = this.#looked.get(key);
 		const seat = crm.seatOf(link.channel);
-		if (!seat || quick.taken.has(seat.profile) || this.#busy.has(lane) || Date.now() - (last?.at ?? 0) < (link.trouble ? 15_000 : link.channel === 'Zeller' ? 4000 : 2500)) return;
+		if (!seat || quick.taken.has(seat.profile) || this.#busy.has(lane) || (this.#posing && link.channel === 'WhatsApp') || Date.now() - (last?.at ?? 0) < (link.trouble ? 15_000 : link.channel === 'Zeller' ? 4000 : 2500)) return;
 		this.#busy.add(lane);
 		void this.#skim(id, link.channel)
 			.catch((wrong) => {
@@ -530,6 +530,8 @@ class Work {
 	}
 	/** Cuándo se fue a por la última foto grande. */
 	#posed = 0;
+	/** Si se está sacando una ahora: mientras tanto no se mira la lista, que la haría esperar. */
+	#posing = false;
 	/** La foto de perfil de los clientes que ya están aquí, solo de quien la tiene. */
 	async #faces(channel: Web, rows: Row[], key: string) {
 		const seat = $state.snapshot(crm.seatOf(channel))!;
@@ -540,7 +542,13 @@ class Work {
 				if (!its || !crm.talkOf(its.id) || crm.coming(its) || !(await faces.wantsLarge(its.id))) continue;
 				this.#posed = Date.now();
 				this.#looked.set(key, { at: Date.now(), open: row.name, read: Date.now() });
-				return void (await faces.keepLarge(its.id, await quick.portrait(seat, row.name).catch(() => undefined)));
+				// Sin esperarla: si mientras tanto hay algo que mandar, el programa la deja para luego.
+				this.#posing = true;
+				void quick
+					.portrait(seat, row.name)
+					.then((got) => (got.later ? undefined : faces.keepLarge(its.id, got.photo ?? undefined)), () => faces.keepLarge(its.id))
+					.finally(() => (this.#posing = false));
+				return;
 			}
 		}
 		let some = 0;

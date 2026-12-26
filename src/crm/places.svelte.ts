@@ -18,10 +18,14 @@ class Places {
 		const { in: id, own, joined } = this.known;
 		return own.find((one) => one.id === id) ?? joined.find((one) => one.id === id) ?? own[0] ?? alone;
 	}
-	/** Pasa a otro: la página se hace de nuevo con lo de él. `kind`, a qué se dedica, si es nuevo. */
-	async enter(id: string, kind?: Kind): Promise<void> {
+	/** Al que se está pasando, por su nombre. */
+	entering = $state('');
+	named = (id: string): string => [...this.known.own, ...this.known.joined].find((one) => one.id === id)?.name ?? '';
+	/** Lleva la página a otro, que ya se miró que se puede abrir: se hace de nuevo con lo de él. `kind`, a qué se dedica, si es nuevo. */
+	arrive(id: string, kind?: Kind): void {
 		if (kind) sessionStorage.setItem(kindOf(id), kind);
-		await heart.enter(id, route.base);
+		heart.tell();
+		location.assign(route.base);
 	}
 	/** A qué se dedica el que se acaba de crear. */
 	get kind(): Kind | undefined {

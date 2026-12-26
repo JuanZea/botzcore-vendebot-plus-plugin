@@ -5,6 +5,7 @@ import type { Kind } from '../crm/kinds';
 import { crm } from '../crm/crm.svelte';
 import type { Area, Web } from '../crm/types';
 import { places } from '../crm/places.svelte';
+import { heart } from '../shell/heart.svelte';
 import { route } from '../shell/route.svelte';
 
 // Lo que rodea a las pantallas: el lateral, la ficha abierta (va en la dirección, así que atrás y adelante la siguen),
@@ -87,15 +88,40 @@ class Shell {
 	joining = $state.raw<{ bot: string; channel: Web }>();
 	sending = $state.raw<{ what: 'producto' | 'contacto'; to: string }>();
 
-	/** Pasa a otro negocio, con lo de este ya guardado. */
-	async enter(place: string, kind?: Kind) {
-		if (place === places.here.id) return;
+	/** Un negocio al que se quiso pasar y no tiene puesto Vendebot Plus. */
+	absent = $state.raw<{ id: string; name: string }>();
+	/** Cómo se deja de trabajar mientras se pasa a otro, y se sigue si al final no. Lo dice App. */
+	pause = () => {};
+	resume = () => {};
+	/**
+	 * Pasa a otro negocio, con lo de este ya guardado: la página se hace de nuevo con lo de él. Antes mira que allí se vaya a poder abrir, y si
+	 * no, se queda donde estaba. Con `put`, si no está puesto, lo pone.
+	 */
+	async enter(place: string, kind?: Kind, put = !!kind): Promise<void> {
+		this.absent = undefined;
+		if (places.entering || place === places.here.id) return;
+		const [from, name, plugin] = [places.here.id, places.named(place), route.plugin];
+		places.entering = name || 'otro negocio';
+		let went = false;
 		try {
-			await crm.sync();
-			await places.enter(place, kind);
+			const link = put ? await heart.linkOf(plugin) : undefined;
+			await crm.settled();
+			if (crm.unsaved) throw new Error(crm.unsaved);
+			crm.leaving = true;
+			this.pause();
+			await heart.go(place);
+			went = true;
+			if (await heart.placed(plugin, name, link)) return places.arrive(place, kind);
+			if (put) throw new Error(`No se pudo poner Vendebot Plus en «${name}». Ponlo desde los Ajustes de botzcore, en Plugins.`);
+			this.absent = { id: place, name };
 		} catch (wrong) {
-			this.tell(wrong instanceof Error ? wrong.message : 'No se pudo cambiar de negocio');
+			this.tell(wrong instanceof Error ? wrong.message : 'No se pudo cambiar de negocio. Inténtalo otra vez.');
 		}
+		// Se queda aquí: el navegador vuelve a este negocio antes de seguir escribiendo en él.
+		if (went && !(await heart.go(from).catch(() => heart.go(from)).then(() => true, () => false))) return location.reload();
+		crm.leaving = false;
+		this.resume();
+		places.entering = '';
 	}
 
 	get deal() {

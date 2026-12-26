@@ -56,6 +56,7 @@ mod zeller;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -81,6 +82,8 @@ struct App {
     acts: std::sync::Mutex<Acts>,
     /// Lo que se hace en la página de un canal, de una cosa en una. Cada sesión va por su lado: leer Facebook no hace esperar a WhatsApp.
     channels: std::sync::Mutex<HashMap<String, Arc<Mutex<()>>>>,
+    /// Cuántos mensajes esperan turno para salir por WhatsApp: lo que no corre prisa se deja a medias.
+    sending: std::sync::atomic::AtomicUsize,
     /// El archivo que está llegando a trozos, para mandarlo: solo el último, y se va al mandarlo.
     coming: std::sync::Mutex<(String, String)>,
     /// Quién está guardando lo de cada negocio, y desde cuándo: dos equipos a la vez se pisarían.
@@ -293,7 +296,14 @@ impl App {
             let chat = said["chat"].as_str().unwrap_or_default();
             // De una en una: dos cosas a la vez en la misma página se pisarían (abrir un chat mientras se escribe en otro).
             let lane = self.lane(profile);
-            let _one = lane.lock().await;
+            let _one = if asked == "send" {
+                self.sending.fetch_add(1, Ordering::Relaxed);
+                let one = lane.lock().await;
+                self.sending.fetch_sub(1, Ordering::Relaxed);
+                one
+            } else {
+                lane.lock().await
+            };
             return Ok(match asked {
                 "state" => json!({ "state": whatsapp::state(&browser).await? }),
                 "chats" => json!({ "chats": whatsapp::chats(&browser).await? }),
@@ -303,7 +313,7 @@ impl App {
                 "react" => whatsapp::react(&browser, chat, said["id"].as_str().unwrap_or_default(), said["emoji"].as_str().unwrap_or_default()).await?,
                 "listen" => whatsapp::listen(&browser, chat, said["id"].as_str().unwrap_or_default(), said["from"].as_u64().unwrap_or(0)).await?,
                 "face" => whatsapp::face(&browser, chat).await?,
-                "portrait" => whatsapp::portrait(&browser, chat).await?,
+                "portrait" => whatsapp::portrait(&browser, chat, || self.sending.load(Ordering::Relaxed) > 0).await?,
                 "past" => json!({ "chat": whatsapp::past(&browser, chat, said["most"].as_u64().unwrap_or(50)).await? }),
                 "send" if said["file"].is_object() => {
                     let whole = self.whole(said)?;
@@ -520,7 +530,7 @@ async fn run() {
     let folder = std::env::var_os("BOTZCORE_PLUGIN_FOLDER").map_or_else(|| PathBuf::from("."), PathBuf::from);
     let allowed = std::sync::Mutex::new(hands::allowed(&folder));
     let sounds = std::sync::Mutex::new(hands::sounds(&folder));
-    let app = Arc::new(App { folder, guard: Arc::default(), open: Mutex::default(), allowed, sounds, acts: Default::default(), channels: Default::default(), coming: Default::default(), writing: Default::default() });
+    let app = Arc::new(App { folder, guard: Arc::default(), open: Mutex::default(), allowed, sounds, acts: Default::default(), channels: Default::default(), coming: Default::default(), writing: Default::default(), sending: Default::default() });
     // La puerta por la que un bot lo manejaría desde su terminal: en Plus no se usa, y solo se abre al probarlo.
     if std::env::var_os("NAVEGADOR_PRUEBAS").is_some() {
         tokio::spawn(hands::serve(app.clone()));

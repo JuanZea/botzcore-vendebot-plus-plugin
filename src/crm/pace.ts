@@ -29,6 +29,7 @@ function ticking(): Worker | undefined {
 }
 export const pause = (ms: number): Promise<void> =>
 	new Promise((done) => {
+		if (typeof document === 'undefined') return void setTimeout(done, ms);
 		const by = document.hidden ? ticking() : undefined;
 		if (!by) {
 			// Si se esconde a mitad de la espera, que no se quede esperando el minuto entero.

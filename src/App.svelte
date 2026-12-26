@@ -34,6 +34,7 @@
 	import Undo from './ui/Undo.svelte';
 	import { tint } from './ui/looks.svelte';
 	import { shell } from './ui/shell.svelte';
+	import { followProblems } from './ui/shown';
 	import './styles/plus.css';
 	import Anuncios from './pages/Anuncios.svelte';
 	import Bots from './pages/Bots.svelte';
@@ -124,12 +125,16 @@
 			if (await elsewhere(new URL(location.href))) return;
 			const place = places.here.id || 'negocio';
 			const kept = sure(kit.kept);
-			await crm.begin(new Vault(kept), place, places.kind);
+			await crm.begin(new Vault(kept, places.here.id), place, places.kind);
 			quick.begin(kit);
 			faces.begin(kit.kept);
-			stop?.();
-			const [rest, leave] = [work.begin(kept, place), agenda.begin()];
-			stop = () => (rest(), leave());
+			const start = () => {
+				stop?.();
+				const [rest, leave] = [work.begin(kept, place), agenda.begin()];
+				stop = () => (rest(), leave());
+			};
+			start();
+			[shell.pause, shell.resume] = [() => (stop?.(), (stop = undefined)), start];
 		} catch (wrong) {
 			trouble = wrong instanceof Error ? wrong.message : 'botzcore no contestó.';
 		}
@@ -139,7 +144,9 @@
 	async function elsewhere(url: URL): Promise<boolean> {
 		const its = new URLSearchParams(url.hash.slice(1)).get('environment');
 		if (!its || !heart.places || its === heart.places.in || ![...heart.places.own, ...heart.places.joined].some(({ id }) => id === its)) return false;
-		await heart.enter(its, url.pathname + url.search);
+		await heart.go(its);
+		heart.tell();
+		location.assign(url.pathname + url.search);
 		return true;
 	}
 	onMount(() => alerts.listen((url) => void elsewhere(url).then((gone) => void (gone || goto(`${url.pathname.slice(route.base.length)}${url.search}`)))));
@@ -172,7 +179,7 @@
 	});
 	/** Ya se entró una vez: si se cae la línea, se sigue viendo todo, y se dice. */
 	let seen = $state(false);
-	const inside = $derived(crm.ready && !trouble && (heart.standing === 'open' || seen));
+	const inside = $derived(crm.ready && !trouble && !places.entering && (heart.standing === 'open' || seen));
 	$effect(() => {
 		if (crm.ready && heart.standing === 'open') seen = true;
 	});
@@ -187,6 +194,18 @@
 		void JSON.stringify(crm.data.bots.map(({ id, name, look, rules }) => [id, name, look, rules]));
 		const timer = setTimeout(() => void crm.tellBots(), 900);
 		return () => clearTimeout(timer);
+	});
+
+	// Si se pasa a otro negocio desde otra pestaña, aquí no se guarda nada más: esta sigue con el nuevo.
+	onMount(() => {
+		const moved = () => {
+			if (places.entering || crm.leaving) return;
+			crm.leaving = true;
+			stop?.();
+			location.reload();
+		};
+		[crm.still, crm.moved] = [() => heart.still(), moved];
+		return heart.watch(moved);
 	});
 
 	onMount(() => scrollbars.follow());
@@ -251,7 +270,7 @@
 	}
 </script>
 
-<svelte:window onpointerdowncapture={rememberPress} onclickcapture={rememberPress} {onkeydown} />
+<svelte:window onpointerdowncapture={rememberPress} onclickcapture={rememberPress} onsubmitcapture={followProblems} {onkeydown} />
 
 <div class="plus">
 {#if !shell.phone.current}

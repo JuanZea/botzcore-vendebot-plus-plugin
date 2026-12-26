@@ -1,3 +1,4 @@
+import { pause } from './pace';
 import { SvelteMap } from 'svelte/reactivity';
 
 // Las fotos, los audios y los documentos: pesan, así que no van con los demás datos sino en el almacén de archivos del
@@ -62,7 +63,7 @@ export async function onShelf(name: string | undefined): Promise<{ shelf: string
 		if (coming) seen = Date.now();
 		// Sin nada en camino no se hace esperar a los demás mensajes; y lo del negocio tiene siempre su copia.
 		if (here || name.startsWith(ours) || Date.now() - seen > 8000 || Date.now() - began > 120_000) return;
-		await new Promise((done) => setTimeout(done, 300));
+		await pause(300);
 	}
 }
 /** Guarda un archivo. El nombre por el que pedirlo. */
@@ -99,7 +100,7 @@ export function urlOf(src: string | undefined): string | undefined {
 		void (async () => {
 			// Lo que se acaba de enviar desde otro equipo puede venir de camino.
 			for (let nth = 0; nth < 5; nth++) {
-				if (nth) await new Promise((done) => setTimeout(done, nth * 3000));
+				if (nth) await pause(nth * 3000);
 				const file = await read(src);
 				if (file) return void urls.set(src, URL.createObjectURL(file));
 				if (!shelf) return;
