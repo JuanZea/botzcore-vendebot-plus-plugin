@@ -18,7 +18,7 @@ export function brief(data: Data, bot?: string): string {
 	const waiting = data.talks.filter((one) => one.said.at(-1)?.by === 'cliente').sort((a, b) => (b.said.at(-1)?.at ?? 0) - (a.said.at(-1)?.at ?? 0));
 	return [
 		`Ahora: ${stamp(Date.now()).replace('T', ' ')} (${new Date().toLocaleDateString('es-CO', { weekday: 'long' })}).`,
-		...(me ? [`Tú eres ${me.name}${me.does ? `: ${me.does}` : ''}. Sin permiso para: ${deeds.filter((one) => me.never?.includes(one.value)).map((one) => one.label.toLowerCase()).join(', ') || 'nada'}.`] : []),
+		...(me ? [`Tú eres ${me.name}${me.does ? `: ${me.does}` : ''}. Solo contestas los chats que llevas tú. Sin permiso para: ${deeds.filter((one) => me.never?.includes(one.value)).map((one) => one.label.toLowerCase()).join(', ') || 'nada'}.`] : []),
 		...some('Clientes que esperan respuesta', waiting.map((one) => `${name(one.contact)} (la lleva ${owner(one.who)}), ${stamp(one.said.at(-1)!.at).replace('T', ' ')}: ${cut(gistOf(one.said.at(-1)!), 120)}`), 12),
 		...some('Ventas abiertas', data.deals.filter(isOpen).sort((a, b) => b.amount - a.amount).map((one) => `${name(one.contact)}: ${one.title}, ${money(one.amount)}, ${stageName(one.stage)}, la lleva ${owner(one.owner)}`), 20),
 		...some(trade.order.open, (data.orders ?? []).filter((one) => one.step !== 'entregado' && one.step !== 'cancelado').map((one) => `${name(one.contact)}: ${one.items.map((it) => `${it.many} ${it.name}`).join(', ') || 'sin detalle'}, ${money(totalOf(one.items))}, ${trade.order.steps[one.step] ?? one.step}${one.due ? `, para el ${stamp(one.due).replace('T', ' ')}` : ''}${one.paid ? ', pagado' : ', por cobrar'}`), 20),

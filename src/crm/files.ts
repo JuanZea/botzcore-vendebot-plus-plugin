@@ -32,6 +32,12 @@ export async function keep(file: Blob): Promise<string> {
 	await use('readwrite', (all) => all.put(file, name)).catch(() => undefined);
 	return name;
 }
+/** Guarda una imagen que llega escrita, una sola vez. El nombre por el que pedirla. */
+export async function pictured(id: string, url: string): Promise<string> {
+	const name = `${mark}${id}`;
+	if (!(await stashed(name))) await stash(name, await (await fetch(url)).blob());
+	return name;
+}
 /** Guarda algo con un nombre que ya se sabe, o lo lee: solo en este equipo. */
 export const stash = (name: string, file: Blob) => use('readwrite', (all) => all.put(file, name)).catch(() => undefined);
 export const stashed = (name: string): Promise<Blob | undefined> => use('readonly', (all) => all.get(name) as IDBRequest<Blob | undefined>).catch(() => undefined);

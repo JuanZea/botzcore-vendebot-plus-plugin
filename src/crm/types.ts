@@ -100,7 +100,7 @@ export type Pending = { name: string; unread: number; when?: string };
 export type Skipped = { name: string; /** Cuándo escribió lo último, y cuándo se notó lo primero. */ at?: number; from?: number; /** Por qué no se pudo traer. */ why?: string; /** Lo último que dice, tal como sale en la lista. */ said?: string; unread?: number; /** La persona pidió traerlo. */ wanted?: boolean; /** Al abrirlo se vio que es un grupo. */ group?: boolean };
 /** Una sesión del negocio: en qué máquina, y con qué perfil de navegador. */
 export type Seat = { machine: string; profile: string };
-export type Link = { /** Cómo estaba la lista la última vez que se miró. Sin él, es de cuando los canales iban por la pantalla de cada bot. */ quick?: { on: boolean; seen?: Record<string, string> }; /** Lo que vio en la última lectura y no abrió. */ skipped?: Skipped[]; /** Los que la persona no quiere ver ahí. */ ignored?: string[]; /** Si su chat en botzcore ya empezó limpio para lo que se eligió. En `false`, hay que limpiarlo antes de leer. */ clean?: boolean; /** Sin elegirlo, no abre ninguno. */ reads?: Reads; /** Los pendientes que se vieron la última vez que se miró la lista. */ pending?: { at: number; chats: Pending[] }; channel: Web; account: string; inside: boolean; on: boolean; test: boolean; only: string[]; alone: boolean; /** Cuándo se leyó por última vez, y por qué no se pudo, si no se pudo. */ seen?: number; trouble?: string };
+export type Link = { /** Cómo estaba la lista la última vez que se miró. Sin él, es de cuando los canales iban por la pantalla de cada bot. */ quick?: { on: boolean; seen?: Record<string, string> }; /** Lo que vio en la última lectura y no abrió. */ skipped?: Skipped[]; /** Los que la persona no quiere ver ahí. */ ignored?: string[]; /** Si su chat en botzcore ya empezó limpio para lo que se eligió. En `false`, hay que limpiarlo antes de leer. */ clean?: boolean; /** Sin elegirlo, no abre ninguno. */ reads?: Reads; /** Los pendientes que se vieron la última vez que se miró la lista. */ pending?: { at: number; chats: Pending[] }; channel: Web; account: string; inside: boolean; /** Si contesta los chats que lleva, o solo los registra. */ on: boolean; /** Si los chats nuevos son de la persona, y no suyos. */ test: boolean; /** Aunque los nuevos sean de la persona, los de estos son suyos. */ only: string[]; /** Si lo que contesta sale sin que se lo aprueben. */ alone: boolean; /** Si ya solo cuenta quién lleva cada chat: antes, a prueba, contestaba los de una lista aparte. */ owned?: boolean; /** Cuándo se leyó por última vez, y por qué no se pudo, si no se pudo. */ seen?: number; trouble?: string };
 
 export type Contact = { id: string; name: string; company: string; channel: Channel; phone: string; email: string; since: number; /** La campaña que lo trajo. */ campaign?: string; /** El anuncio, o la publicación, por el que llegó. */ ad?: string; post?: string; /** Lo último que se leyó en él, y quién lo leyó. */ mood?: Reading };
 /** De quién es una venta, en pocas palabras: su empresa, o su nombre si no se sabe. */
@@ -123,7 +123,8 @@ export type Media =
 	| { kind: 'lugar'; name: string; place: string; at?: [lat: number, lng: number] }
 	| { kind: 'producto'; id: string };
 /** Algo dicho en una conversación: por el cliente, un bot o la persona. */
-export type Said = { id: string; /** Si solo se vio en la lista de chats: se cambia por lo que diga el chat al abrirlo. */ glimpse?: boolean; /** Cuál es en WhatsApp, si se sabe: así no se registra dos veces. */ wa?: string; at: number; by: Owner | 'cliente'; text: string; media?: Media[]; /** El mensaje al que responde. */ to?: string; reactions?: Reaction[]; /** Si aún no ha llegado al cliente: está saliendo, no salió, o no se sabe. Nada, si ya llegó. */ state?: 'saliendo' | 'fallo' | 'duda'; /** Por qué no salió. */ trouble?: string };
+export type Said = { id: string; /** Si solo se vio en la lista de chats: se cambia por lo que diga el chat al abrirlo. */ glimpse?: boolean; /** Cuál es en WhatsApp, si se sabe: así no se registra dos veces. */ wa?: string; at: number; by: Owner | 'cliente'; text: string; media?: Media[]; /** El mensaje al que responde. */ to?: string; reactions?: Reaction[]; /** Si aún no ha llegado al cliente: está saliendo, no salió, o no se sabe. Nada, si ya llegó. */ state?: 'saliendo' | 'fallo' | 'duda'; /** Por qué no salió. */ trouble?: string; /** Lo propio que ya salió: si le llegó, y si lo leyó, donde la plataforma lo dice. */ got?: Got };
+export type Got = 'entregado' | 'leido';
 /** Lo que se habla con un contacto por su canal. `who` es quien le responde ahora, y `unread`, cuántos mensajes suyos no se han visto;
  * `marked`, si la persona la dejó como no leída, y `favorite`, si la tiene entre las suyas. */
 /** `via` es el bot por cuyo navegador entró: lo que se responde sale por ahí, lo escriba quien lo escriba. */
@@ -234,6 +235,8 @@ export const spentOf = (one: Campaign, ads: Ad[] = []) => {
 /** De una venta (`deal`), o de alguien con quien aún no hay ninguna (`contact`). */
 export type Proposal = { id: string; bot: string; deal?: string; contact?: string; at: number; said: string } & (
 	| { does: 'mensaje'; draft: string }
+	/** Pide llevar un chat que no es suyo. */
+	| { does: 'tomar' }
 	| { does: 'mover'; to: Stage }
 	| { does: 'tarea'; task: string; due: number }
 	| { does: 'pedido'; items: Item[]; due?: number; with?: string; seats?: number }
@@ -268,7 +271,7 @@ export type Chore = { id: string; bot: string; at: number; since?: number } & (
 export const ours: readonly Chore['does'][] = ['enviar', 'reaccionar', 'revisar', 'listar', 'historial'];
 
 /** `past` son los bots que ya no están, para saber de quién es lo que hicieron. */
-export type Data = { bots: Bot[]; past?: Bot[]; rooms?: Room[]; jobs?: Job[]; business?: Business; products?: Product[]; orders?: Order[]; campaigns?: Campaign[]; posts?: Post[]; ads?: Ad[]; adAccounts?: AdAccount[]; results?: Results; contacts: Contact[]; deals: Deal[]; talks: Talk[]; tasks: Task[]; events: Event[]; proposals: Proposal[]; chores?: Chore[]; /** Dónde están abiertas las cuentas del negocio, WhatsApp y las demás: se entra una vez en cada una, y vale para todos los bots. */ seat?: Seat; seats?: { Facebook?: Seat; Instagram?: Seat }; /** Cada cuántos minutos se leen los canales. */ pace?: number };
+export type Data = { bots: Bot[]; past?: Bot[]; rooms?: Room[]; jobs?: Job[]; business?: Business; products?: Product[]; orders?: Order[]; campaigns?: Campaign[]; posts?: Post[]; ads?: Ad[]; adAccounts?: AdAccount[]; results?: Results; contacts: Contact[]; deals: Deal[]; talks: Talk[]; tasks: Task[]; events: Event[]; proposals: Proposal[]; chores?: Chore[]; /** Dónde están abiertas las cuentas del negocio, WhatsApp y las demás: se entra una vez en cada una, y vale para todos los bots. */ seat?: Seat; seats?: { Facebook?: Seat; Instagram?: Seat }; /** Cada cuántos minutos se leen los canales. */ pace?: number; /** Lo que solo sabe este negocio, para que la señal de un aviso no diga de quién es. */ bell?: string };
 
 /** Lo que un bot puede hacer, dicho como lo dice cada tipo de negocio. */
 export const deedsOf = (trade: Trade) =>

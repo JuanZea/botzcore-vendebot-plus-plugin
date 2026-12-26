@@ -85,7 +85,7 @@ class Quick {
 		const { chats } = await this.ask<{ chats: Row[] }>(seat, `${wayOf[channel]}.chats`);
 		return accountOf(channel) === 'Facebook' ? chats.filter((one) => (one.folder === 'Marketplace') === (channel === 'Marketplace')) : chats;
 	}
-	read = async (seat: Seat, channel: Web, chat: string, most: number) => (await this.ask<{ chat: { group: boolean; messages: Raw[]; photo?: string } }>(seat, `${wayOf[channel]}.read`, { chat, most })).chat;
+	read = async (seat: Seat, channel: Web, chat: string, most: number) => (await this.ask<{ chat: { group: boolean; messages: Raw[]; photo?: string; /** Los stickers que se ven, por el mensaje en que van. */ stickers?: Record<string, string> } }>(seat, `${wayOf[channel]}.read`, { chat, most })).chat;
 	/** La foto de perfil de un chat, mirada en la lista, sin abrirlo. Nada, si no tiene o no asoma. */
 	face = async (seat: Seat, channel: Web, chat: string) => (await this.ask<{ photo?: string | null }>(seat, `${wayOf[channel]}.face`, { chat }, 20_000)).photo ?? undefined;
 	/** La misma, en grande. Abre ese chat: solo se pide de uno ya leído. */

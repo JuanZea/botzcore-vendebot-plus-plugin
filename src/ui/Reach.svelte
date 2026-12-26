@@ -60,8 +60,7 @@
 		{/each}
 	</fieldset>
 
-	<fieldset>
-		<legend>{what === 'elegidos' ? 'Qué chats abre' : 'Chats pendientes que también quieres traer'}</legend>
+	{#snippet picking()}
 		{#if !link.pending}
 			<div class="bring">
 				<p class="quiet">Mira la lista de {name} y te dice quién tiene mensajes sin leer. No abre ningún chat.</p>
@@ -99,7 +98,18 @@
 			<input class="settings-input" bind:value={typed} aria-label="Nombre o número de otro chat" placeholder="Añadir otro por su nombre o número" autocomplete="off" onkeydown={(event) => event.key === 'Enter' && typed.trim() && (event.preventDefault(), add())} />
 			<Button size="small" look="bordered" icon={Plus} label="Añadir" disabled={!typed.trim()} onclick={add} />
 		</div>
-	</fieldset>
+	{/snippet}
+	{#if what === 'elegidos'}
+		<fieldset>
+			<legend>Qué chats abre</legend>
+			{@render picking()}
+		</fieldset>
+	{:else}
+		<details open={chats.length > 0 || !!link.pending}>
+			<summary>Traer también algún chat de antes</summary>
+			<div class="picking">{@render picking()}</div>
+		</details>
+	{/if}
 
 	<div class="end">
 		{#if onclose}<Button size="small" label="Cancelar" onclick={onclose} />{/if}
@@ -119,6 +129,16 @@
 		display: grid;
 		gap: 0.5rem;
 		min-width: 0;
+	}
+	.picking {
+		display: grid;
+		gap: 0.5rem;
+		padding-top: 0.5rem;
+	}
+	summary {
+		font-size: 0.875rem;
+		font-weight: 500;
+		cursor: pointer;
 	}
 	legend {
 		padding-bottom: 0.25rem;

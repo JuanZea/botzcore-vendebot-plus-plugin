@@ -364,9 +364,6 @@
 		font-size: 0.6875rem;
 		white-space: nowrap;
 	}
-	.read {
-		color: var(--read);
-	}
 	/* La cara de quien escribe, en las plataformas que la llevan al lado (channels.css). */
 	.beside {
 		display: none;

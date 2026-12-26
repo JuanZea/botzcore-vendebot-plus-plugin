@@ -1,8 +1,8 @@
 <script lang="ts">
+	import Ticks from '../ui/Ticks.svelte';
 	import { untrack } from 'svelte';
 	import { at } from '../shell/route.svelte';
 	import { ago, Blank, SearchField, type Mood } from '@botzcore/ui';
-	import Check from '@lucide/svelte/icons/check';
 	import Heart from '@lucide/svelte/icons/heart';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -129,7 +129,7 @@
 													{#if busy}
 														<span class="now" role="status"><Face who={busy.id} size={20} live /><span class="cut">{busy.name} está {gerund[busy.mood] ?? 'en ello'}…</span></span>
 													{:else}
-													{#if last && last.by !== 'cliente'}<span class="tick"><Check size={15} strokeWidth={2} /></span>{/if}
+													{#if last && last.by !== 'cliente' && !last.state}<span class="tick"><Ticks one={last} /></span>{/if}
 													<span class="last cut">{last ? (last.by === 'cliente' ? '' : `${crm.nameOf(last.by)}: `) : 'Sin mensajes'}{#if last}<Gist one={last} />{/if}</span>
 													{#if talk.favorite}<span class="tick" title="En favoritos"><Heart size={13} strokeWidth={2} /></span>{/if}
 													{/if}

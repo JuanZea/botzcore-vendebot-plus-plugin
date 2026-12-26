@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { untold } from '../src/crm/protocol.ts';
-import { asRead, clock, dayOf, heardIn, isNumber, keyOf, late, same, seenIn, sorting, unopened, type Row } from '../src/crm/skim.ts';
+import { asRead, clock, dayOf, heardIn, isNumber, keyOf, late, renamed, same, seenIn, sorting, unopened, type Row } from '../src/crm/skim.ts';
 
 const now = new Date(2026, 11, 25, 16, 30).getTime();
 const since = new Date(2026, 11, 25, 16, 0).getTime();
@@ -132,4 +132,25 @@ test('la primera vez que se abre un chat, solo lo nuevo: lo de antes se trae si 
 	expect(said(late(all, at(16, 30), 2) as typeof all)).toEqual(['hola', '¿estás?']);
 	expect(said(late(all, at(20, 0)) as typeof all)).toEqual(['¿estás?']);
 	expect(late([], 0)).toEqual([]);
+});
+
+test('un número al que WhatsApp le pone nombre se mira, y nadie más', () => {
+	const row = (name: string, more = {}) => ({ name, unread: 1, time: '10:00', tail: `t-${name}`, ...more });
+	const number = '+57 300 000 0001';
+	const mine = [{ name: number, phone: number }];
+	const list = [number, 'Mamá', 'Luis', 'Eva', 'Leo'];
+	const seen = Object.fromEntries(list.map((name) => [keyOf(name), `1|t-${name}|10:00`]));
+	const others = list.slice(1).map((name) => row(name));
+	const look = (rows: ReturnType<typeof row>[], before = list, ignored?: string[]) => renamed({ before, rows, seen, mine, ignored });
+	// Dice lo mismo que decía el número, aunque Plus se acabe de abrir.
+	expect(look([row('Camas', { tail: `t-${number}` }), ...others], [])).toEqual(['Camas']);
+	// Llegó algo a la vez que cambió.
+	expect(look([row('Camas'), ...others])).toEqual(['Camas']);
+	expect(look([row('Camas'), ...others], list, ['camas'])).toEqual([]);
+	// Alguien nuevo, con el número todavía ahí.
+	expect(look([row('Tía'), row(number), ...others])).toEqual([]);
+	// El número era de los últimos: se fue porque entró otro.
+	expect(look([row('Tía'), ...others], ['Mamá', 'Luis', 'Eva', number])).toEqual([]);
+	// Dos nuevos y un solo número que falta: no se sabe.
+	expect(look([row('Tía'), row('Primo'), ...others])).toEqual([]);
 });

@@ -1,11 +1,12 @@
 <script lang="ts">
+	import { alerts } from '../shell/alerts.svelte';
 	import { at } from '../shell/route.svelte';
 	import { Input, tintOf, type Attachment } from '@botzcore/ui';
 	import { eased } from '@botzcore/ui/look';
 	import Check from '@lucide/svelte/icons/check';
 	import CircleAlert from '@lucide/svelte/icons/circle-alert';
 	import Clock from '@lucide/svelte/icons/clock';
-	import CheckCheck from '@lucide/svelte/icons/check-check';
+	import Ticks from './Ticks.svelte';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import ChevronLeft from '@lucide/svelte/icons/chevron-left';
 	import ContactRound from '@lucide/svelte/icons/contact-round';
@@ -69,6 +70,11 @@
 	/** El bot que está ahora en este chat, y qué hace: se le ve leer, pensar y escribir. */
 	const busy = $derived(crm.busyWith(contact.id));
 	const cut = $derived(crm.cutOff(contact));
+	// Del chat que se está leyendo aquí no se avisa a este equipo.
+	$effect(() => {
+		void [alerts.state, contact.id];
+		return untrack(() => alerts.reading(contact));
+	});
 	const byId = $derived(new Map(said.map((one) => [one.id, one])));
 
 	/** Cuántos se pintan, contando desde el último: los de antes, al ir subiendo hacia ellos. */
@@ -382,7 +388,7 @@
 													</button>
 												{/if}
 												{#if one.media}<MediaView {one} {contact} />{/if}
-												<div class="words">{@render words(one)}<span class="meta figures"><time datetime={new Date(one.at).toISOString()}>{hour(one.at)}</time>{#if ours}{#if one.state === 'saliendo'}<span role="img" aria-label="Saliendo" title="Saliendo"><Clock size={13} strokeWidth={2} /></span>{:else if one.state}<span class="unsent" role="img" aria-label="Sin enviar"><CircleAlert size={14} strokeWidth={2} /></span>{:else if one.at < answered}<span class="read" role="img" aria-label="Leído"><CheckCheck size={15} strokeWidth={2} /></span>{:else}<span role="img" aria-label="Enviado"><Check size={14} strokeWidth={2} /></span>{/if}{/if}</span></div>
+												<div class="words">{@render words(one)}<span class="meta figures"><time datetime={new Date(one.at).toISOString()}>{hour(one.at)}</time>{#if ours}{#if one.state === 'saliendo'}<span role="img" aria-label="Saliendo" title="Saliendo"><Clock size={13} strokeWidth={2} /></span>{:else if one.state}<span class="unsent" role="img" aria-label="Sin enviar"><CircleAlert size={14} strokeWidth={2} /></span>{:else}<Ticks {one} {answered} />{/if}{/if}</span></div>
 												{#if canReact}<button type="button" class="react-here" aria-haspopup="menu" aria-label="Reaccionar" title="Reaccionar" onclick={menuHere}><SmilePlus size={17} strokeWidth={1.75} /></button>{/if}
 												<div class="more">
 													<button type="button" class="open-message" aria-haspopup="menu" aria-label="Opciones del mensaje" title="Opciones del mensaje" onclick={menuHere}><ChevronDown size={16} strokeWidth={2} /></button>

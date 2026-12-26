@@ -1,14 +1,35 @@
 import { plain } from '../ui/plain';
 import { seenAt, type Heard } from './protocol';
-import type { Reads, Skipped } from './types';
+import type { Got, Reads, Said, Skipped } from './types';
 
 // Lo que se decide sin preguntarle a nadie: qué chats de la lista de un canal toca abrir, y qué dice cada mensaje leído.
 // Abrir un chat lo marca como leído, y la cuenta puede ser la personal: ante la duda, se queda cerrado y se le enseña a la persona.
 
 /** Un chat, como sale en la lista. */
-export type Row = { name: string; unread: number; muted?: boolean; time: string; /** Si tiene foto de perfil. */ photo?: boolean; /** La carpeta en que está, si no es la de siempre. */ folder?: string; /** Una huella de lo último que dice su fila. */ tail?: string; /** Y lo que dice, donde hace falta enseñarlo. */ said?: string; /** Si ahora mismo están escribiendo: su fila dice eso y no lo último. */ typing?: boolean };
+export type Row = { name: string; unread: number; muted?: boolean; time: string; /** Si tiene foto de perfil. */ photo?: boolean; /** La carpeta en que está, si no es la de siempre. */ folder?: string; /** Una huella de lo último que dice su fila. */ tail?: string; /** Y lo que dice, donde hace falta enseñarlo. */ said?: string; /** Si ahora mismo están escribiendo: su fila dice eso y no lo último. */ typing?: boolean; /** Si lo último es propio, hasta dónde llegó. */ got?: Reached };
 /** Un mensaje, como lo da el programa. */
-export type Raw = { id: string; out: boolean; text: string; at: string; kind?: string };
+export type Raw = { id: string; out: boolean; text: string; at: string; kind?: string; got?: Reached };
+/** Hasta dónde llegó lo propio, por la marca que le pone la plataforma. */
+export type Reached = 'enviado' | Got;
+/**
+ * Los mensajes propios que ya llegaron o se leyeron, por la marca que se ve. En la lista solo está la de lo último, así que tiene que
+ * ser el mismo mensaje. Lo que se dijo antes llegó también: nada se lee sin que llegara lo anterior. Y una marca nunca va hacia atrás.
+ */
+export function arrived(said: Said[], see: { row?: Pick<Row, 'said' | 'got'>; raw?: Raw[] }, now = Date.now()): [Said, Got][] {
+	const out = new Map<Said, Got>();
+	const put = (to: number, got?: Reached) => {
+		if (to < 0 || !got || got === 'enviado') return;
+		for (const one of said.slice(0, to + 1)) if (one.by !== 'cliente' && !one.state && one.got !== 'leido' && one.got !== got && out.get(one) !== 'leido') out.set(one, got);
+	};
+	for (const raw of see.raw ?? []) if (raw.out) put(said.findIndex((one) => one.wa === raw.id), raw.got);
+	const last = said.at(-1);
+	if (see.row && last && last.by !== 'cliente' && !last.state) {
+		const text = plain(last.text).replace(/\s+/g, ' ').trim().slice(0, 60);
+		// Una foto o un audio no dicen nada que comparar: vale si la lista ya tuvo tiempo de cambiar.
+		if (text ? plain(see.row.said ?? '').replace(/\s+/g, ' ').includes(text) : now - last.at > 10_000) put(said.length - 1, see.row.got);
+	}
+	return [...out];
+}
 /** Cómo estaba cada chat la última vez, por una seña de su nombre: así no se guardan los nombres de quien no es cliente. */
 export type Seen = Record<string, string>;
 
@@ -91,7 +112,7 @@ export function dayOf(text: string, now: number, end: boolean): number | undefin
 	else return;
 	return end ? day.setHours(23, 59, 59, 0) : day.setHours(0, 0, 0, 0);
 }
-const kindOf: Record<string, string> = { audio: 'audio', photo: 'foto', other: 'otro' };
+const kindOf: Record<string, string> = { audio: 'audio', photo: 'foto', sticker: 'sticker', other: 'otro' };
 /** Lo que no trae hora (un audio, una foto) va justo después de lo anterior. */
 export function heardIn(raw: Raw[], now = Date.now()): Heard[] {
 	let last = 0;
@@ -108,6 +129,24 @@ export function heardIn(raw: Raw[], now = Date.now()): Heard[] {
  * De lo que se ve en la lista, qué se abre y qué se deja cerrado. `seen`, cómo estaba la última vez; sin él, solo cuenta lo que llegó
  * después de elegir por dónde empezar.
  */
+/**
+ * Los chats que pueden ser de un cliente que ya está aquí por su número y al que WhatsApp acaba de ponerle nombre: su fila se fue y salió
+ * una con un nombre que no se había visto. Solo se sospecha: al abrirlo, sus mensajes dicen si es él.
+ */
+export function renamed(what: { /** Los nombres de la lista la última vez, de arriba abajo. */ before: string[]; rows: Row[]; seen?: Seen; mine: { name: string; phone: string }[]; ignored?: string[] }): string[] {
+	const { rows, seen, mine } = what;
+	if (!seen) return [];
+	const fresh = rows.filter((row) => !isNumber(row.name) && seen[keyOf(row.name)] === undefined && !mine.some((one) => same(row.name, one)) && !what.ignored?.some((one) => plain(one) === plain(row.name)));
+	if (!fresh.length) return [];
+	const left = mine.filter((one) => isNumber(one.name) && !rows.some((row) => same(row.name, one)));
+	// Lo que dice y a qué hora, igual que lo que decía el número: no hace falta más para mirarlo.
+	const signs = new Set(left.flatMap((one) => seen[keyOf(one.name)] ?? []));
+	const alike = fresh.filter((row) => row.tail && signs.has(signOf(row)));
+	if (alike.length) return alike.map((row) => row.name);
+	// O llegó algo a la vez. Los últimos de la lista se van solos, por viejos: no cuentan.
+	const gone = what.before.slice(0, -3).filter((name) => left.some((one) => same(name, one)));
+	return gone.length && fresh.length <= gone.length ? fresh.map((row) => row.name) : [];
+}
 export function sorting(what: { rows: Row[]; reads: Reads; seen?: Seen; /** Si ese chat ya está registrado. */ knows: (name: string) => boolean; /** Si también se abre a quien sale con su nombre: donde no se distingue a un cliente de alguien de la persona. */ all?: boolean; ignored?: string[]; now?: number }): { open: string[]; skipped: Skipped[] } {
 	const now = what.now ?? Date.now();
 	const [chosen, ignored] = [what.reads.chats.map(plain), (what.ignored ?? []).map(plain)];

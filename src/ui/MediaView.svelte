@@ -54,7 +54,8 @@
 	{#if it.kind === 'audio'}
 		<Voice audio={it} face={one.by === 'cliente' ? { who: 'cliente', name: contact.name } : { who: one.by }} />
 	{:else if it.kind === 'sticker'}
-		<img class="sticker" src={urlOf(it.src)} alt="Sticker" draggable="false" />
+		{@const src = urlOf(it.src)}
+		{#if src}<img class="sticker" {src} alt="Sticker" draggable="false" />{:else}<p class="aside">Sticker, guardado en el equipo que lo leyó</p>{/if}
 	{:else if it.kind === 'archivo'}
 		{@const src = urlOf(it.src)}
 		<svelte:element this={src && !quiet ? 'a' : 'div'} class="card" href={src && !quiet ? src : undefined} download={src && !quiet ? it.name : undefined}>

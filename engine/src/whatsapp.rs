@@ -17,6 +17,7 @@ use crate::browser::Browser;
 const HOME: &str = "https://web.whatsapp.com/";
 const CHAT: &str = include_str!("canales/whatsapp/chat.js");
 const ROW: &str = include_str!("canales/whatsapp/fila.js");
+const STICKERS: &str = include_str!("canales/whatsapp/pegatinas.js");
 const PORTRAIT: &str = include_str!("canales/whatsapp/retrato.js");
 const LIST: &str = include_str!("canales/whatsapp/bajar.js");
 
@@ -57,12 +58,27 @@ pub async fn chats(browser: &Browser) -> Result<Value, String> {
     browser.evaluated(include_str!("canales/whatsapp/lista.js")).await
 }
 
+/// Un nombre, sin lo que no se ve: el mismo emoji se escribe de varias maneras, con o sin su marca de color.
+fn told(name: &str) -> String {
+    name.chars().filter(|one| !one.is_whitespace() && !matches!(one, '\u{fe0e}' | '\u{fe0f}' | '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{2069}')).collect()
+}
+
+/// Y sin ningún emoji: solo sus letras y sus números.
+fn letters(name: &str) -> String {
+    name.chars().filter(|one| one.is_alphanumeric()).flat_map(char::to_lowercase).collect()
+}
+
 /// Abre el chat que se llama así, si no es ya el que está abierto.
 async fn open(browser: &Browser, name: &str) -> Result<(), String> {
-    let is = |chat: &Value| chat["name"].as_str() == Some(name);
-    if is(&browser.evaluated(&called(CHAT, &json!(1))).await?) {
+    let is = |chat: &Value| chat["name"].as_str().is_some_and(|one| told(one) == told(name));
+    let was = browser.evaluated(&called(CHAT, &json!(1))).await?;
+    if is(&was) {
         return Ok(());
     }
+    // Si la cabecera no dice los emojis del nombre, vale el resto: se acaba de pulsar su fila. Menos si el que estaba abierto se llama
+    // casi igual, que entonces no se sabría si ya cambió.
+    let near = |chat: &Value| chat["name"].as_str().is_some_and(|one| !letters(one).is_empty() && letters(one) == letters(name));
+    let alike = near(&was);
     // La primera vez lo trae a la vista, y la segunda dice dónde quedó. Si no está entre los que se ven, se baja por la lista.
     let mut there = !browser.evaluated(&called(ROW, &json!(name))).await?.is_null();
     if !there && browser.evaluated(&called(LIST, &json!("top"))).await? == true {
@@ -84,7 +100,8 @@ async fn open(browser: &Browser, name: &str) -> Result<(), String> {
     browser.tap(x, y);
     for _ in 0..25 {
         tokio::time::sleep(Duration::from_millis(200)).await;
-        if is(&browser.evaluated(&called(CHAT, &json!(1))).await?) {
+        let now = browser.evaluated(&called(CHAT, &json!(1))).await?;
+        if is(&now) || (!alike && near(&now)) {
             // La lista vuelve arriba, que es donde sale lo nuevo.
             browser.evaluated(&called(LIST, &json!("top"))).await?;
             // Sus mensajes llegan un momento después que su nombre.
@@ -176,6 +193,10 @@ pub async fn read(browser: &Browser, name: &str, most: u64) -> Result<Value, Str
     if let Some(chat) = chat.as_object_mut() {
         chat.remove("box");
         chat.remove("face");
+        // Los stickers se enseñan: son lo que se dijo.
+        if chat["messages"].as_array().is_some_and(|all| all.iter().any(|one| one["kind"] == "sticker")) {
+            chat.insert("stickers".into(), browser.evaluated(&called(STICKERS, &json!(6))).await.unwrap_or_default());
+        }
         if let Some(photo) = photo {
             chat.insert("photo".into(), json!(photo));
         }
@@ -410,4 +431,15 @@ pub async fn attached(browser: &Browser, name: &str, file: &Value, caption: &str
     }
     discard().await;
     Err("No se pudo comprobar que el archivo saliera: míralo en WhatsApp.".into())
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn un_nombre_con_emojis_es_el_mismo() {
+        assert_eq!(super::told("Lola \u{2764}\u{fe0f}"), super::told("Lola \u{2764}"));
+        assert_ne!(super::told("Lola \u{2764}\u{fe0f}"), super::told("Lola"));
+        assert_eq!(super::letters("Lola \u{2764}\u{fe0f}"), super::letters("Lola"));
+        assert_ne!(super::letters("Lola 2"), super::letters("Lola"));
+    }
 }

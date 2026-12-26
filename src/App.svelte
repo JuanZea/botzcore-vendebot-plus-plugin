@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { afterNavigate, onNavigate } from '$app/navigation';
+	import { afterNavigate, goto, onNavigate } from '$app/navigation';
 	import { onMount, untrack, type Component } from 'svelte';
 	import { page } from '$app/state';
 	import { Bar, ThemeToggle, Ways } from '@botzcore/ui';
@@ -52,6 +52,7 @@
 	import Resultados from './pages/Resultados.svelte';
 	import type { BotzcoreKit } from './shell/plugin.ts';
 	import { botzcore, heart } from './shell/heart.svelte';
+	import { alerts } from './shell/alerts.svelte';
 	import { install } from './shell/install.svelte';
 	import { renew } from './shell/renew.svelte';
 	import { still } from './shell/still';
@@ -119,6 +120,7 @@
 		try {
 			await heart.start();
 			if (heart.standing === 'out') return;
+			if (await elsewhere(new URL(location.href))) return;
 			const place = places.here.id || 'negocio';
 			await crm.begin(new Vault(kit.kept), place, places.kind);
 			quick.begin(kit);
@@ -129,6 +131,35 @@
 			trouble = wrong instanceof Error ? wrong.message : 'botzcore no contestó.';
 		}
 	}
+	// Los avisos del teléfono: tocar uno abre ese chat, en el negocio que sea.
+	/** Si es de otro negocio, se pasa a él, y la página se hace de nuevo. */
+	async function elsewhere(url: URL): Promise<boolean> {
+		const its = new URLSearchParams(url.hash.slice(1)).get('environment');
+		if (!its || !heart.places || its === heart.places.in || ![...heart.places.own, ...heart.places.joined].some(({ id }) => id === its)) return false;
+		await heart.enter(its, url.pathname + url.search);
+		return true;
+	}
+	onMount(() => alerts.listen((url) => void elsewhere(url).then((gone) => void (gone || goto(`${url.pathname.slice(route.base.length)}${url.search}`)))));
+	$effect(() => {
+		if (crm.ready && heart.standing === 'open') untrack(() => void alerts.look(kit.plugin.id));
+	});
+	$effect(() => {
+		if (alerts.state !== 'on') return;
+		void [crm.data.contacts.length, crm.unopened.length, crm.data.bell];
+		const timer = setTimeout(() => void alerts.draw(), 4000);
+		return () => clearTimeout(timer);
+	});
+	$effect(() => {
+		const tag = page.url.searchParams.get('aviso');
+		if (!tag || !crm.ready) return;
+		void [crm.data.contacts.length, crm.unopened.length, crm.data.bell];
+		let here = true;
+		void alerts.find(tag).then((one) => {
+			if (here && one) void goto(one.con ? `/conversaciones?con=${one.con}` : `/conversaciones?sin=${one.sin}`, { reset: false });
+		});
+		return () => (here = false);
+	});
+
 	onMount(() => {
 		void open();
 		return () => {

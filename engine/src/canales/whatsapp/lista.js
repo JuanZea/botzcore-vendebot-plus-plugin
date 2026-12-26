@@ -7,8 +7,22 @@
 	const apart = '[data-testid="cell-frame-title"], [data-testid="chat-list-timestamp"], [data-testid="icon-unread-count"]';
 	const said = (node) => (node.nodeType === 3 ? node.nodeValue : node.nodeType !== 1 || node.matches(apart) || node.tagName === 'svg' ? '' : node.tagName === 'IMG' ? (node.getAttribute('alt') ?? '') : [...node.childNodes].map(said).join(' '));
 	const mark = (text) => ([...text].reduce((n, char) => Math.imul(n ^ char.codePointAt(0), 16777619), 2166136261) >>> 0).toString(36);
+	// Hasta dónde llegó algo propio: salió, le llegó o lo leyó. Lo dice su marca, por su nombre, por cómo se llama el dibujo o, si es la
+	// doble, por su color: azul es leído. Sin marca, o aún saliendo, no se sabe.
+	const reached = (box) => {
+		for (const icon of box?.querySelectorAll('[data-icon], [data-testid*="check"], [aria-label]') ?? []) {
+			const label = (icon.getAttribute('aria-label') ?? '').trim();
+			const drawn = `${icon.getAttribute('data-icon') ?? ''} ${icon.getAttribute('data-testid') ?? ''}`;
+			if (/^(le[ií]do|visto|read|seen)$/i.test(label)) return 'leido';
+			const [red, green, blue] = (getComputedStyle(icon).color.match(/[\d.]+/g) ?? []).map(Number);
+			if (/(status|msg)-dblcheck/.test(drawn)) return /-ack|-read/.test(drawn) || (blue > red + 60 && blue > green) ? 'leido' : 'entregado';
+			if (/^(entregado|delivered)$/i.test(label)) return 'entregado';
+			if (/(status|msg)-check/.test(drawn) || /^(enviado|sent)$/i.test(label)) return 'enviado';
+		}
+	};
 	return rows
 		.map((row) => {
+			const got = reached(row);
 			const name = row.querySelector('[data-testid="cell-frame-title"] span[title]')?.getAttribute('title') ?? '';
 			const badge = row.querySelector('[data-testid="icon-unread-count"]');
 			const told = badge?.getAttribute('aria-label') ?? '';
@@ -22,6 +36,7 @@
 				photo: !!row.querySelector('[data-testid="cell-frame-container"] > div:first-child img'),
 				...(last && { tail: mark(last), said: [...last].slice(0, 160).join('') }),
 				...(/(escribiendo|grabando audio|typing|recording audio)\s*(\.{3}|…)$/i.test(last) && { typing: true }),
+				...(got && { got }),
 				time: row.querySelector('[data-testid="chat-list-timestamp"]')?.textContent?.trim() ?? ''
 			};
 		})

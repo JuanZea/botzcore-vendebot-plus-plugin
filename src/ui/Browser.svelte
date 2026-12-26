@@ -76,7 +76,7 @@
 	const listing = $derived(crm.listing(bot.id, web.channel));
 	const reach = $derived(link?.reads?.what === 'nuevos' ? `Abre lo que va llegando${link.reads.chats.length ? ` y ${link.reads.chats.length === 1 ? 'el chat que elegiste' : `los ${link.reads.chats.length} chats que elegiste`}` : ''}.` : link?.reads?.chats.length === 1 ? 'Abre solo un chat.' : `Abre solo ${link?.reads?.chats.length ?? 0} chats.`);
 	/** Lo que espera el visto bueno para salir por aquí. */
-	const drafts = $derived(crm.data.proposals.filter((one) => one.does === 'mensaje' && one.bot === bot.id && crm.contact(one.contact ?? '')?.channel === web.channel));
+	const drafts = $derived(crm.data.proposals.filter((one) => (one.does === 'mensaje' || one.does === 'tomar') && one.bot === bot.id && crm.contact(one.contact ?? '')?.channel === web.channel));
 </script>
 
 <div class="browser">

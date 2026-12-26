@@ -12,7 +12,9 @@
 	import { places } from '../crm/places.svelte';
 	import { ConfirmButton, Select } from '@botzcore/ui';
 	import { paces } from '../crm/crm.svelte';
+	import BellRing from '@lucide/svelte/icons/bell-ring';
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
+	import { alerts } from '../shell/alerts.svelte';
 	import { install } from '../shell/install.svelte';
 	import { renew } from '../shell/renew.svelte';
 	import { work } from '../crm/work.svelte';
@@ -151,6 +153,25 @@
 					<p class="quiet">Se pone al momento, sin desinstalar nada. Tus datos se quedan.</p>
 				</div>
 				<div class="part">
+					<p class="label">Avisos de mensajes en este equipo</p>
+					{#if alerts.state === 'none'}
+						<p class="quiet">Tu Vendebot todavía no envía avisos de los mensajes de tus clientes.</p>
+					{:else if alerts.state === 'unable'}
+						<p class="quiet">{alerts.how}</p>
+					{:else if alerts.state === 'on'}
+						<p class="quiet">Cuando un cliente escriba, verás aquí su nombre y su mensaje, también con la pantalla bloqueada. Al tocarlo se abre su chat.</p>
+						<div class="both">
+							<Button look="bordered" icon={BellRing} label="Enviar una prueba" busy={alerts.busy} onclick={() => void alerts.try()} />
+							<Button look="plain" label="Quitar los avisos" disabled={alerts.busy} onclick={() => void alerts.turnOff()} />
+						</div>
+					{:else if alerts.state === 'off'}
+						<p class="quiet">Recibe el nombre y el mensaje de quien te escriba, también con la aplicación cerrada. Se verán en la pantalla bloqueada.</p>
+						<div><Button look="primary" icon={BellRing} label={alerts.busy ? 'Activando…' : 'Activar los avisos'} busy={alerts.busy} onclick={() => void alerts.turnOn()} /></div>
+					{/if}
+					{#if alerts.trouble || alerts.said}<p class="quiet" role="status">{alerts.trouble || alerts.said}</p>{/if}
+					{#if alerts.state === 'on' || alerts.state === 'off'}<p class="quiet">Llegan mientras Plus esté abierto en el equipo que lee tus canales.</p>{/if}
+				</div>
+				<div class="part">
 					<p class="label">Vendebot Plus en este equipo</p>
 					{#if install.inside}
 						<p class="quiet">Ya lo estás usando como aplicación.</p>
@@ -177,6 +198,11 @@
 	}
 	.part {
 		display: grid;
+		gap: 0.5rem;
+	}
+	.both {
+		display: flex;
+		flex-wrap: wrap;
 		gap: 0.5rem;
 	}
 	legend,

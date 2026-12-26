@@ -3,16 +3,17 @@ import { plain } from '../ui/plain';
 import { desk, heart, planned, Unsure } from '../shell/heart.svelte';
 import { selling } from '../shell/selling';
 import { aboutClient, brief } from './brief';
+import { alerts } from '../shell/alerts.svelte';
 import { crm } from './crm.svelte';
-import { fileOf } from './files';
+import { fileOf, pictured } from './files';
 import { gistOf, named } from './gist';
 import { places } from './places.svelte';
 import { faces } from './faces.svelte';
 import { pause } from './pace';
 import { quick, Refused, Shut, unsent, type Sent } from './quick.svelte';
-import { asRead, heardIn, isNumber, keyOf, late, same, seenIn, sorting, unopened, type Row } from './skim';
+import { asRead, heardIn, isNumber, keyOf, late, renamed, same, seenIn, sorting, unopened, type Row } from './skim';
 import { aboutBusiness, aboutCatalog, answering, guide, lookingAds, marks, posting, report, spoken, tuning, type Report, given, wantsScreen } from './protocol';
-import { accountOf, carries, isWeb, ours, siteOf, webs, type Account, type Bot, type Chore, type Link, type Said, type Skipped, type Web } from './types';
+import { accountOf, carries, isWeb, ours, siteOf, webs, type Account, type Bot, type Chore, type Contact, type Link, type Said, type Skipped, type Web } from './types';
 import { Shift, type Kept } from './vault';
 
 // Lo que se hace de verdad mientras el CRM está abierto. Leer los canales y enviar lo aprobado va por las cuentas del negocio
@@ -289,14 +290,15 @@ class Work {
 		await heart.afresh(bot, desk);
 		link.clean = true;
 	}
-	/** A quiénes contesta por ese canal, y la guía de venta cuando toca recordársela. */
-	#manner(bot: Bot, link: Link) {
-		const held = crm.data.talks.filter((talk) => talk.who !== bot.id).map((talk) => crm.contact(talk.contact)).filter((one) => one?.channel === link.channel).map((one) => one!.name);
-		const answers = bot.paused || !link.on ? ('nadie' as const) : link.test ? (link.only.length ? link.only : ('nadie' as const)) : ('todos' as const);
+	/** A quiénes contesta de los que acaban de escribir, que son los que lleva él, y la guía de venta cuando toca recordársela. */
+	#manner(bot: Bot, link: Link | undefined, who: Contact[]) {
+		const his = who.filter((one) => crm.owns(bot.id, one.id)).map((one) => one.name);
+		const others = who.filter((one) => !crm.owns(bot.id, one.id)).map((one) => one.name);
+		const answers = link?.on === false || !his.length ? ('nadie' as const) : others.length ? his : ('todos' as const);
 		const told = heart.told(bot.id, desk);
 		const since = told.length - 1 - told.findLastIndex((text) => text.includes('<como_vendes>'));
 		const guide = answers !== 'nadie' && (since >= reminded || !told.some((text) => text.includes('<como_vendes>'))) ? `<como_vendes>\n${selling.map((one) => `- ${one}`).join('\n')}\n</como_vendes>` : undefined;
-		return { answers, guide, ...(held.length && answers === 'todos' && { except: held.slice(0, 40) }) };
+		return { answers, guide, others };
 	}
 
 	/** Lo que va por las cuentas del negocio, sin que el bot toque nada. */
@@ -411,6 +413,8 @@ class Work {
 				if (document.hidden) void crm.sync();
 			});
 	}
+	/** Los que no se dejaron abrir, y hasta cuándo no se vuelve a probar. */
+	readonly #stuck = new Map<string, number>();
 	/** Mira la lista, abre lo que toca, lo registra y le deja al bot solo lo de pensar. */
 	async #skim(id: string, channel: Web) {
 		const linkNow = () => crm.data.bots.find((one) => one.id === id)?.links?.find((one) => one.channel === channel);
@@ -424,9 +428,14 @@ class Work {
 		const theirs = crm.data.bots.filter((one) => one.id !== id && !one.paused && one.links?.some((it) => it.channel === channel && it.inside && it.reads));
 		const others = crm.data.contacts.filter((one) => one.channel === channel && theirs.some((bot) => bot.id === crm.talkOf(one.id)?.via));
 		const all = await quick.chats(seat, channel);
+		const before = crm.around.get(channel) ?? [];
 		crm.around.set(channel, all.map((row) => row.name));
 		const rows = all.filter((row) => !others.some((one) => same(row.name, one)));
 		const whose = crm.data.contacts.filter((one) => one.channel === channel && crm.talkOf(one.id));
+		for (const one of whose) {
+			const row = rows.find((it) => it.got && !it.typing && same(it.name, one));
+			if (row) crm.arrive(one.id, { row });
+		}
 		const knows = (name: string) => whose.some((one) => same(name, one));
 		// Uno que se eligió y no asoma en la lista: se busca una vez.
 		const far = reads.chats.filter((name) => !rows.some((row) => plain(row.name) === plain(name)) && !knows(name) && !had.seen?.[keyOf(name)]);
@@ -434,15 +443,17 @@ class Work {
 		const last = this.#looked.get(key);
 		if (last?.open && !open.includes(last.open) && rows.some((one) => one.name === last.open && (one.tail === undefined || channel === 'WhatsApp')) && knows(last.open) && Date.now() - last.read > 30_000) open.push(last.open);
 		open.push(...far);
+		if (channel === 'WhatsApp' && reads.what === 'nuevos') open.push(...renamed({ before, rows, seen: had.seen, mine: whose, ignored: link.ignored }).filter((name) => !open.includes(name)));
 		// Los que se dejaron sin abrir y la persona pidió traer, primero.
 		const asked = (link.skipped ?? []).filter((one) => one.wanted).map((one) => one.name);
 		open.unshift(...asked.filter((name) => !open.includes(name)));
+		const stuck = open.filter((name) => !asked.includes(name) && (this.#stuck.get(`${channel}|${name}`) ?? 0) > Date.now());
 		const waits: string[] = [];
 		const groups: string[] = [];
 		const refused = new Map<string, string>();
 		const lost: string[] = [];
 		const read: string[] = [];
-		for (const name of open.slice(0, 12)) {
+		for (const name of open.filter((one) => !stuck.includes(one)).slice(0, 12)) {
 			// Un mensaje que espera salir va primero, y si la persona lo detuvo o cambió qué se abre, no se sigue.
 			if (!crm.reads(id, channel) || linkNow()?.reads?.since !== reads.since || (crm.data.chores ?? []).some((one) => one.does === 'enviar' && one.at <= Date.now() && !one.since && laneOf(one) === accountOf(channel))) break;
 			// La primera vez que se abre uno que acaba de escribir, solo cuenta lo nuevo.
@@ -451,7 +462,13 @@ class Work {
 			try {
 				chat = await quick.read(seat, channel, name, known ? 20 : 30);
 			} catch (wrong) {
-				if (!(far.includes(name) || asked.includes(name)) || !(wrong instanceof Refused)) throw wrong;
+				if (!(wrong instanceof Refused)) throw wrong;
+				if (!far.includes(name) && !asked.includes(name)) {
+					// Uno que no se deja abrir no para a los demás: se vuelve a probar dentro de un rato.
+					if (!unsent(wrong) || /tienes el control|inicia sesión|hay un aviso|la lista de chats no/i.test(wrong.message)) throw wrong;
+					this.#stuck.set(`${channel}|${name}`, Date.now() + 60_000);
+					continue;
+				}
 				if (asked.includes(name)) refused.set(name, `No se pudo traer. ${wrong.message}.`);
 				else lost.push(name);
 				continue;
@@ -465,11 +482,20 @@ class Work {
 			}
 			const who = whose.find((one) => same(name, one));
 			const all = heardIn(chat.messages);
+			for (const one of all) {
+				const picture = one.kind === 'sticker' && one.id ? chat.stickers?.[one.id] : undefined;
+				if (picture) one.src = await pictured(`sticker-${one.id}`, picture);
+			}
 			const its = link.skipped?.find((one) => one.name === name);
 			const heard = !known && (its || reads.what === 'nuevos') ? late(all, its?.from ?? its?.at ?? reads.since, rows.find((one) => one.name === name)?.unread) : all;
-			const said = crm.hear(id, channel, { name: who?.name ?? name, phone: who?.phone || (isNumber(name) ? name : ''), heard, older: known || channel !== 'WhatsApp' ? undefined : chat.messages.length >= 30 || heard.length < all.length });
-			if (said) waits.push(said);
+			const said = crm.hear(id, channel, { name: who?.name ?? name, phone: who?.phone || (isNumber(name) ? name : ''), heard, older: known || channel !== 'WhatsApp' ? undefined : chat.messages.length >= 30 || heard.length < all.length, ids: all.flatMap((one) => one.id ?? []) });
+			if (said) {
+				waits.push(said);
+				const last = crm.talkOf(said)?.said.at(-1);
+				if (last) alerts.tell(channel, crm.contact(said)?.name ?? name, gistOf(last), last.at);
+			}
 			const now = crm.data.contacts.find((one) => one.channel === channel && same(name, one));
+			if (now) crm.arrive(now.id, { raw: chat.messages });
 			if (now && chat.photo) await faces.keep(now.id, chat.photo);
 		}
 		const now = linkNow();
@@ -482,8 +508,16 @@ class Work {
 		if (JSON.stringify(seen) !== JSON.stringify(now.quick.seen)) now.quick.seen = seen;
 		if (now.trouble || read.length || Date.now() - (now.seen ?? 0) > 120_000) Object.assign(now, { seen: Date.now(), trouble: undefined });
 		const shown = unopened({ had: $state.snapshot(now.skipped ?? []) as Skipped[], fresh: skipped, rows, read, groups, lost: refused });
+		for (const one of shown) {
+			const had = now.skipped?.find((it) => it.name === one.name);
+			if (one.unread && !one.group && one.said && one.at && (had?.said !== one.said || (had.unread ?? 0) < one.unread)) alerts.tell(channel, one.name, one.said, one.at);
+		}
 		if (JSON.stringify(shown) !== JSON.stringify(now.skipped ?? [])) now.skipped = shown;
-		if (waits.length) crm.ponder(id, channel, waits);
+		// Piensa quien lleva cada chat. De los de la persona, quien los lee: ve si hay algo que proponerle.
+		for (const one of waits) {
+			const owner = crm.bot(crm.talkOf(one)?.who ?? 'yo');
+			crm.ponder(owner && !owner.paused ? owner.id : id, channel, [one]);
+		}
 	}
 	/** Cuándo se fue a por la última foto grande. */
 	#posed = 0;
@@ -517,16 +551,16 @@ class Work {
 	async #ponder(id: string, channel: Web, contacts: string[]) {
 		const bot = crm.data.bots.find((one) => one.id === id);
 		const link = bot?.links?.find((one) => one.channel === channel);
-		if (!bot || !link || bot.paused) return;
-		if (link.clean === false) await this.#clean(id, link);
+		if (!bot || bot.paused || link?.on === false) return;
+		if (link?.clean === false) await this.#clean(id, link);
 		const chats = contacts.flatMap((one) => {
 			const who = crm.contact(one);
 			const said = crm.talkOf(one)?.said.slice(-14) ?? [];
 			return who && said.at(-1)?.by === 'cliente' ? [{ who, name: who.name, lines: said.map((it) => `${it.by === 'cliente' ? 'Cliente' : 'Negocio'}: ${gistOf(it)}`) }] : [];
 		});
 		if (!chats.length) return;
-		const { answers, except, guide } = this.#manner(bot, link);
-		const got = await this.#turn(id, answering({ name: webs.find((one) => one.channel === channel)!.name, chats: chats.map(({ name, lines }) => ({ name, lines })), answers, except, guide }));
+		const { answers, others, guide } = this.#manner(bot, link, chats.map((one) => one.who));
+		const got = await this.#turn(id, answering({ name: webs.find((one) => one.channel === channel)!.name, chats: chats.map(({ name, lines }) => ({ name, lines })), answers, others, guide }));
 		for (const chat of got.chats) {
 			const its = chats.find((one) => plain(one.name) === plain(chat.name));
 			if (its) crm.hear(id, channel, { ...chat, name: its.who.name, phone: its.who.phone, heard: [] });

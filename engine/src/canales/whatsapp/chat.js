@@ -3,12 +3,6 @@
 	// no es texto (audios, fotos, lo borrado) va sin él: se sabe que está, y nada más.
 	const main = document.querySelector('#main');
 	if (!main) return null;
-	const name = main.querySelector('[data-testid="conversation-info-header-chat-title"]')?.textContent?.trim() ?? '';
-	const about = main.querySelector('[data-testid="conversation-info-header-button"]')?.getAttribute('aria-label') ?? '';
-	const middle = (() => {
-		const box = (main.querySelector('[data-testid="conversation-panel-messages"]') ?? main).getBoundingClientRect();
-		return box.left + box.width / 2;
-	})();
 	// Lo que dice un mensaje, con sus emojis: WhatsApp los pinta como imágenes, que llevan el suyo escrito.
 	const worded = (node) => {
 		if (node.nodeType === 3) return node.nodeValue;
@@ -17,9 +11,31 @@
 		if (node.tagName === 'BR') return '\n';
 		return [...node.childNodes].map(worded).join('');
 	};
+	// Su nombre también puede llevar emojis.
+	const title = main.querySelector('[data-testid="conversation-info-header-chat-title"]');
+	const name = title ? worded(title).trim() : '';
+	const about = main.querySelector('[data-testid="conversation-info-header-button"]')?.getAttribute('aria-label') ?? '';
+	const middle = (() => {
+		const box = (main.querySelector('[data-testid="conversation-panel-messages"]') ?? main).getBoundingClientRect();
+		return box.left + box.width / 2;
+	})();
+	// Hasta dónde llegó algo propio: salió, le llegó o lo leyó. Lo dice su marca, por su nombre, por cómo se llama el dibujo o, si es la
+	// doble, por su color: azul es leído. Sin marca, o aún saliendo, no se sabe.
+	const reached = (box) => {
+		for (const icon of box?.querySelectorAll('[data-icon], [data-testid*="check"], [aria-label]') ?? []) {
+			const label = (icon.getAttribute('aria-label') ?? '').trim();
+			const drawn = `${icon.getAttribute('data-icon') ?? ''} ${icon.getAttribute('data-testid') ?? ''}`;
+			if (/^(le[ií]do|visto|read|seen)$/i.test(label)) return 'leido';
+			const [red, green, blue] = (getComputedStyle(icon).color.match(/[\d.]+/g) ?? []).map(Number);
+			if (/(status|msg)-dblcheck/.test(drawn)) return /-ack|-read/.test(drawn) || (blue > red + 60 && blue > green) ? 'leido' : 'entregado';
+			if (/^(entregado|delivered)$/i.test(label)) return 'entregado';
+			if (/(status|msg)-check/.test(drawn) || /^(enviado|sent)$/i.test(label)) return 'enviado';
+		}
+	};
 	const messages = [...main.querySelectorAll('[data-testid^="conv-msg-"]')].slice(-most).map((one) => {
 		const bubble = one.querySelector('[data-testid="msg-container"]');
-		const box = bubble?.getBoundingClientRect();
+		const sticker = one.querySelector('[data-testid*="sticker" i], [data-icon*="sticker" i], img[alt*="sticker" i], img[alt*="pegatina" i], [aria-label*="sticker" i]');
+		const box = (bubble ?? sticker)?.getBoundingClientRect();
 		// Lo que cita, si responde a otro mensaje: va en su propia caja, y no es lo que este dice.
 		const cites = one.querySelector('[data-testid="quoted-message"], [aria-label="Mensaje citado"], [aria-label="Quoted message"]');
 		const said = [...one.querySelectorAll('[data-testid="selectable-text"]')].find((text) => !cites || !cites.contains(text)) ?? null;
@@ -29,14 +45,17 @@
 			// Lo propio va a la derecha, lo del otro a la izquierda: vale en cualquier idioma.
 			out: box ? box.left + box.width / 2 > middle : false,
 			text: said ? worded(said).trim() : '',
+			got: reached(one),
 			// Lo que no es texto, por lo que se ve de ello: una nota de voz o un audio (se reproduce), o una foto o un video.
 			kind: one.querySelector('[data-icon*="audio"], [data-icon*="ptt"], [data-testid*="audio"], [data-testid*="ptt"], button[aria-label*="voz" i], button[aria-label*="voice" i]')
 				? 'audio'
-				: one.querySelector('[data-testid*="image"], [data-testid*="video"], [data-icon*="video"], img[src^="blob:"]')
-					? 'photo'
-					: said
-						? 'text'
-						: 'other',
+				: sticker && !said && !cites?.contains(sticker)
+					? 'sticker'
+					: one.querySelector('[data-testid*="image"], [data-testid*="video"], [data-icon*="video"], img[src^="blob:"]')
+						? 'photo'
+						: said
+							? 'text'
+							: 'other',
 			at: (one.querySelector('[data-pre-plain-text]')?.getAttribute('data-pre-plain-text') ?? '').replace(/^\[([^\]]*)\].*$/s, '$1')
 		};
 	});
