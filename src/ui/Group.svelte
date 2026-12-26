@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import { Button, Modal, TextField } from '@botzcore/ui';
+	import { Button, Modal, TextInput } from '@botzcore/ui';
 	import { untrack } from 'svelte';
 	import { crm } from '../crm/crm.svelte';
 	import { areaName, areaOf, type Room } from '../crm/types';
@@ -31,7 +31,7 @@
 
 <Modal {open} title={room ? 'Editar grupo' : 'Nuevo grupo'} said={room ? undefined : 'Para que varios bots resuelvan algo juntos, contigo delante.'} width="24rem" onclose={() => (open = false)} initialFocusEl={() => field ?? null}>
 	<form id="grupo" onsubmit={done}>
-		<TextField label="De qué va"><input class="settings-input" bind:this={field} bind:value={name} maxlength="48" autocomplete="off" placeholder="Por ejemplo, Tiempos de entrega" /></TextField>
+		<TextInput label="De qué va" bind:element={field} bind:value={name} maxlength={48} autocomplete="off" placeholder="Por ejemplo, Tiempos de entrega" />
 		<fieldset>
 			<legend>Quiénes están</legend>
 			{#each crm.data.bots as bot (bot.id)}

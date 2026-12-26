@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Button } from '@botzcore/ui';
+	import { Button, TextInput } from '@botzcore/ui';
 	import Plus from '@lucide/svelte/icons/plus';
 
 	let { onadd }: { onadd: (text: string, due: number) => void } = $props();
@@ -16,7 +16,7 @@
 </script>
 
 <form onsubmit={add}>
-	<input class="settings-input small" aria-label="Tarea nueva" placeholder="Añadir una tarea…" maxlength="140" bind:value={text} />
+	<TextInput label="Tarea nueva" inline size="small" placeholder="Añadir una tarea…" maxlength={140} bind:value={text} />
 	{#if text.trim()}
 		<input class="settings-input small when" type="date" aria-label="Para cuándo" bind:value={day} />
 		<Button type="submit" size="small" look="bordered" icon={Plus} aria-label="Añadir la tarea" />
@@ -29,7 +29,7 @@
 		gap: 0.375rem;
 		margin-top: 0.375rem;
 	}
-	input:first-child {
+	form > :global(input:first-child) {
 		flex: 1;
 	}
 	.when {

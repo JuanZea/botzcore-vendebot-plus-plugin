@@ -4,6 +4,7 @@ import { untrack } from 'svelte';
 import { plain } from '../ui/plain';
 import { carry, fileOf } from './files';
 import { gistOf, wordsOf } from './gist';
+import { choicesIn, type Choices } from '../shell/asked';
 import { desk, heart, planned, Unanswered, Unsure, type BotTold } from '../shell/heart.svelte';
 import { aboutClient, brief } from './brief';
 import { merge } from './merge';
@@ -12,7 +13,7 @@ import { arrived, isNumber, keyOf, same as sameAs } from './skim';
 import { SvelteMap } from 'svelte/reactivity';
 import { renewed } from './renewed';
 import { join, knownBy, twins } from './twins';
-import { before, given, guide, hearing, mediaOf, marked, nameIn, report, spoken as shown, untold, wantsScreen, type ChatRead, type Report, type Wish } from './protocol';
+import { before, given, guide, hearing, mediaOf, marked, nameIn, report, spoken as shown, undressed, untold, wantsScreen, type ChatRead, type Report, type Wish } from './protocol';
 import { Elsewhere, TooMuch, type Vault } from './vault';
 import { moodOf, pressing, read as readIn, rushOf, type Mood } from './mood';
 import { daysTo, due as dueOn, money, plural, firstOf } from './said';
@@ -1321,12 +1322,71 @@ class Crm {
 		const room = this.data.rooms?.find((one) => one.id === id);
 		if (room?.unread) room.unread = 0;
 	}
+	/** Cómo se llama en botzcore la conversación de cada bot en una del equipo. */
+	#where = (room: Room) => (room.name ? `Grupo · ${room.name}`.slice(0, 80) : 'Equipo');
+	/** Lo que alguien pregunta en una conversación a mitad de lo que hace: no sigue hasta que se le conteste. */
+	askedIn = (id: string): { bot: string; id: string } | undefined => {
+		const room = this.data.rooms?.find((one) => one.id === id);
+		for (const bot of room?.bots ?? []) {
+			const one = room && heart.askedIn(bot, this.#where(room));
+			if (one) return { bot, id: one.id };
+		}
+	};
+	/** Lo mismo, contado como lo que hace: para lo que se quedó esperando desde antes de abrir Plus. */
+	asksIn = (room: string): ({ room: string; bot: string } & Doing) | undefined => {
+		const open = this.askedIn(room);
+		return open && { room, bot: open.bot, mood: 'waiting', words: 'Espera tu respuesta' };
+	};
+	/** Mira cómo está en botzcore una conversación que se abre: puede haber quedado una pregunta sin contestar, o haber llegado la respuesta con Plus cerrado. */
+	wake(id: string) {
+		const room = this.data.rooms?.find((one) => one.id === id);
+		if (room) for (const bot of room.bots) void heart.peek(bot, this.#where(room)).then(() => this.#caught(id, bot), () => undefined);
+	}
+	/** Lo que un bot contestó, o está contestando, sin que nadie de aquí lo esperara: se deja en su sitio. */
+	#caught(id: string, bot: string) {
+		const room = this.data.rooms?.find((one) => one.id === id);
+		const line = room?.said.at(-1);
+		if (!room || this.typing || line?.by !== 'yo' || line.call) return;
+		const where = this.#where(room);
+		const last = heart.lately(bot, where);
+		const answered = last && last.at > line.at - 3000 && !room.said.some((one) => one.id === last.id || (one.by === bot && one.text === shown(last.text)));
+		if (answered || heart.talkOf(bot, where)?.replying !== undefined) void this.#replies(id, [bot], '', line.spoken, undefined, undefined, false, true);
+		// Se cortó a medias, y nadie lo dijo: se dice, y se le puede volver a pedir.
+		const lost = room.name ? undefined : heart.lost(bot, where);
+		if (lost && Date.now() - line.at > 10_000) room.said.push({ id: `${lost.id}-x`, at: Date.now(), by: bot, text: `No pude contestar. ${lost.why ?? 'Se cortó antes de terminar.'}`, failed: line.id });
+	}
+	/** Deja en la conversación lo que preguntan los suyos, si aún no está. */
+	heed(id: string) {
+		const room = this.data.rooms?.find((one) => one.id === id);
+		for (const bot of room?.bots ?? []) {
+			const one = heart.askedIn(bot, this.#where(room!));
+			if (!one || room!.said.some((line) => line.id === one.id)) continue;
+			room!.said.push({ id: one.id, at: Date.now(), by: bot, text: shown(one.text), ...(one.choices && { choices: one.choices }) });
+			room!.unread = (room!.unread ?? 0) + 1;
+		}
+	}
+	/** Si alguien de ahí espera una respuesta, lo que hay que saber antes de pedirle otra cosa. */
+	unheard = (id: string): string | undefined => {
+		const open = this.askedIn(id);
+		return open && `${this.nameOf(open.bot)} te preguntó algo y espera tu respuesta. Contéstale primero.`;
+	};
 	/** Le habla la persona al equipo. Contestan los que nombra; si no nombra a nadie, el del chat, o todos los del grupo. */
 	ask(id: string, text: string, spoken = false, about?: About, media?: Media[]) {
+		// Una nota de voz no se le puede dar como respuesta.
+		if (media && this.unheard(id)) return void (this.wrong = 'Contéstale primero con palabras: la nota de voz, en el siguiente mensaje');
 		const room = this.#room(id);
 		const named = [...new Set(mentionsIn(text).map((one) => one.ref))].filter((one) => this.data.bots.some((bot) => bot.id === one));
 		room.bots = [...new Set([...room.bots, ...named])];
 		room.said.push({ id: fresh(), at: Date.now(), by: 'yo', text, ...(media?.length && { media }), ...(spoken && { spoken }), ...(about && { about }) });
+		// Si uno preguntó algo y espera, lo que se le diga es la respuesta.
+		const open = this.askedIn(id);
+		if (open && text.trim() && !media) {
+			const [room, bot, where] = [id, open.bot, this.#where(this.#room(id))];
+			if (this.typing?.room === room) this.typing = { room, bot, mood: 'thinking', words: 'Pensando' };
+			// Con la página recién abierta nadie esperaba lo que conteste: se le sigue desde aquí.
+			else void this.#replies(id, [bot], '', spoken, undefined, undefined, false, true);
+			return void heart.guide(bot, where, text.replace(/@\[([^\]]+)\]\([^)]*\)/g, '@$1').trim()).catch((error: Error) => (this.wrong = error.message));
+		}
 		void this.#replies(id, named.length ? named : room.name ? [...room.bots] : [id], text, spoken, about, media ? room.said.at(-1)!.id : undefined);
 	}
 	/** Algo que dice un bot en una llamada sin que se le pregunte: el saludo. */
@@ -1362,7 +1422,7 @@ class Crm {
 		void this.#replies(id, [wrong.by], to.text, false, to.about, to.media && to.id, true);
 	}
 	/** `voiced` es lo que se dijo con una nota de voz: se les da a oír, y el primero que la oye la deja escrita. */
-	async #replies(id: string, bots: string[], asked: string, spoken = false, about?: About, voiced?: string, again = false) {
+	async #replies(id: string, bots: string[], asked: string, spoken = false, about?: About, voiced?: string, again = false, follow = false) {
 		const turns = [...bots];
 		const to = this.data.rooms?.find((other) => other.id === id)?.said.findLast((line) => line.by === 'yo' && !line.call)?.id;
 		const most = bots.length + 4;
@@ -1370,7 +1430,7 @@ class Crm {
 			const one = turns[at];
 			const room = this.data.rooms?.find((other) => other.id === id);
 			if (!room || !this.data.bots.some((bot) => bot.id === one)) continue;
-			const where = room.name ? `Grupo · ${room.name}`.slice(0, 80) : 'Equipo';
+			const where = this.#where(room);
 			const told = heart.told(one, where);
 			const before = told.length - 1 - told.findLastIndex((text) => text.includes('<como_usar_el_crm>'));
 			// Lo que se dijo en el grupo desde la última vez que él habló.
@@ -1389,24 +1449,41 @@ class Crm {
 			].join('\n\n');
 			this.typing = { room: id, bot: one, mood: 'thinking', words: 'Pensando' };
 			const watching = setInterval(() => {
+				if (heart.askedIn(one, where)) {
+					this.heed(id);
+					if (this.typing?.bot === one && this.typing.mood !== 'waiting') this.typing = { room: id, bot: one, mood: 'waiting', words: 'Espera tu respuesta' };
+					return;
+				}
 				if (this.typing?.bot === one && heart.talkOf(one, where)?.replying && this.typing.mood !== 'talking') this.typing = { room: id, bot: one, mood: 'talking', words: 'Escribiendo' };
 			}, 300);
 			let said: string;
 			let rule: string | undefined;
 			let failed: string | undefined;
 			let screen = false;
+			let choices: Choices | undefined;
+			/** Las señas que tiene en botzcore: si dos equipos lo recogen, es lo mismo. */
+			let its: string | undefined;
 			try {
 				const file = note ? await fileOf(note.src, 'nota-de-voz') : undefined;
 				if (note && !file && !note.words) throw new Error('Esa nota de voz está en el equipo desde el que la grabaste.');
-				const answer = await heart.turn(one, where, text, { files: file ? [file] : [], again: again && !at });
+				const answer = await heart.turn(one, where, text, { files: file ? [file] : [], again: again && !at, follow });
+				// Si otro equipo lo estaba esperando, es él quien lo deja, con lo que proponga: se le da un momento.
+				if (follow) {
+					await new Promise((done) => setTimeout(done, 3000));
+					const there = heart.lately(one, where)?.id;
+					if (there && this.data.rooms?.find((other) => other.id === id)?.said.some((line) => line.id === there)) return;
+				}
 				screen = wantsScreen(answer);
 				const got = report(answer);
-				const its = got?.heard && voiced ? this.data.rooms?.find((other) => other.id === id)?.said.find((line) => line.id === voiced)?.media?.find((it) => it.kind === 'audio') : undefined;
-				if (its) its.words ??= got!.heard;
+				its = heart.lately(one, where)?.id;
+				const heard = got?.heard && voiced ? this.data.rooms?.find((other) => other.id === id)?.said.find((line) => line.id === voiced)?.media?.find((it) => it.kind === 'audio') : undefined;
+				if (heard) heard.words ??= got!.heard;
 				const lost = (got?.wishes ?? []).filter((wish) => wish.does !== 'regla' && this.wish(one, wish) === 'perdida').length;
 				const wanted = got?.wishes.find((wish) => wish.does === 'regla');
 				rule = wanted?.does === 'regla' ? wanted.text : undefined;
-				said = shown(answer) || (got?.wishes.length ? 'Te lo dejé propuesto en «Hoy».' : 'No tengo nada que añadir.');
+				const asks = choicesIn(undressed(answer));
+				choices = asks.choices;
+				said = shown(asks.text) || (got?.wishes.length ? 'Te lo dejé propuesto en «Hoy».' : 'No tengo nada que añadir.');
 				if (lost) said += `\n\n(${lost === 1 ? 'Una de sus propuestas no se pudo registrar' : `${lost} de sus propuestas no se pudieron registrar`}: nombra a alguien que no está en el CRM ni entre tus chats recientes, o algo que no existe o ya estaba.)`;
 			} catch (wrong) {
 				said = `No pude contestar. ${wrong instanceof Error ? wrong.message : ''}`.trim();
@@ -1416,8 +1493,10 @@ class Crm {
 				this.typing = undefined;
 			}
 			const now = this.data.rooms?.find((other) => other.id === id);
-			if (!now) return;
-			now.said.push({ id: fresh(), at: Date.now(), by: one, text: said, ...(spoken && { spoken }), ...(rule && { rule }), ...(screen && { screen }), ...(failed && { failed }) });
+			if (!now || (follow && failed)) return;
+			// Si otra pestaña también lo esperaba, puede haberlo dejado ya.
+			if (its && now.said.some((line) => line.id === its)) continue;
+			now.said.push({ id: its ?? fresh(), at: Date.now(), by: one, text: said, ...(choices && { choices }), ...(spoken && { spoken }), ...(rule && { rule }), ...(screen && { screen }), ...(failed && { failed }) });
 			now.unread = (now.unread ?? 0) + 1;
 			if (now.name) for (const { ref } of mentionsIn(said)) if (ref !== one && now.bots.includes(ref) && !turns.slice(at + 1).includes(ref)) turns.push(ref);
 		}

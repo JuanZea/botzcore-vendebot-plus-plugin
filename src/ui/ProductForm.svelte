@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { ago, Button, ConfirmButton, Modal, Segments, TextField, ToggleRow } from '@botzcore/ui';
+	import { ago, Button, ConfirmButton, Modal, Segments, TextArea, TextField, TextInput, ToggleRow } from '@botzcore/ui';
 	import EyeOff from '@lucide/svelte/icons/eye-off';
 	import ImagePlus from '@lucide/svelte/icons/image-plus';
 	import Trash from '@lucide/svelte/icons/trash-2';
@@ -86,20 +86,20 @@
 			{/if}
 		</ul>
 		{#if trouble}<p class="late" role="alert" {@attach shown}>{trouble}</p>{/if}
-		<TextField label="Nombre" problem={tried ? wrong.name : undefined}><input class="settings-input" bind:this={first} bind:value={name} maxlength="80" autocomplete="off" aria-invalid={tried && !!wrong.name} /></TextField>
+		<TextInput label="Nombre" problem={tried ? wrong.name : undefined} bind:element={first} bind:value={name} maxlength={80} autocomplete="off" aria-invalid={tried && !!wrong.name} />
 		<div class="pair">
-			<TextField label="{crm.trade.value === 'suscripcion' ? 'Precio al mes, en pesos' : 'Precio en pesos'}" hint={worth ? money(worth) : undefined} problem={tried ? wrong.price : undefined}><input class="settings-input figures" bind:value={price} inputmode="numeric" maxlength="16" aria-invalid={tried && !!wrong.price} /></TextField>
-			<TextField label="Categoría"><input class="settings-input" bind:value={group} maxlength="40" list="categorias" autocomplete="off" placeholder={crm.trade.catalog.group} /></TextField>
+			<TextInput label="{crm.trade.value === 'suscripcion' ? 'Precio al mes, en pesos' : 'Precio en pesos'}" hint={worth ? money(worth) : undefined} problem={tried ? wrong.price : undefined} class="figures" bind:value={price} inputmode="numeric" maxlength={16} aria-invalid={tried && !!wrong.price} />
+			<TextInput label="Categoría" bind:value={group} maxlength={40} list="categorias" autocomplete="off" placeholder={crm.trade.catalog.group} />
 		</div>
 		<datalist id="categorias">{#each crm.groups as one (one)}<option value={one}></option>{/each}</datalist>
-		{#if crm.trade.value === 'citas'}<TextField label="Cuánto dura, en minutos"><input class="settings-input figures" bind:value={minutes} inputmode="numeric" maxlength="3" placeholder="30" /></TextField>{/if}
+		{#if crm.trade.value === 'citas'}<TextInput label="Cuánto dura, en minutos" class="figures" bind:value={minutes} inputmode="numeric" maxlength={3} placeholder="30" />{/if}
 		{#if crm.trade.stock}<TextField label="Disponibilidad" group problem={tried ? wrong.stock : undefined}>
 			<div class="stock">
 				<Segments bind:value={kept} options={[{ value: 'hay', label: 'Con existencias' }, { value: 'encargo', label: 'Por encargo' }]} label="Disponibilidad" />
-				{#if kept === 'hay'}<input class="settings-input figures" aria-label="Cuántas hay" bind:value={stock} inputmode="numeric" maxlength="6" placeholder="0" />{/if}
+				{#if kept === 'hay'}<TextInput label="Cuántas hay" inline class="figures" bind:value={stock} inputmode="numeric" maxlength={6} placeholder="0" />{/if}
 			</div>
 		</TextField>{/if}
-		<TextField label="Descripción"><textarea class="settings-input" rows="3" maxlength="1500" bind:value={about} placeholder="Lo que un cliente pregunta antes de decidirse"></textarea></TextField>
+		<TextArea grow label="Descripción" rows={3} maxlength={1500} bind:value={about} placeholder="Lo que un cliente pregunta antes de decidirse" />
 		<ul class="settings-picks">
 			<ToggleRow name="No ofrecerlo" bind:checked={hidden} aside="Sigue aquí, pero los bots no hablan de él.">{#snippet face()}<EyeOff size={16} strokeWidth={1.75} />{/snippet}</ToggleRow>
 		</ul>
@@ -206,13 +206,9 @@
 		align-items: center;
 		gap: 0.5rem;
 
-		& > input {
+		& > :global(input) {
 			width: 6rem;
 		}
-	}
-	textarea {
-		field-sizing: content;
-		resize: none;
 	}
 	.away {
 		margin-right: auto;

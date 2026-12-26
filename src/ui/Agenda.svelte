@@ -82,7 +82,7 @@
 		{#if did.length}<Progress done={did.length} all={did.length + crm.soon.length} />{/if}
 	</header>
 	<form onsubmit={add}>
-		<label class="new"><Plus size={18} strokeWidth={2} /><input aria-label="Tarea nueva" placeholder="Añadir una tarea" maxlength="140" autocomplete="off" bind:value={text} /></label>
+		<label class="new"><Plus size={18} strokeWidth={2} /><input aria-label="Tarea nueva" placeholder="Añadir una tarea" maxlength={140} autocomplete="off" bind:value={text} /></label>
 		{#if text.trim()}
 			<div class="how" transition:slide={eased(200)}>
 				<input class="settings-input" type="date" aria-label="Para cuándo" bind:value={day} />

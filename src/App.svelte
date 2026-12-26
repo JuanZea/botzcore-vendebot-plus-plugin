@@ -2,7 +2,7 @@
 	import { afterNavigate, goto, onNavigate } from '$app/navigation';
 	import { onMount, untrack, type Component } from 'svelte';
 	import { page } from '$app/state';
-	import { Bar, ThemeToggle, Ways } from '@botzcore/ui';
+	import { Bar, ThemeToggle, ToolButton, Ways } from '@botzcore/ui';
 	import { rememberPress, scrollbars } from '@botzcore/ui/look';
 	import LogOut from '@lucide/svelte/icons/log-out';
 	import PanelLeft from '@lucide/svelte/icons/panel-left';
@@ -277,16 +277,14 @@
 <Bar>
 	{#snippet start()}
 		{#if inside}
-		<button type="button" class="tool" aria-label={shell.dock ? 'Cerrar el lateral' : 'Abrir el lateral'} title={shell.dock ? 'Cerrar el lateral' : 'Abrir el lateral'} aria-expanded={shell.dock} aria-controls="lateral" onclick={() => (shell.dock = !shell.dock)}>
-			<PanelLeft size={16} strokeWidth={1.75} />
-		</button>
+		<ToolButton label={shell.dock ? 'Cerrar el lateral' : 'Abrir el lateral'} icon={PanelLeft} aria-expanded={shell.dock} aria-controls="lateral" onclick={() => (shell.dock = !shell.dock)} />
 		<Ways />
 		{/if}
 	{/snippet}
 	{#snippet end()}
 		{#if inside}<PlaceMenu />{/if}
 		<div class="bar-actions">
-		{#if inside}<button type="button" class="tool" aria-label="Buscar" title="Buscar (Ctrl K)" aria-keyshortcuts="Control+K" onclick={() => (shell.searching = true)}><Search size={16} strokeWidth={1.75} /></button>{/if}
+		{#if inside}<ToolButton label="Buscar" icon={Search} title="Buscar (Ctrl K)" aria-keyshortcuts="Control+K" onclick={() => (shell.searching = true)} />{/if}
 		<ThemeToggle />
 		<a class="tool" href={botzcore() ?? '/'} aria-label="Ir a botzcore" title="Ir a botzcore"><LogOut size={16} strokeWidth={1.75} /></a>
 		</div>

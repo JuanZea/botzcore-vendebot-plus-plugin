@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { ToolButton } from '@botzcore/ui';
 	import { firstOf } from '../crm/said';
 	import { at } from '../shell/route.svelte';
 	import X from '@lucide/svelte/icons/x';
@@ -26,7 +27,7 @@
 	<div class="about">
 		{@render card()}
 		{#each about.said as one (one.id)}
-			<span class="kept">{@render line(one)}<button type="button" class="tool" aria-label="No incluir este mensaje" title="No incluir" onclick={() => onremove(one.id)}><X size={15} strokeWidth={2} /></button></span>
+			<span class="kept">{@render line(one)}<ToolButton label="No incluir este mensaje" icon={X} title="No incluir" onclick={() => onremove(one.id)} /></span>
 		{/each}
 	</div>
 {:else}

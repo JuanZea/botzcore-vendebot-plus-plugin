@@ -101,6 +101,7 @@ function wish(one: Loose): Wish | undefined {
 
 const block = /```crm\s*\n?([\s\S]*?)(?:```|$)/g;
 /** Lo que dijo, sin sus bloques. */
+export const undressed = (text: string): string => text.replace(block, '');
 export const spoken = (text: string): string => text.replace(block, '').replace(/^[ \t]*<!--botz:[\w:-]+-->[ \t]*$/gm, '').replace(/\n{3,}/g, '\n\n').trim();
 /** Si termina pidiendo que se le active su pantalla: así lo dicen los bots de botzcore, y solo la persona se la da. */
 export const wantsScreen = (text: string): boolean => /(^|\n)[ \t]*<!--botz:desktop-->\s*$/.test(text.replace(block, ''));

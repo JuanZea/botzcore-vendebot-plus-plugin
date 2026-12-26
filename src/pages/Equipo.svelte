@@ -1,8 +1,9 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { at } from '../shell/route.svelte';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
-	import { ago, Blank, Button, Segments, Select } from '@botzcore/ui';
+	import { ago, Blank, Button, Segments, Select, ToolButton } from '@botzcore/ui';
 	import { eased } from '@botzcore/ui/look';
 	import ChevronLeft from '@lucide/svelte/icons/chevron-left';
 	import Maximize from '@lucide/svelte/icons/maximize-2';
@@ -44,6 +45,9 @@
 	});
 	const see = (id?: string) => goto(`/equipo?con=${open?.id}${id ? `&ver=${id}` : ''}`, { reset: false });
 
+	// Alguno pudo quedarse esperando una respuesta desde la última vez: se ve ya en la lista.
+	$effect(() => untrack(() => crm.rooms.filter((one) => one.said.length).slice(0, 12).forEach((one) => crm.wake(one.id))));
+
 	let editing = $state(false);
 
 	let view = $state<'chats' | 'llamadas'>('chats');
@@ -78,14 +82,14 @@
 									<Faces {room} size={48} />
 									<span class="what"><span class="top"><span class="name cut">{titleOf(room)}</span></span><span class="under"><span class="last cut">Duró {clock(one.call!)}. {moment(one.at)}</span></span></span>
 								</a>
-								<button type="button" class="tool" aria-label="Llamar a {titleOf(room)}" title="Llamar" onclick={() => ring(room.id)}><Phone size={18} strokeWidth={1.75} /></button>
+								<ToolButton label="Llamar a {titleOf(room)}" title="Llamar" onclick={() => ring(room.id)}><Phone size={18} strokeWidth={1.75} /></ToolButton>
 							</li>
 						{/each}
 						<li class="whom quiet">{calls.length ? 'Llamar a' : 'Aún no has llamado a nadie. Elige con quién hablar.'}</li>
 						{#each crm.rooms as room (room.id)}
 							<li class="was">
 								<a href={at(`/equipo?con=${room.id}`)}><Faces {room} size={40} /><span class="what"><span class="top"><span class="name cut">{titleOf(room)}</span></span><span class="under"><span class="last cut">{room.name ? new Intl.ListFormat('es').format(room.bots.map(crm.nameOf)) : crm.bot(room.id)?.does}</span></span></span></a>
-								<button type="button" class="tool" aria-label="Llamar a {titleOf(room)}" title="Llamar" onclick={() => ring(room.id)}><Phone size={18} strokeWidth={1.75} /></button>
+								<ToolButton label="Llamar a {titleOf(room)}" title="Llamar" onclick={() => ring(room.id)}><Phone size={18} strokeWidth={1.75} /></ToolButton>
 							</li>
 						{/each}
 					</ul>
@@ -93,14 +97,14 @@
 				<ul>
 					{#each crm.rooms as room (room.id)}
 						{@const last = room.said.at(-1)}
-						{@const now = crm.typing?.room === room.id ? crm.typing : undefined}
+						{@const now = crm.typing?.room === room.id ? crm.typing : crm.asksIn(room.id)}
 						<li>
 							<a href={at(`/equipo?con=${room.id}`)} class={{ current: open?.id === room.id, unread: room.unread }} aria-current={open?.id === room.id ? 'true' : undefined}>
 								<Faces {room} size={48} />
 								<span class="what">
 									<span class="top"><span class="name cut">{titleOf(room)}</span>{#if last}<time datetime={new Date(last.at).toISOString()}>{ago(last.at, Date.now()).replace('hace ', '')}</time>{/if}</span>
 									<span class="under">
-										<span class="last cut">{now ? `${crm.nameOf(now.bot)}: ${now.words}…` : last ? `${room.name || last.by === 'yo' ? `${crm.nameOf(last.by)}: ` : ''}${lineOf(last)}` : crm.bot(room.id)?.does || 'Sin mensajes'}</span>
+										<span class="last cut">{now ? `${crm.nameOf(now.bot)}: ${now.words}${now.mood === 'waiting' ? '' : '…'}` : last ? `${room.name || last.by === 'yo' ? `${crm.nameOf(last.by)}: ` : ''}${lineOf(last)}` : crm.bot(room.id)?.does || 'Sin mensajes'}</span>
 										{#if room.unread}<span class="many figures" title="Sin leer">{room.unread}</span>{/if}
 									</span>
 								</span>
@@ -124,7 +128,7 @@
 								{:else}<h2 class="part-title cut">Lo que ve {screen!.name}</h2>{/if}
 								<span class="gap"></span>
 								<a class="tool" href={at(`/bots/navegador?bot=${screen!.id}&en=${crm.screenOf(screen!.id)?.channel ?? ''}`)} aria-label="Abrirlo entero, con sus ajustes" title="Abrirlo entero, con sus ajustes"><Maximize size={16} strokeWidth={1.75} /></a>
-								{#if beside}<button type="button" class="tool" aria-label="Cerrar" title="Cerrar" onclick={() => see()}><X size={17} strokeWidth={1.75} /></button>{/if}
+								{#if beside}<ToolButton label="Cerrar" icon={X} onclick={() => see()} />{/if}
 							{/snippet}
 						</Browser>
 					</div></div>
@@ -151,7 +155,7 @@
 			flex: 1;
 			min-width: 0;
 		}
-		& > .tool {
+		& > :global(.tool) {
 			flex: none;
 			width: 2.5rem;
 			height: 2.5rem;

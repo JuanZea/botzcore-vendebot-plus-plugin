@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { Menu, Portal } from '@ark-ui/svelte';
-	import { Button, Modal, TextField } from '@botzcore/ui';
+	import { Button, Modal, TextInput } from '@botzcore/ui';
 	import Check from '@lucide/svelte/icons/check';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import Plus from '@lucide/svelte/icons/plus';
@@ -98,9 +98,7 @@
 
 <Modal open={making} title="Nuevo negocio" said="Tendrá sus propios contactos, ventas y bots." width="27rem" onclose={() => (making = false)} initialFocusEl={() => field ?? null}>
 	<form id="nuevo-negocio" onsubmit={make} novalidate>
-		<TextField label="Nombre" problem={(tried && wrong) || trouble || undefined}>
-			<input class="settings-input" bind:this={field} bind:value={name} maxlength="60" autocomplete="off" aria-invalid={tried && !!wrong} />
-		</TextField>
+		<TextInput label="Nombre" problem={(tried && wrong) || trouble || undefined} bind:element={field} bind:value={name} maxlength={60} autocomplete="off" aria-invalid={tried && !!wrong} />
 		<fieldset>
 			<legend class="menu-label">A qué se dedica</legend>
 			{#each trades as one (one.value)}

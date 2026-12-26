@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { at as way } from '../shell/route.svelte';
 	import { goto } from '$app/navigation';
-	import { botMention, Button, Input, mentionPartsOf, Presence } from '@botzcore/ui';
+	import { botMention, Button, Input, mentionPartsOf, Presence, ToolButton } from '@botzcore/ui';
 	import AppWindow from '@lucide/svelte/icons/app-window';
 	import Check from '@lucide/svelte/icons/check';
 	import ChevronLeft from '@lucide/svelte/icons/chevron-left';
@@ -28,6 +28,7 @@
 	import Buddies from './Buddies.svelte';
 	import Face from './Face.svelte';
 	import Faces from './Faces.svelte';
+	import Choices from './Choices.svelte';
 	import HoldNote from './HoldNote.svelte';
 	import Voice from './Voice.svelte';
 	import { lending } from './lending';
@@ -44,7 +45,17 @@
 	const calling = $derived(call.room === room.id);
 	const title = $derived(titleOf(room));
 	const others = $derived(room.bots.filter((id) => id !== room.id).map(crm.nameOf));
-	const typing = $derived(crm.typing?.room === room.id ? crm.typing : undefined);
+	const typing = $derived(crm.typing?.room === room.id ? crm.typing : crm.asksIn(room.id));
+	/** Si uno preguntó algo y espera: lo que se escriba es la respuesta. */
+	const asked = $derived(crm.askedIn(room.id));
+	const answerable = $derived(asked ? asked.id : typing ? undefined : room.said.at(-1)?.id);
+	$effect(() => {
+		void room.id;
+		untrack(() => crm.wake(room.id));
+	});
+	$effect(() => {
+		if (asked) untrack(() => crm.heed(room.id));
+	});
 	/** Quién fue el último que hizo algo: al acabar, lo que lo cuenta aún se está quitando. */
 	let was: typeof typing;
 	const doing = $derived((was = typing ?? was));
@@ -193,6 +204,7 @@
 										{#if one.about}<About about={one.about} />{/if}
 										{#each one.media ?? [] as it, nth (nth)}{#if it.kind === 'audio'}<Voice audio={it} face={{ who: one.by }} />{/if}{/each}
 										<div class="words">{#if one.by !== 'yo'}<BotWords text={one.text} />{:else}{#each mentionPartsOf(one.text) as part, index (index)}{#if part.mention}<a class="named" href={way(`/equipo?con=${part.mention.ref}`)}>@{crm.bot(part.mention.ref)?.name ?? part.mention.name}</a>{:else}{part.text}{/if}{/each}{/if}<span class="meta figures">{#if one.spoken}<span role="img" aria-label="Dicho en una llamada" title="Dicho en una llamada"><AudioLines size={13} strokeWidth={2} /></span>{/if}<time datetime={new Date(one.at).toISOString()}>{hour(one.at)}</time></span></div>
+										{#if one.choices}<Choices choices={one.choices} open={one.id === answerable} onpick={(text) => crm.ask(room.id, text)} />{/if}
 										{#if one.screen && one.id === room.said.at(-1)?.id}
 											<div class="rule">
 												<p>{lending(crm.nameOf(one.by))}</p>
@@ -211,7 +223,7 @@
 											</div>
 										{/if}
 										<div class="acts">
-											<button type="button" class="tool" aria-haspopup="menu" aria-label="Opciones del mensaje" title="Opciones del mensaje" onclick={menuHere}><EllipsisVertical size={15} strokeWidth={2} /></button>
+											<ToolButton label="Opciones del mensaje" icon={EllipsisVertical} aria-haspopup="menu" onclick={menuHere} />
 										</div>
 									</div>
 								</div>
@@ -222,7 +234,7 @@
 				{:else}
 					<p class="day none">{room.name ? `Cuéntales qué hay que resolver. Contestan todos, o solo a quien nombres con @.` : `Pregúntale o pídele algo a ${title}. Con @ llamas a otro bot.`}</p>
 				{/each}
-				{#if typing && room.bots.length > 1}<p class="day typing" role="status"><Face who={doing!.bot} size={20} live />{crm.nameOf(doing!.bot)}: {doing!.words}…</p>{/if}
+				{#if typing && room.bots.length > 1}<p class="day typing" role="status"><Face who={doing!.bot} size={20} live />{crm.nameOf(doing!.bot)}: {doing!.words}{asked ? '' : '…'}</p>{/if}
 			</div>
 		</div>
 			{/snippet}
@@ -233,7 +245,7 @@
 			<footer>
 			<Buddies {room} {presence} />
 			<div class="chat-entry">
-			<Input bind:this={input} {presence} bind:text bind:field bind:caret busy={false} onkey={(event) => menu?.key(event) ?? false} faces={(id) => crm.bot(id)} {face} onsend={send} placeholder={room.name ? 'Escríbele al grupo, o a uno con @…' : `Escríbele a ${title}, o llama a otro con @…`} />
+			<Input bind:this={input} {presence} bind:text bind:field bind:caret busy={false} onkey={(event) => menu?.key(event) ?? false} faces={(id) => crm.bot(id)} {face} onsend={send} placeholder={asked ? `Contéstale a ${crm.nameOf(asked.bot)}…` : room.name ? 'Escríbele al grupo, o a uno con @…' : `Escríbele a ${title}, o llama a otro con @…`} />
 			<HoldNote empty={!text.trim()} hearer="bot" onnote={(media) => crm.ask(room.id, '', false, undefined, [media])} />
 			</div>
 			</footer>

@@ -26,7 +26,7 @@
 	/** A quién se le ve la cara: al que habla; si no, al primero, y cuántos más hay. */
 	const face = $derived(bots.find((one) => one.id === call.speaking) ?? bots[0]);
 	const live = $derived(!!call.room && call.phase === 'live');
-	const thinking = $derived(live && crm.typing?.room === call.room ? crm.typing : undefined);
+	const thinking = $derived(live && crm.typing?.room === call.room && crm.typing?.mood !== 'waiting' ? crm.typing : undefined);
 	const said = $derived(call.speaking ? room?.said.findLast((one) => one.by === call.speaking && one.text) : undefined);
 	const caption = $derived(call.draft || (said ? simple(said.text) : ''));
 	const telling = $derived(

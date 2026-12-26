@@ -1,3 +1,4 @@
+import { alone, pendingIn, saidIn, trailOf, type Report, type Trail } from './asked';
 import { pause } from '../crm/pace';
 import { looksOwed, type AccountPasskey, type AccountSession } from '@botzcore/ui';
 import { untrack } from 'svelte';
@@ -15,7 +16,8 @@ type Session = { id: string; bot: string; name: string | null; created: number; 
 type Told =
 	| { tell: 'sessions'; bot: string; sessions: Session[] }
 	| { tell: 'begun'; session: Session }
-	| { tell: 'chat'; bot: string; session: string; spoken: Spoken[]; replying: string | null }
+	| { tell: 'chat'; bot: string; session: string; spoken: Spoken[]; replying: string | null; activities?: Record<string, Report>; live_activity?: Report | null }
+	| { tell: 'mind.report'; bot: string; session: string; report: Report }
 	| { tell: 'said'; bot: string; session: string; spoken: Spoken }
 	| { tell: 'replying'; bot: string; session: string; text: string }
 	| { tell: 'replied'; bot: string; session: string; why: string | null };
@@ -93,7 +95,8 @@ export type Environments = { in: string; own: Made[]; joined: Joined[] };
  * equipo (`unasked`), buscando el motor (`reaching`), dentro (`open`) o sin alcanzarlo (`away`).
  */
 export type Standing = 'starting' | 'out' | 'unasked' | 'reaching' | 'open' | 'away';
-export type Talk = { bot: string; session: string; name: string | null; created: number; machine?: string | null; spoken: Spoken[]; read: boolean; /** Lo que va contestando, mientras contesta. */ replying?: string };
+type Said = ReturnType<typeof saidIn>[number];
+export type Talk = { bot: string; session: string; name: string | null; created: number; machine?: string | null; spoken: Spoken[]; read: boolean; /** Lo que va contestando, mientras contesta. */ replying?: string; /** Lo que preguntó a mitad de cada respuesta, y lo que se le contestó. */ trail?: Trail; /** Por qué se quedó sin respuesta lo último, si pasó. */ why?: string };
 
 /** Un valor del que Svelte oye cada cambio, también por dentro. */
 function watched<T extends object>(value: T): T {
@@ -119,6 +122,14 @@ export function words(why: string): string {
 			return 'El motor de botzcore no contesta ahora.';
 		case 'busy':
 			return 'El bot está con otra cosa: espera a que termine.';
+		case 'updating':
+			return 'botzcore se está actualizando. Inténtalo en un momento.';
+		case 'provideroffline':
+			return 'No se pudo conectar con el proveedor de IA. Revisa tu internet e inténtalo de nuevo.';
+		case 'moving':
+			return 'La máquina de este bot está cambiando. Inténtalo en un momento.';
+		case 'preparing':
+			return 'La máquina de este bot se está preparando. Inténtalo en un momento.';
 		case 'unsaid':
 			return 'Eso es demasiado largo para decirlo de una vez.';
 		case 'missing':
@@ -263,13 +274,21 @@ class Heart {
 			case 'chat': {
 				const at = key(told.bot, told.session);
 				const talk = this.#talks.get(at);
-				if (talk) Object.assign(talk, { spoken: told.spoken.map(said), read: true, replying: told.replying ?? undefined });
+				if (talk) Object.assign(talk, { spoken: told.spoken.map(said), read: true, replying: told.replying ?? undefined, trail: trailOf(told.activities, told.live_activity), why: told.activities?.[told.spoken.at(-1)?.id ?? '']?.failure ?? undefined });
+				this.#asks(talk);
 				if (told.replying === null && talk?.spoken.at(-1)?.by === 'bot') this.#settle(at);
 				break;
 			}
 			case 'said': {
 				const talk = this.#talks.get(key(told.bot, told.session));
 				if (talk && !talk.spoken.some(({ id }) => id === told.spoken.id)) talk.spoken.push(said(told.spoken));
+				break;
+			}
+			case 'mind.report': {
+				const talk = this.#talks.get(key(told.bot, told.session));
+				if (!talk || !told.report.dialogue?.entries.length) break;
+				talk.trail = { ...talk.trail, ...trailOf(undefined, told.report) };
+				this.#asks(talk);
 				break;
 			}
 			case 'replying': {
@@ -285,6 +304,28 @@ class Heart {
 				setTimeout(() => this.#settle(at, told.why ?? undefined, true), 60);
 			}
 		}
+	}
+	/** A qué preguntas se contestó ya desde aquí que no hay nadie. */
+	readonly #alone = new Set<string>();
+	/** Si pregunta algo donde no hay nadie que le conteste (lo que hace con los clientes o a su hora), que siga con lo que sabe. */
+	#asks(talk?: Talk) {
+		const open = pendingIn(talk);
+		if (!open || (talk!.name !== desk && talk!.name !== planned) || this.#alone.has(open.id)) return;
+		this.#alone.add(open.id);
+		void this.guide(talk!.bot, talk!.name, alone, open).catch(() => undefined);
+	}
+	/** Lo que pregunta un bot en la conversación de ese nombre: no sigue hasta que se le conteste. */
+	askedIn = (bot: string, name: string): Said | undefined => {
+		const talk = this.talkOf(bot, name);
+		const open = pendingIn(talk);
+		return open && saidIn(Object.values(talk!.trail!).find((one) => one.turn === open.turn), 0).find((one) => one.id === open.id);
+	};
+	/** Le contesta a lo que preguntó, y sigue con lo que estaba. */
+	async guide(bot: string, name: string, text: string, open = pendingIn(this.talkOf(bot, name))) {
+		const talk = this.talkOf(bot, name);
+		if (!talk || !open || this.engine?.link !== 'open') throw new Error(words('away'));
+		const refused = await this.engine.ask({ ask: 'chat.guide', bot, session: talk.session, turn: open.turn, question: open.id, text });
+		if (refused) throw new Error(refused === 'busy' ? 'Esa pregunta ya se respondió, o ya no la espera.' : words(refused));
 	}
 	#settle(at: string, why?: string, over = false) {
 		const waiting = this.#waiting.get(at);
@@ -374,23 +415,24 @@ class Heart {
 	/** Lo que cada conversación tiene por delante: un turno detrás de otro. */
 	readonly #queue = new Map<string, Promise<unknown>>();
 	/** Le dice algo a un bot en la conversación de ese nombre, y espera a que termine. Lo que contestó. */
-	turn(bot: string, name: string, text: string, how: { files?: File[]; most?: number; /** Es para que conteste a lo último que se le dijo, que no pudo. */ again?: boolean } = {}): Promise<string> {
+	turn(bot: string, name: string, text: string, how: { files?: File[]; most?: number; /** Es para que conteste a lo último que se le dijo, que no pudo. */ again?: boolean; /** Ya está contestando: solo se espera a que termine. */ follow?: boolean } = {}): Promise<string> {
 		const at = key(bot, name);
 		const turn = (this.#queue.get(at) ?? Promise.resolve()).catch(() => undefined).then(() => this.#turn(bot, name, text, how));
 		this.#queue.set(at, turn);
 		void turn.catch(() => undefined).finally(() => this.#queue.get(at) === turn && this.#queue.delete(at));
 		return turn;
 	}
-	async #turn(bot: string, name: string, text: string, { files = [], most = 20 * 60_000, again = false }: { files?: File[]; most?: number; again?: boolean }): Promise<string> {
+	async #turn(bot: string, name: string, text: string, { files = [], most = 20 * 60_000, again = false, follow = false }: { files?: File[]; most?: number; again?: boolean; follow?: boolean }): Promise<string> {
 		const engine = this.engine;
 		if (!engine || engine.link !== 'open') throw new Error(words('away'));
 		const session = await this.session(bot, name);
 		const at = key(bot, session);
 		// Si aún contesta algo de antes (de otra pestaña, o de antes de recargar), se le deja acabar.
-		for (let waited = 0; this.#talks.get(at)?.replying !== undefined; waited += 500) {
+		for (let waited = 0; !follow && this.#talks.get(at)?.replying !== undefined; waited += 500) {
 			if (waited > 5 * 60_000) throw new Error(words('busy'));
 			await pause(500);
 		}
+		if (follow && this.#talks.get(at)?.replying === undefined) return this.lately(bot, name)?.text ?? '';
 		const attached: Attached[] = [];
 		const began = Date.now();
 		// botzcore vuelve a contestar a lo que quedó sin respuesta, sin decirlo otra vez. Si ya no es lo último, no lo hace, y se dice de nuevo.
@@ -402,13 +444,17 @@ class Heart {
 			const from: number = this.#talks.get(at)?.spoken.at(-1)?.at ?? 0;
 			let over: ReturnType<typeof setTimeout> | undefined;
 			const answer = new Promise<string>((done, fail) => {
-				over = setTimeout(() => {
+				const late = () => {
+					// Lo que tarda la persona en contestarle no cuenta.
+					if (pendingIn(this.#talks.get(at))) return void (over = setTimeout(late, 60_000));
 					this.#waiting.delete(at);
 					fail(new Unsure('El bot tardó demasiado en contestar.'));
-				}, most);
+				};
+				over = setTimeout(late, most);
 				this.#waiting.set(at, { from: from + 1, done: (said) => (clearTimeout(over), done(said)), fail: (why) => (clearTimeout(over), fail(why)) });
 			});
 			answer.catch(() => undefined);
+			if (follow) return answer;
 			const refused = await engine.ask(question ? { ask: 'chat.retry', bot, session, question } : { ask: 'chat.say', bot, session, text, ...(attached.length && { files: attached }) });
 			if (!refused) return answer;
 			clearTimeout(over);
@@ -454,6 +500,22 @@ class Heart {
 	/** Si el negocio es de quien está aquí, y no uno al que la invitaron. */
 	get owns(): boolean {
 		return !this.places || !this.places.joined.some((one) => one.id === this.places!.in);
+	}
+	/** Lo último que se le dijo, si se quedó sin respuesta, y por qué si se sabe. */
+	lost = (bot: string, name: string): { id: string; why?: string } | undefined => {
+		const talk = this.talkOf(bot, name);
+		const one = talk?.spoken.at(-1);
+		return talk?.read && talk.replying === undefined && one?.by === 'person' ? { id: one.id, why: talk.why && words(talk.why) } : undefined;
+	};
+	/** Lo último que dijo el bot en la conversación de ese nombre, si no se le ha dicho nada después. */
+	lately = (bot: string, name: string): Spoken | undefined => {
+		const one = this.talkOf(bot, name)?.spoken.at(-1);
+		return one?.by === 'bot' ? one : undefined;
+	};
+	/** Trae la conversación de ese nombre, si la hay y aún no se había mirado. */
+	async peek(bot: string, name: string): Promise<void> {
+		for (let tries = 0; !this.#listed.has(bot) && tries < 100; tries++) await pause(150);
+		await this.spokenIn(bot, name);
 	}
 	/** Lo dicho en la conversación de ese nombre, o nada si no la hay. */
 	async spokenIn(bot: string, name: string): Promise<Spoken[] | undefined> {

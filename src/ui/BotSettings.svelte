@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { at } from '../shell/route.svelte';
 	import { Tabs } from '@ark-ui/svelte';
-	import { Avatar, AvatarEditor, Button, ConfirmButton, Segments, Select, seedOf, SettingsDialog, TextField, ToggleRow } from '@botzcore/ui';
+	import { Avatar, AvatarEditor, Button, ConfirmButton, seedOf, Segments, Select, SettingsDialog, TextArea, TextField, TextInput, ToggleRow } from '@botzcore/ui';
 	import AppWindow from '@lucide/svelte/icons/app-window';
 	import Team from '@lucide/svelte/icons/bot-message-square';
 	import CalendarClock from '@lucide/svelte/icons/calendar-clock';
@@ -77,12 +77,8 @@
 			{#key one.id}
 				<Tabs.Content value="perfil" class="settings-pane">
 					<div class="parts">
-						<TextField label="Nombre" problem={wrong}>
-							<input class="settings-input" bind:value={name} maxlength={nameLength} autocomplete="off" spellcheck="false" aria-invalid={!!wrong} onchange={rename} />
-						</TextField>
-						<TextField label="A qué se dedica" hint="Es su descripción en botzcore: también les dice a los demás bots cuándo consultarle.">
-							<textarea class="settings-input" bind:value={one.does} rows="2" maxlength="600" autocomplete="off" placeholder="Por ejemplo, atiende los chats"></textarea>
-						</TextField>
+						<TextInput label="Nombre" problem={wrong} bind:value={name} maxlength={nameLength} autocomplete="off" spellcheck="false" aria-invalid={!!wrong} onchange={rename} />
+						<TextArea label="A qué se dedica" hint="Es su descripción en botzcore: también les dice a los demás bots cuándo consultarle." bind:value={one.does} rows={2} maxlength={600} autocomplete="off" placeholder="Por ejemplo, atiende los chats" />
 						<TextField label="Área" group hint="Solo ordena: puede hablar y hacer grupo con los de cualquier otra."><Select bind:value={() => areaOf(one), (area) => (one.area = area)} options={[...areas]} label="Área" /></TextField>
 						<VoicePick bot={one} />
 						<div class="reach">

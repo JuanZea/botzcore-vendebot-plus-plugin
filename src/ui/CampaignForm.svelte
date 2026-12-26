@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Button, Modal, Select, TextField } from '@botzcore/ui';
+	import { Button, DateTimeField, Modal, Select, TextArea, TextField, TextInput } from '@botzcore/ui';
 	import { untrack } from 'svelte';
 	import { crm } from '../crm/crm.svelte';
 	import { money } from '../crm/said';
@@ -52,15 +52,15 @@
 
 <Modal open={!!shell.campaigning} title={editing ? 'Editar campaña' : 'Nueva campaña'} width="30rem" onclose={shut} initialFocusEl={() => (editing ? null : (first ?? null))}>
 	<form id="campana" onsubmit={done} novalidate>
-		<TextField label="Nombre" problem={tried ? wrong.name : undefined}><input class="settings-input" bind:this={first} bind:value={name} maxlength="80" autocomplete="off" aria-invalid={tried && !!wrong.name} /></TextField>
-		<TextField label="Qué busca"><textarea class="settings-input" rows="2" maxlength="300" bind:value={goal} placeholder="Por ejemplo, que los cafés cambien sus sillas antes de enero"></textarea></TextField>
+		<TextInput label="Nombre" problem={tried ? wrong.name : undefined} bind:element={first} bind:value={name} maxlength={80} autocomplete="off" aria-invalid={tried && !!wrong.name} />
+		<TextArea grow label="Qué busca" rows={2} maxlength={300} bind:value={goal} placeholder="Por ejemplo, que los cafés cambien sus sillas antes de enero" />
 		<div class="pair">
 			<TextField label="Qué se vende" group><Select bind:value={product} options={[{ value: '', label: 'Ninguno en concreto' }, ...(crm.data.products ?? []).map((one) => ({ value: one.id, label: one.name }))]} label="Producto" /></TextField>
 			<TextField label="Quién la lleva" group><Select bind:value={owner} options={[...bots.map((one) => ({ value: one.id, label: one.name })), { value: 'yo', label: 'Tú' }]} label="Quién la lleva" /></TextField>
-			<TextField label="Empieza"><input class="settings-input" type="date" bind:value={from} /></TextField>
-			<TextField label="Termina (opcional)" problem={tried ? wrong.until : undefined}><input class="settings-input" type="date" bind:value={until} /></TextField>
-			<TextField label="Presupuesto (opcional)" hint={much(budget) ? money(much(budget)!) : undefined}><input class="settings-input figures" inputmode="numeric" maxlength="16" bind:value={budget} /></TextField>
-			{#if !editing || !crm.ads.some((one) => one.campaign === editing.id)}<TextField label="Gastado hasta hoy" hint={much(spent) ? money(much(spent)!) : undefined}><input class="settings-input figures" inputmode="numeric" maxlength="16" bind:value={spent} /></TextField>{/if}
+			<DateTimeField label="Empieza" type="date" bind:value={from} />
+			<DateTimeField label="Termina (opcional)" problem={tried ? wrong.until : undefined} type="date" bind:value={until} />
+			<TextInput label="Presupuesto (opcional)" hint={much(budget) ? money(much(budget)!) : undefined} class="figures" inputmode="numeric" maxlength={16} bind:value={budget} />
+			{#if !editing || !crm.ads.some((one) => one.campaign === editing.id)}<TextInput label="Gastado hasta hoy" hint={much(spent) ? money(much(spent)!) : undefined} class="figures" inputmode="numeric" maxlength={16} bind:value={spent} />{/if}
 		</div>
 	</form>
 	{#snippet ends()}
@@ -73,10 +73,6 @@
 	form {
 		display: grid;
 		gap: 0.875rem;
-	}
-	textarea {
-		field-sizing: content;
-		resize: none;
 	}
 	.pair {
 		display: grid;

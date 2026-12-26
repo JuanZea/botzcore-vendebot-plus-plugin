@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { ago, Button, Select, TextField } from '@botzcore/ui';
+	import { ago, Button, Select, TextArea, TextField, TextInput, ToolButton } from '@botzcore/ui';
 	import { eased } from '@botzcore/ui/look';
 	import ExternalLink from '@lucide/svelte/icons/external-link';
 	import Plus from '@lucide/svelte/icons/plus';
@@ -48,17 +48,17 @@
 					<h2 class="part-title">El negocio</h2>
 					<div class="fields">
 						<TextField label="Tipo de negocio" group hint={crm.trade.said}><Select bind:value={() => crm.trade.value, (kind) => (it.kind = kind)} options={trades.map((one) => ({ value: one.value, label: one.name }))} label="Tipo de negocio" /></TextField>
-						{#if crm.trade.value === 'citas'}<TextField label="Quiénes atienden" hint="Separados por comas. Cada cita es de uno, y no se le cruzan."><input class="settings-input" value={it.staff?.join(', ') ?? ''} maxlength="300" autocomplete="off" placeholder="Leo, Samuel" onchange={(event) => (it.staff = event.currentTarget.value.split(',').map((one) => one.trim()).filter(Boolean))} /></TextField>{/if}
-						<TextField label="Qué hacen"><textarea class="settings-input" rows="3" maxlength="1200" bind:value={it.about} placeholder="Qué venden, a quién y qué los distingue"></textarea></TextField>
+						{#if crm.trade.value === 'citas'}<TextInput label="Quiénes atienden" hint="Separados por comas. Cada cita es de uno, y no se le cruzan." value={it.staff?.join(', ') ?? ''} maxlength={300} autocomplete="off" placeholder="Leo, Samuel" onchange={(event) => (it.staff = event.currentTarget.value.split(',').map((one) => one.trim()).filter(Boolean))} />{/if}
+						<TextArea label="Qué hacen" grow rows={3} maxlength={1200} bind:value={it.about} placeholder="Qué venden, a quién y qué los distingue" />
 						<TextField label="Página web" group>
 							<div class="web">
-								<input class="settings-input" type="url" aria-label="Página web" bind:value={it.web} maxlength="200" placeholder="minegocio.com" />
+								<TextInput label="Página web" inline type="url" bind:value={it.web} maxlength={200} placeholder="minegocio.com" />
 								{#if web}<a class="tool" href={web} target="_blank" rel="noreferrer" aria-label="Abrir la página web" title="Abrir la página web"><ExternalLink size={16} strokeWidth={1.75} /></a>{/if}
 							</div>
 						</TextField>
-						<TextField label="Teléfono"><input class="settings-input" type="tel" bind:value={it.phone} maxlength="40" /></TextField>
-						<TextField label="Dirección"><input class="settings-input" bind:value={it.place} maxlength="160" /></TextField>
-						<TextField label="Horario"><textarea class="settings-input" rows="2" maxlength="300" bind:value={it.hours}></textarea></TextField>
+						<TextInput label="Teléfono" type="tel" bind:value={it.phone} maxlength={40} />
+						<TextInput label="Dirección" bind:value={it.place} maxlength={160} />
+						<TextArea label="Horario" rows={2} maxlength={300} bind:value={it.hours} />
 					</div>
 				</section>
 				<section class="sheet own">
@@ -68,10 +68,10 @@
 						{#each it.facts as one (one.id)}
 							<li transition:slide={eased(220)}>
 								<div class="head">
-									<input class="title" aria-label="De qué trata" placeholder="De qué trata" bind:value={one.title} maxlength="60" onchange={() => mine(one)} />
-									<button type="button" class="tool" aria-label="Quitar «{one.title || 'sin título'}»" title="Quitar" onclick={() => (it.facts = it.facts.filter((other) => other !== one))}><Trash size={15} strokeWidth={1.75} /></button>
+									<input class="title" aria-label="De qué trata" placeholder="De qué trata" bind:value={one.title} maxlength={60} onchange={() => mine(one)} />
+									<ToolButton label="Quitar «{one.title || 'sin título'}»" icon={Trash} title="Quitar" onclick={() => (it.facts = it.facts.filter((other) => other !== one))} />
 								</div>
-								<textarea aria-label="Qué se responde: {one.title}" rows="2" maxlength="1000" placeholder="Qué se responde" bind:value={one.text} onchange={() => mine(one)}></textarea>
+								<textarea aria-label="Qué se responde: {one.title}" rows={2} maxlength={1000} placeholder="Qué se responde" bind:value={one.text} onchange={() => mine(one)}></textarea>
 								{#if one.changed && one.changed.by !== 'yo'}<p class="quiet by">Lo cambió {crm.nameOf(one.changed.by)} {ago(one.changed.at, Date.now())}</p>{/if}
 							</li>
 						{/each}
@@ -122,16 +122,12 @@
 		display: grid;
 		gap: 0.875rem;
 	}
-	textarea {
-		field-sizing: content;
-		resize: none;
-	}
 	.web {
 		display: flex;
 		align-items: center;
 		gap: 0.25rem;
 
-		& input {
+		& :global(input) {
 			flex: 1;
 			min-width: 0;
 		}
@@ -157,6 +153,8 @@
 		}
 		& textarea {
 			display: block;
+			field-sizing: content;
+			resize: none;
 			padding-right: 0.5rem;
 			font-size: 0.9375rem;
 			line-height: 1.5rem;

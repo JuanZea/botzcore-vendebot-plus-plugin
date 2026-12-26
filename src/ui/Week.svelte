@@ -1,4 +1,5 @@
 <script lang="ts" generics="T extends { id: string; at: number }">
+	import { ToolButton } from '@botzcore/ui';
 	import ChevronLeft from '@lucide/svelte/icons/chevron-left';
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import Plus from '@lucide/svelte/icons/plus';
@@ -33,15 +34,15 @@
 <div class="week-head">
 	<h2 class="part-title">{ahead ? '' : 'Esta semana, '}{date(days[0].at)} a {date(days[6].at)}</h2>
 	{#if ahead}<button type="button" class="lead-to quiet" onclick={() => (ahead = 0)}>Volver a esta semana</button>{/if}
-	<button type="button" class="tool" aria-label="Semana anterior" title="Semana anterior" onclick={() => ahead--}><ChevronLeft size={17} strokeWidth={1.75} /></button>
-	<button type="button" class="tool" aria-label="Semana siguiente" title="Semana siguiente" onclick={() => ahead++}><ChevronRight size={17} strokeWidth={1.75} /></button>
+	<ToolButton label="Semana anterior" icon={ChevronLeft} onclick={() => ahead--} />
+	<ToolButton label="Semana siguiente" icon={ChevronRight} onclick={() => ahead++} />
 </div>
 <ol class="sheet week">
 	{#each days as day (day.at)}
 		<li class={{ today: !day.away, past: day.away < 0, free: !day.items.length }}>
 			<div class="day">
 				<span class="quiet">{day.name}</span><span class="figures number">{day.number}</span>
-				{#if day.away >= 0}<button type="button" class="tool put" aria-label="{adds} el {day.name} {day.number}" title={adds} onclick={() => onadd(day.at)}><Plus size={15} strokeWidth={2} /></button>{/if}
+				{#if day.away >= 0}<ToolButton label="{adds} el {day.name} {day.number}" icon={Plus} class="put" title={adds} onclick={() => onadd(day.at)} />{/if}
 			</div>
 			{#each day.items as one (one.id)}{@render item(one)}{/each}
 		</li>
@@ -98,7 +99,7 @@
 		background-color: var(--accent);
 		color: var(--on-accent);
 	}
-	.put {
+	.day :global(.put) {
 		margin-left: auto;
 	}
 	/* De los que ya pasaron, solo los que tienen algo. */
@@ -121,7 +122,7 @@
 		}
 	}
 	@media (width < 48rem) {
-		.put {
+		.day :global(.put) {
 			width: 2.5rem;
 			height: 2.5rem;
 		}

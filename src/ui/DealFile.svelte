@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { ActionMenu, Button, Input, Select, type Act } from '@botzcore/ui';
+	import { type Act, ActionMenu, Button, Input, Select, ToolButton } from '@botzcore/ui';
 	import Pencil from '@lucide/svelte/icons/pencil';
 	import Trash from '@lucide/svelte/icons/trash-2';
 	import CircleX from '@lucide/svelte/icons/circle-x';
@@ -52,7 +52,7 @@
 		{#if contact}<button type="button" class="lead-to quiet" onclick={() => shell.show({ contacto: contact.id })}>{[contact.name, contact.company].filter(Boolean).join(', ')}</button>{/if}
 	</div>
 	<ActionMenu label="Más acciones" {acts} onact={act} />
-	<button type="button" class="tool" aria-label="Cerrar la ficha" title="Cerrar la ficha" onclick={onshut}><X size={16} strokeWidth={1.75} /></button>
+	<ToolButton label="Cerrar la ficha" icon={X} onclick={onshut} />
 </header>
 
 <div class="file-body">

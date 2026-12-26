@@ -9,6 +9,7 @@
 	import { bare, gistOf } from '../crm/gist';
 	import type { Bot, Contact, Line } from '../crm/types';
 	import BotWords from './BotWords.svelte';
+	import Choices from './Choices.svelte';
 	import Face from './Face.svelte';
 	import { simple } from './rooms';
 
@@ -26,6 +27,8 @@
 		return out.slice(-most);
 	});
 	const typing = $derived(crm.typing?.room === bot.id ? crm.typing : undefined);
+	/** Si preguntó algo y espera, se le contesta aquí mismo. */
+	const asked = $derived(crm.askedIn(bot.id)?.id);
 	let list = $state<HTMLElement>();
 	$effect(() => {
 		void [lines.length, lines.at(-1)?.text, typing];
@@ -39,10 +42,10 @@
 			{#each lines as one (one.id)}
 				<li class={{ mine: one.by === 'yo' }}>
 					{#if one.by !== 'yo'}<Face who={one.by} size={22} />{/if}
-					<div class="what">{#if one.by !== 'yo' && one.text}<BotWords text={one.text} />{:else}{bare(simple(one.text)) || (one.media ? gistOf(one) : '')}{/if}<time datetime={new Date(one.at).toISOString()}>{ago(one.at, crm.now).replace('hace ', '')}</time></div>
+					<div class="what">{#if one.by !== 'yo' && one.text}<BotWords text={one.text} />{:else}{bare(simple(one.text)) || (one.media ? gistOf(one) : '')}{/if}{#if one.choices}<Choices choices={one.choices} open={one.id === asked} onpick={(text) => crm.ask(bot.id, text, false, { contact: contact.id, name: contact.name, said: [] })} />{/if}<time datetime={new Date(one.at).toISOString()}>{ago(one.at, crm.now).replace('hace ', '')}</time></div>
 				</li>
 			{/each}
-			{#if typing}<li role="status"><Face who={typing.bot} size={22} live /><p class="quiet">{typing.words}…</p></li>{/if}
+			{#if typing}<li role="status"><Face who={typing.bot} size={22} live /><p class="quiet">{typing.words}{asked ? '' : '…'}</p></li>{/if}
 		</ol>
 	{/if}
 	<p class="note"><span>{firstOf(contact.name)} no ve esto.</span>{#if lines.length}<a href={at(`/equipo?con=${bot.id}`)}>Ver todo en Equipo<ArrowUpRight size={13} strokeWidth={2} /></a>{/if}</p>

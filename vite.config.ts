@@ -2,6 +2,7 @@ import { fileURLToPath } from 'node:url';
 import tailwindcss from '@tailwindcss/vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { defineConfig, type Plugin } from 'vite';
+import { inherit } from './scripts/hereda.ts';
 import { packed, withoutCode } from './scripts/ligero.ts';
 
 // La parte de página del plugin: un solo módulo (built/ui.js) con todo dentro, también sus estilos, sus letras y sus dibujos.
@@ -28,6 +29,8 @@ const within: Plugin = {
 };
 
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
+
+inherit({ look: 'node_modules/@botzcore/ui', to: 'src/styles/heredado.css', host: false, retint: '.plus :is(main, dialog, .mini, .ours .bubble)' });
 
 export default defineConfig({
 	define: { 'process.env.NODE_ENV': JSON.stringify('production') },

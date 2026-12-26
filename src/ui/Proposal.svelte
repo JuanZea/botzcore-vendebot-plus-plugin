@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { ago, Button } from '@botzcore/ui';
+	import { ago, Button, TextArea } from '@botzcore/ui';
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
 	import { crm } from '../crm/crm.svelte';
 	import { due, moment, money, firstOf } from '../crm/said';
@@ -51,15 +51,15 @@
 		{:else if outside}<p class="quiet">{name} no lleva este chat: necesita tu permiso para escribir en él.</p>{/if}
 
 		{#if proposal.does === 'consulta'}
-			<label class="draft">
+			<div class="draft">
 				<span class="quiet">Pregunta para «{crm.contact(proposal.group)?.name ?? 'un grupo'}». {contact ? `${firstOf(contact.name)} no la ve.` : ''} Puedes cambiarla antes de que salga.</span>
-				<textarea class="settings-input" rows="2" bind:value={proposal.draft}></textarea>
-			</label>
+				<TextArea label="Pregunta para el grupo" inline rows={2} bind:value={proposal.draft} />
+			</div>
 		{:else if proposal.does === 'mensaje'}
-			<label class="draft">
+			<div class="draft">
 				<span class="quiet">Mensaje para {firstOf(contact?.name ?? 'un cliente')}. Puedes cambiarlo antes de aprobar.</span>
-				<textarea class="settings-input" rows="2" bind:value={proposal.draft}></textarea>
-			</label>
+				<TextArea label="Mensaje para {firstOf(contact?.name ?? 'un cliente')}" inline rows={2} bind:value={proposal.draft} />
+			</div>
 		{:else if proposal.does === 'mover'}
 			<p class="change"><span class="quiet">{deal && stageName(deal.stage)}</span><ArrowRight size={14} strokeWidth={1.75} aria-label="pasa a" /><strong>{stageName(proposal.to)}</strong></p>
 		{:else if proposal.does === 'pedido'}
@@ -84,10 +84,10 @@
 		{:else if proposal.does === 'publicar'}
 			<div class="post">
 				{#if proposal.post.photo}<span class="photo"><Thumb photo={proposal.post.photo} /></span>{/if}
-				<label class="draft">
+				<div class="draft">
 					<span class="quiet where"><ChannelMark channel={outletOf(proposal.post.outlet).mark} size={16} />{outletOf(proposal.post.outlet).label}. {moment(proposal.post.at)}</span>
-					<textarea class="settings-input" rows="2" bind:value={proposal.post.text}></textarea>
-				</label>
+					<TextArea label="Texto de la publicación" inline rows={2} bind:value={proposal.post.text} />
+				</div>
 			</div>
 		{:else if proposal.does === 'anuncios'}
 			{#if ad}
@@ -161,7 +161,7 @@
 		gap: 0.375rem;
 		margin-top: 0.625rem;
 
-		& textarea {
+		& :global(textarea) {
 			field-sizing: content;
 			resize: none;
 		}

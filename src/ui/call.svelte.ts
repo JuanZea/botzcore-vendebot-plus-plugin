@@ -1,3 +1,4 @@
+import { aloud } from '../shell/asked';
 import { seedOf } from '@botzcore/ui';
 import { crm } from '../crm/crm.svelte';
 import { simple } from './rooms';
@@ -87,7 +88,7 @@ class Call {
 			$effect(() => {
 				const said = room()?.said ?? [];
 				if (!room()) return void queueMicrotask(() => this.end());
-				for (const one of said.slice(read)) if (one.by !== 'yo' && one.text) this.#queue.push({ bot: one.by, text: simple(one.text) });
+				for (const one of said.slice(read)) if (one.by !== 'yo' && one.text) this.#queue.push({ bot: one.by, text: aloud(simple(one.text), one.choices) });
 				read = said.length;
 				this.#next();
 			});

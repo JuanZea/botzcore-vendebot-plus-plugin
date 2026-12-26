@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { at } from '../shell/route.svelte';
-	import { Button, Modal, Segments, Select, TextField, ToggleRow } from '@botzcore/ui';
+	import { Button, Modal, Segments, Select, TextField, TextInput, ToggleRow, ToolButton } from '@botzcore/ui';
 	import BadgeCheck from '@lucide/svelte/icons/badge-check';
 	import Minus from '@lucide/svelte/icons/minus';
 	import Plus from '@lucide/svelte/icons/plus';
@@ -99,16 +99,16 @@
 						{#if crm.pictured}<span class="photo"><Thumb product={crm.product(item.product)} /></span>{/if}
 						<span class="what"><strong class="cut">{item.name}</strong><span class={['quiet figures', { late: left !== undefined }]}>{left === undefined ? money(item.price * item.many) : left ? `Solo hay ${left}` : 'Está agotado'}</span></span>
 						<span class="many">
-							<button type="button" class="tool" aria-label="Uno menos de {item.name}" onclick={() => many(item, item.many - 1)}><Minus size={15} strokeWidth={2} /></button>
+							<ToolButton label="Uno menos de {item.name}" icon={Minus} onclick={() => many(item, item.many - 1)} />
 							<input class="figures" aria-label="Cuántos de {item.name}" inputmode="numeric" value={item.many} onchange={(event) => many(item, Number(event.currentTarget.value.replace(/\D/g, '')) || 0)} />
-							<button type="button" class="tool" aria-label="Uno más de {item.name}" onclick={() => many(item, item.many + 1)}><Plus size={15} strokeWidth={2} /></button>
+							<ToolButton label="Uno más de {item.name}" icon={Plus} onclick={() => many(item, item.many + 1)} />
 						</span>
 					</div>
 				{/each}
 				{#if items.length}<p class="total"><span>Total</span><strong class="figures">{money(total)}</strong></p>{/if}
 			</div>
 			{#if crm.data.products?.length}
-				<input class="settings-input" type="search" bind:value={asked} aria-label="Buscar en {crm.trade.catalog.title.toLowerCase()}" placeholder={items.length ? `Añadir otro ${crm.trade.catalog.one}` : `Buscar un ${crm.trade.catalog.one}`} onkeydown={(event) => { if (event.key === 'Enter') { event.preventDefault(); if (offered[0]) add(offered[0].id); } }} />
+				<TextInput label="Buscar en {crm.trade.catalog.title.toLowerCase()}" inline enterkeyhint="search" autocomplete="off" bind:value={asked} placeholder={items.length ? `Añadir otro ${crm.trade.catalog.one}` : `Buscar un ${crm.trade.catalog.one}`} onkeydown={(event) => { if (event.key === 'Enter') { event.preventDefault(); if (offered[0]) add(offered[0].id); } }} />
 				<div class="offered">
 					{#each offered as product (product.id)}
 						<button type="button" onclick={() => add(product.id)}>{#if crm.pictured}<span class="photo"><Thumb {product} /></span>{/if}<span class="what"><span class="cut">{product.name}</span><span class="quiet figures">{money(product.price)}</span></span><Plus size={16} strokeWidth={2} /></button>
@@ -120,8 +120,8 @@
 		<div class="pair">
 			<TextField label={crm.trade.value === 'citas' || what === 'mesa' ? 'Día' : `${words.when} (opcional)`} group problem={tried ? wrong.when : clash ? `${by} ya tiene a ${firstOf(crm.contact(clash.contact)?.name ?? 'otro cliente')} a esa hora.` : undefined}><div class="when"><input class="settings-input" type="date" aria-label="Día" bind:value={day} />{#if crm.trade.timed}<input class="settings-input" type="time" step="900" aria-label="Hora" bind:value={time} />{/if}</div></TextField>
 			{#if staff.length}<TextField label="Quién atiende" group><Select bind:value={by} options={staff.map((one) => ({ value: one, label: one }))} label="Quién atiende" /></TextField>{/if}
-			{#if what === 'mesa'}<TextField label="Cuántos vienen"><input class="settings-input figures" inputmode="numeric" maxlength="3" bind:value={seats} /></TextField>{/if}
-			<TextField label="Nota (opcional)"><input class="settings-input" bind:value={note} maxlength="200" autocomplete="off" /></TextField>
+			{#if what === 'mesa'}<TextInput label="Cuántos vienen" class="figures" inputmode="numeric" maxlength={3} bind:value={seats} />{/if}
+			<TextInput label="Nota (opcional)" bind:value={note} maxlength={200} autocomplete="off" />
 		</div>
 		<ul class="settings-picks"><ToggleRow name="Ya está pagado" bind:checked={paid} aside="">{#snippet face()}<BadgeCheck size={16} strokeWidth={1.75} />{/snippet}</ToggleRow></ul>
 	</form>
@@ -138,7 +138,7 @@
 		grid-auto-columns: minmax(0, 1fr);
 		gap: 0.5rem;
 	}
-	.carried > input {
+	.carried > :global(input) {
 		width: 100%;
 	}
 	.carried {

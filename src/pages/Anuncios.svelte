@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { at } from '../shell/route.svelte';
-	import { Button } from '@botzcore/ui';
+	import { Button, TextInput } from '@botzcore/ui';
 	import AppWindow from '@lucide/svelte/icons/app-window';
 	import Plus from '@lucide/svelte/icons/plus';
 	import { crm } from '../crm/crm.svelte';
@@ -50,7 +50,7 @@
 							<div><dt>Gasta al día</dt><dd class="figures">{brief(daily)}</dd></div>
 							<div>
 								<dt><label for="tope-{site.value}">Tope al día</label></dt>
-								<dd><input id="tope-{site.value}" class="settings-input figures" inputmode="numeric" placeholder="Sin tope" value={link.cap ? money(link.cap) : ''} onfocus={(event) => (event.currentTarget.value = String(link.cap ?? ''))} onblur={(event) => cap(site.value, event.currentTarget)} onkeydown={(event) => event.key === 'Enter' && event.currentTarget.blur()} /></dd>
+								<dd><TextInput label="Tope al día en {site.name}" inline id="tope-{site.value}" class="figures" inputmode="numeric" placeholder="Sin tope" value={link.cap ? money(link.cap) : ''} onfocus={(event) => (event.currentTarget.value = String(link.cap ?? ''))} onblur={(event) => cap(site.value, event.currentTarget)} onkeydown={(event) => event.key === 'Enter' && event.currentTarget.blur()} /></dd>
 							</div>
 						</dl>
 						<a class="foot" {href}><Face who={link.bot} size={24} /><span class="cut">Lo lleva {crm.nameOf(link.bot)}</span><AppWindow size={16} strokeWidth={1.75} /></a>
@@ -145,7 +145,7 @@
 		font-weight: 600;
 		line-height: 2.125rem;
 
-		& input {
+		& :global(input) {
 			width: 100%;
 			min-width: 0;
 			height: 2.125rem;

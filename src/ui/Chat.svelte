@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { alerts } from '../shell/alerts.svelte';
 	import { at } from '../shell/route.svelte';
-	import { Button, Input, tintOf, type Attachment } from '@botzcore/ui';
+	import { type Attachment, Button, Input, TextInput, tintOf, ToolButton } from '@botzcore/ui';
 	import { eased } from '@botzcore/ui/look';
 	import { backOut } from 'svelte/easing';
 	import { scale } from 'svelte/transition';
@@ -240,7 +240,7 @@
 		void tick().then(() => field?.focus());
 	}
 	function comment(media?: Media[]) {
-		if (!helper || crm.typing?.room === helper.id || (!aside.trim() && !media)) return;
+		if (!helper || (crm.typing?.room === helper.id && !crm.askedIn(helper.id)) || (!aside.trim() && !media)) return;
 		const its = answering && $state.snapshot(answering);
 		crm.ask(helper.id, media ? '' : aside.trim(), false, { contact: contact.id, name: contact.name, said: its ? [{ id: its.id, by: its.by, text: its.text, ...(its.media && { media: its.media }) }] : [] }, media);
 		if (!media) aside = '';
@@ -354,11 +354,11 @@
 		{#if finding}
 			<div class={['finding', { glass: shell.phone.current }]}>
 			<!-- svelte-ignore a11y_autofocus -->
-			<input class="settings-input" type="search" autofocus aria-label="Buscar en la conversación" placeholder="Buscar en la conversación" bind:value={asked} oninput={() => (step = 0)} onkeydown={(event) => event.key === 'Enter' && (event.preventDefault(), turn(event.shiftKey ? -1 : 1))} />
+			<TextInput label="Buscar en la conversación" inline enterkeyhint="search" autocomplete="off" autofocus placeholder="Buscar en la conversación" bind:value={asked} oninput={() => (step = 0)} onkeydown={(event) => event.key === 'Enter' && (event.preventDefault(), turn(event.shiftKey ? -1 : 1))} />
 			<span class="quiet figures count" role="status">{!asked.trim() ? '' : hits.length ? `${step + 1} de ${hits.length}` : 'Nada'}</span>
-			<button type="button" class="tool" aria-label="Anterior en el tiempo" title="Anterior" disabled={hits.length < 2} onclick={() => turn(1)}><ChevronUp size={16} strokeWidth={1.75} /></button>
-			<button type="button" class="tool" aria-label="Siguiente en el tiempo" title="Siguiente" disabled={hits.length < 2} onclick={() => turn(-1)}><ChevronDown size={16} strokeWidth={1.75} /></button>
-			<button type="button" class="tool" aria-label="Cerrar la búsqueda" title="Cerrar" onclick={() => (finding = false)}><X size={16} strokeWidth={1.75} /></button>
+			<ToolButton label="Anterior en el tiempo" icon={ChevronUp} title="Anterior" disabled={hits.length < 2} onclick={() => turn(1)} />
+			<ToolButton label="Siguiente en el tiempo" icon={ChevronDown} title="Siguiente" disabled={hits.length < 2} onclick={() => turn(-1)} />
+			<ToolButton label="Cerrar la búsqueda" icon={X} title="Cerrar" onclick={() => (finding = false)} />
 			</div>
 		{:else}
 			<button type="button" {@attach shell.phone.current ? lens : undefined} class={['person', { glass: shell.phone.current }]} title={contact.group ? 'Info. del grupo' : 'Info. del contacto'} onclick={() => shell.show({ contacto: contact.id }, contact.id)}>
@@ -378,7 +378,7 @@
 			{:else}
 			{#if !contact.group}<Answers {who} name={contact.name} onpick={(to) => crm.answers(contact.id, to)} />
 			{:else}<Button size="small" look="bordered" label="Quién puede preguntar" onclick={() => shell.show({ contacto: contact.id }, contact.id)} />{/if}
-			{#if said.length}<button type="button" class="tool find" aria-label="Buscar en la conversación" title="Buscar" onclick={() => onact('buscar')}><Search size={17} strokeWidth={1.75} /></button>{/if}
+			{#if said.length}<ToolButton label="Buscar en la conversación" icon={Search} class="find" title="Buscar" onclick={() => onact('buscar')} />{/if}
 			<Options label="Opciones del chat" groups={optionsOf(contact, true)} {onact}>
 				{#snippet trigger()}<EllipsisVertical size={17} strokeWidth={1.75} />{/snippet}
 			</Options>
@@ -475,7 +475,7 @@
 				{#if answering}
 					<div class="answering">
 						<p class="quote"><strong>{answering.by === 'cliente' ? tellerOf(answering) : crm.nameOf(answering.by)}</strong><span><Gist one={answering} /></span></p>
-						<button type="button" class="tool" aria-label="Quitar este mensaje" onclick={() => (answering = undefined)}><X size={16} strokeWidth={1.75} /></button>
+						<ToolButton label="Quitar este mensaje" icon={X} onclick={() => (answering = undefined)} />
 					</div>
 				{/if}
 				{#if toBot && helper}<Comments bot={helper} {contact} />
@@ -488,7 +488,7 @@
 				{/if}
 				<div class={['reply-row', { tabbed: helper }]}>
 					{#if toBot && helper}
-						<div class="chat-entry"><Input bind:text={aside} bind:field busy={false} tabs={whom} unable={crm.typing?.room === helper.id ? `${helper.name} está contestando` : undefined} onsend={() => comment()} placeholder="Coméntale algo a {helper.name}…" /><HoldNote empty={!aside.trim()} hearer="bot" onnote={(media) => comment([media])} /></div>
+						<div class="chat-entry"><Input bind:text={aside} bind:field busy={false} tabs={whom} unable={crm.typing?.room === helper.id && !crm.askedIn(helper.id) ? `${helper.name} está contestando` : undefined} onsend={() => comment()} placeholder="Coméntale algo a {helper.name}…" /><HoldNote empty={!aside.trim()} hearer="bot" onnote={(media) => comment([media])} /></div>
 					{:else}
 						<Options class="tool bring" label="Enviar un producto, un contacto o la ubicación" groups={sends} onact={bring}>{#snippet trigger()}<Plus size={20} strokeWidth={2} />{/snippet}</Options>
 						<div class="chat-entry"><Input bind:text bind:field busy={false} out tabs={whom} {files} onattach={attach} ondetach={detach} onsend={send} placeholder="Escribe un mensaje por {contact.channel}…" />{#if can.voice}<HoldNote empty={!text.trim() && !files.length} hearer="cliente" onnote={(media) => (crm.write(contact.id, '', answering?.id, [media]), (answering = undefined))} />{/if}</div>

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Button, Modal, Segments, Select, TextField } from '@botzcore/ui';
+	import { Button, Modal, Segments, Select, TextField, TextInput } from '@botzcore/ui';
 	import { untrack } from 'svelte';
 	import { crm } from '../crm/crm.svelte';
 	import { money } from '../crm/said';
@@ -61,12 +61,8 @@
 
 <Modal open={!!shell.form} title={editing ? 'Editar venta' : 'Nueva venta'} onclose={shut} initialFocusEl={() => first ?? null}>
 	<form id="venta" onsubmit={done} novalidate>
-		<TextField label="Qué se vende" problem={tried ? wrong.title : undefined}>
-			<input class="settings-input" bind:this={first} bind:value={title} maxlength="80" placeholder="Mesas para la terraza" aria-invalid={tried && !!wrong.title} />
-		</TextField>
-		<TextField label="Valor en pesos" hint={worth ? money(worth) : undefined} problem={tried ? wrong.amount : undefined}>
-			<input class="settings-input figures" bind:value={amount} inputmode="numeric" maxlength="16" placeholder="12.000.000" aria-invalid={tried && !!wrong.amount} />
-		</TextField>
+		<TextInput label="Qué se vende" problem={tried ? wrong.title : undefined} bind:element={first} bind:value={title} maxlength={80} placeholder="Mesas para la terraza" aria-invalid={tried && !!wrong.title} />
+		<TextInput label="Valor en pesos" hint={worth ? money(worth) : undefined} problem={tried ? wrong.amount : undefined} class="figures" bind:value={amount} inputmode="numeric" maxlength={16} placeholder="12.000.000" aria-invalid={tried && !!wrong.amount} />
 
 		{#if !editing}
 			<div class="pair">
@@ -84,12 +80,12 @@
 				</TextField>
 			{:else}
 				<div class="pair">
-					<TextField label="Nombre" problem={tried ? wrong.name : undefined}><input class="settings-input" bind:value={name} maxlength="60" autocomplete="off" aria-invalid={tried && !!wrong.name} /></TextField>
-					<TextField label="Empresa"><input class="settings-input" bind:value={company} maxlength="60" autocomplete="off" /></TextField>
+					<TextInput label="Nombre" problem={tried ? wrong.name : undefined} bind:value={name} maxlength={60} autocomplete="off" aria-invalid={tried && !!wrong.name} />
+					<TextInput label="Empresa" bind:value={company} maxlength={60} autocomplete="off" />
 				</div>
 				<div class="pair">
 					<TextField label="Escribe por" group><Select bind:value={channel} options={channels} label="Escribe por" /></TextField>
-					<TextField label="Teléfono"><input class="settings-input" type="tel" bind:value={phone} maxlength="24" autocomplete="off" /></TextField>
+					<TextInput label="Teléfono" type="tel" bind:value={phone} maxlength={24} autocomplete="off" />
 				</div>
 			{/if}
 		{/if}

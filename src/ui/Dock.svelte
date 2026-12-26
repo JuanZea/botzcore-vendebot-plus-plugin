@@ -16,7 +16,7 @@
 	import Target from '@lucide/svelte/icons/mouse-pointer-click';
 	import TrendingUp from '@lucide/svelte/icons/trending-up';
 	import { page } from '$app/state';
-	import { Me } from '@botzcore/ui';
+	import { Me, ToolButton } from '@botzcore/ui';
 	import { mine } from '../crm/account.svelte';
 	import { crm } from '../crm/crm.svelte';
 	import { isOpen } from '../crm/types';
@@ -65,7 +65,7 @@
 <aside id="lateral" class="dock" class:open={shell.dock} class:over inert={over && !shell.dock} aria-label="Vendebot Plus">
 	<div class="head" inert={!shell.dock}>
 		<h2>Vendebot Plus</h2>
-		<button type="button" class="tool" aria-label="Nueva venta" title="Nueva venta" onclick={() => (leave(), (shell.form = {}))}><Plus size={15} strokeWidth={1.75} /></button>
+		<ToolButton label="Nueva venta" icon={Plus} onclick={() => (leave(), (shell.form = {}))} />
 	</div>
 	<nav aria-label="Secciones">
 		{#each areas as area (area.name)}

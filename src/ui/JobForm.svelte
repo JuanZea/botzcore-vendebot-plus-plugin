@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Button, Modal, Select, TextField, ToggleRow } from '@botzcore/ui';
+	import { Button, DateTimeField, Modal, Select, TextArea, TextField, ToggleRow } from '@botzcore/ui';
 	import { untrack } from 'svelte';
 	import { agenda } from '../crm/agenda.svelte';
 	import { crm } from '../crm/crm.svelte';
@@ -97,9 +97,7 @@
 
 <Modal open={!!shell.job} title={editing ? 'Editar la tarea programada' : 'Programar una tarea'} width="32rem" onclose={shut} initialFocusEl={() => field ?? null}>
 	<form id="programar" onsubmit={done} novalidate>
-		<TextField label="Qué quieres que haga" problem={tried ? wrong.task : undefined}>
-			<textarea class="settings-input" bind:this={field} bind:value={task} rows="3" maxlength="2000" placeholder="Resume los chats del día y dime quién se quedó sin respuesta"></textarea>
-		</TextField>
+		<TextArea label="Qué quieres que haga" problem={tried ? wrong.task : undefined} bind:element={field} bind:value={task} rows={3} maxlength={2000} placeholder="Resume los chats del día y dime quién se quedó sin respuesta" />
 		{#if !editing && !about && !task}
 			<div class="ideas" role="group" aria-label="Ideas">
 				{#each ideas as idea (idea.label)}<Button size="small" look="bordered" label={idea.label} onclick={() => ((task = idea.task), (rhythm = idea.rhythm), (time = idea.time), (weekday = '1'))} />{/each}
@@ -118,7 +116,7 @@
 			</div>
 		</TextField>
 		{#if rhythm !== 'once'}
-			<TextField label="Hasta (opcional)" problem={tried ? wrong.until : undefined}><input class="settings-input until" type="date" min={dayIn(new Date())} bind:value={until} /></TextField>
+			<DateTimeField label="Hasta (opcional)" problem={tried ? wrong.until : undefined} class="until" type="date" min={dayIn(new Date())} bind:value={until} />
 		{/if}
 		<ul class="settings-picks"><ToggleRow name="Avisarme cuando termine" bind:checked={notify} aside="El resultado queda en su chat, en Equipo." /></ul>
 		<p class="quiet">{about ? `Es sobre ${about.name}. ` : ''}Puede leer los chats y las ventas, y preparar mensajes. Lo que sea para un cliente te lo propone antes en «Hoy».{#if agenda.works}{' '}Queda también en botzcore, y se hace aunque Plus esté cerrado.{/if}</p>
@@ -134,9 +132,6 @@
 	form {
 		display: grid;
 		gap: 1rem;
-	}
-	textarea {
-		resize: vertical;
 	}
 	.ideas,
 	.when {
@@ -157,7 +152,7 @@
 		gap: 0.5rem;
 		font-size: 0.875rem;
 	}
-	.until {
+	form :global(.until) {
 		width: 11rem;
 	}
 </style>

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { ago, Button } from '@botzcore/ui';
+	import { ago, Button, TextInput } from '@botzcore/ui';
 	import List from '@lucide/svelte/icons/list-checks';
 	import Plus from '@lucide/svelte/icons/plus';
 	import X from '@lucide/svelte/icons/x';
@@ -95,7 +95,7 @@
 			</ul>
 		{/if}
 		<div class="add">
-			<input class="settings-input" bind:value={typed} aria-label="Nombre o número de otro chat" placeholder="Añadir otro por su nombre o número" autocomplete="off" onkeydown={(event) => event.key === 'Enter' && typed.trim() && (event.preventDefault(), add())} />
+			<TextInput label="Nombre o número de otro chat" inline bind:value={typed} placeholder="Añadir otro por su nombre o número" autocomplete="off" onkeydown={(event) => event.key === 'Enter' && typed.trim() && (event.preventDefault(), add())} />
 			<Button size="small" look="bordered" icon={Plus} label="Añadir" disabled={!typed.trim()} onclick={add} />
 		</div>
 	{/snippet}
@@ -271,7 +271,7 @@
 		align-items: center;
 		gap: 0.5rem;
 
-		& input {
+		& :global(input) {
 			flex: 1;
 			min-width: 0;
 		}

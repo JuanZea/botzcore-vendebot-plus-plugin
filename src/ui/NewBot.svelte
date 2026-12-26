@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import { Avatar, Button, defaultLook, Modal, Select, shapes, TextField, tints, type Look } from '@botzcore/ui';
+	import { Avatar, Button, defaultLook, type Look, Modal, Select, shapes, TextField, TextInput, tints, ToolButton } from '@botzcore/ui';
 	import Dices from '@lucide/svelte/icons/dices';
 	import { untrack } from 'svelte';
 	import { crm } from '../crm/crm.svelte';
@@ -66,15 +66,11 @@
 	<form id="nuevo-bot" onsubmit={make} novalidate>
 		<div class="stage">
 			<Avatar avatar={look} size={104} {seed} watch playful soft quiet />
-			<button type="button" class="tool" aria-label="Otro aspecto" title="Otro aspecto" onclick={another}><Dices size={16} strokeWidth={1.75} /></button>
+			<ToolButton label="Otro aspecto" icon={Dices} onclick={another} />
 		</div>
-		<TextField label="Nombre" problem={taken ? 'Ya hay un bot con ese nombre.' : trouble || undefined}>
-			<input class="settings-input" bind:this={field} bind:value={name} maxlength={nameLength} autocomplete="off" spellcheck="false" aria-invalid={taken} onfocus={() => field?.select()} />
-		</TextField>
+		<TextInput label="Nombre" problem={taken ? 'Ya hay un bot con ese nombre.' : trouble || undefined} bind:element={field} bind:value={name} maxlength={nameLength} autocomplete="off" spellcheck="false" aria-invalid={taken} onfocus={() => field?.select()} />
 		<TextField label="Área" group><Select bind:value={area} options={[...areas]} label="Área" /></TextField>
-		<TextField label="A qué se dedica">
-			<input class="settings-input" bind:value={does} maxlength="600" autocomplete="off" placeholder={{ ventas: 'Por ejemplo, atiende los chats', marketing: 'Por ejemplo, publica y trae clientes', atencion: 'Por ejemplo, resuelve reclamos', operaciones: 'Por ejemplo, coordina las entregas' }[area]} />
-		</TextField>
+		<TextInput label="A qué se dedica" bind:value={does} maxlength={600} autocomplete="off" placeholder={{ ventas: 'Por ejemplo, atiende los chats', marketing: 'Por ejemplo, publica y trae clientes', atencion: 'Por ejemplo, resuelve reclamos', operaciones: 'Por ejemplo, coordina las entregas' }[area]} />
 	</form>
 	{#snippet ends()}
 		<Button label="Cancelar" onclick={() => (open = false)} />
@@ -93,7 +89,7 @@
 		place-items: center;
 		height: 9rem;
 
-		& .tool {
+		& :global(.tool) {
 			position: absolute;
 			right: 0;
 			bottom: 0;

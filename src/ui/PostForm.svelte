@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Button, ConfirmButton, Modal, Select, TextField } from '@botzcore/ui';
+	import { Button, ConfirmButton, DateTimeField, Modal, Select, TextArea, TextField } from '@botzcore/ui';
 	import ImagePlus from '@lucide/svelte/icons/image-plus';
 	import Trash from '@lucide/svelte/icons/trash-2';
 	import X from '@lucide/svelte/icons/x';
@@ -94,10 +94,10 @@
 						<label class="add"><ImagePlus size={22} strokeWidth={1.75} /><span>Foto</span><input type="file" accept="image/*" onchange={(event) => (void bring(event.currentTarget.files?.[0]), (event.currentTarget.value = ''))} /></label>
 					{/if}
 				</div>
-				<TextField label="Texto" problem={trouble || (tried ? wrong.text : undefined)}><textarea class="settings-input" rows="5" maxlength="2200" bind:value={text} placeholder="Lo que se lee debajo de la foto"></textarea></TextField>
+				<TextArea label="Texto" problem={trouble || (tried ? wrong.text : undefined)} rows={5} maxlength={2200} bind:value={text} placeholder="Lo que se lee debajo de la foto" />
 			</div>
 			<div class="pair">
-				<TextField label="Sale" problem={tried ? wrong.when : undefined}><input class="settings-input" type="datetime-local" bind:value={when} /></TextField>
+				<DateTimeField label="Sale" problem={tried ? wrong.when : undefined} type="datetime-local" bind:value={when} />
 				<TextField label="Campaña" group><Select bind:value={campaign} options={[{ value: '', label: 'Ninguna, va suelta' }, ...crm.campaigns.filter((one) => one.phase !== 'fin' || one.id === campaign).map((one) => ({ value: one.id, label: one.name }))]} label="Campaña" /></TextField>
 			</div>
 		</form>
@@ -172,9 +172,6 @@
 	.add:has(:focus-visible) {
 		outline: 2px solid var(--color-ink);
 		outline-offset: 2px;
-	}
-	textarea {
-		resize: none;
 	}
 	.pair {
 		display: grid;

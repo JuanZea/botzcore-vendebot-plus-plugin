@@ -1,0 +1,10 @@
+/* Lo escribe scripts/hereda.ts al compilar, a partir de @botzcore/ui: no se cambia a mano. */
+.plus :is(main, dialog, .mini, .ours .bubble) {
+	--text-secondary: color-mix(in oklab, var(--color-muted) 80%, var(--color-ink));
+	--fill-soft: color-mix(in oklab, var(--color-ink) 4%, transparent);
+	--fill-field: color-mix(in oklab, var(--color-ink) 5%, transparent);
+	--fill-active: color-mix(in oklab, var(--color-ink) 8%, transparent);
+	--inset-line: inset 0 0 0 1px var(--color-line);
+	--inset-line-strong: inset 0 0 0 1px var(--color-line-strong);
+	--focus-ring: 2px solid var(--color-ink);
+}

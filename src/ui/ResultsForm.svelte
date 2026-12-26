@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Button, Modal, TextField } from '@botzcore/ui';
+	import { Button, DateTimeField, Modal, TextInput } from '@botzcore/ui';
 	import { untrack } from 'svelte';
 	import { crm } from '../crm/crm.svelte';
 	import { money } from '../crm/said';
@@ -30,9 +30,9 @@
 
 <Modal {open} title="Con qué comparar" said="Para saber si creces hace falta un punto de partida. Solo lo ves tú." width="26rem" onclose={() => (open = false)} initialFocusEl={() => field ?? null}>
 	<form id="comparar" onsubmit={done} novalidate>
-		<TextField label="Cuánto vendías al mes antes del CRM" hint={much(before) ? money(much(before)!) : 'Un promedio de tus últimos meses basta.'}><input class="settings-input figures" bind:this={field} inputmode="numeric" maxlength="16" bind:value={before} /></TextField>
-		<TextField label="Desde cuándo usas el CRM"><input class="settings-input" type="date" max={dayIn(Date.now())} bind:value={since} /></TextField>
-		<TextField label="Cuánto pagas al mes por tus bots (opcional)" hint={much(cost) ? money(much(cost)!) : 'Las campañas se suman solas.'}><input class="settings-input figures" inputmode="numeric" maxlength="16" bind:value={cost} /></TextField>
+		<TextInput label="Cuánto vendías al mes antes del CRM" hint={much(before) ? money(much(before)!) : 'Un promedio de tus últimos meses basta.'} class="figures" bind:element={field} inputmode="numeric" maxlength={16} bind:value={before} />
+		<DateTimeField label="Desde cuándo usas el CRM" type="date" max={dayIn(Date.now())} bind:value={since} />
+		<TextInput label="Cuánto pagas al mes por tus bots (opcional)" hint={much(cost) ? money(much(cost)!) : 'Las campañas se suman solas.'} class="figures" inputmode="numeric" maxlength={16} bind:value={cost} />
 	</form>
 	{#snippet ends()}
 		<Button label="Cancelar" onclick={() => (open = false)} />

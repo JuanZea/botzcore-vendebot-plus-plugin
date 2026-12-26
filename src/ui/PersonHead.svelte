@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { ToolButton } from '@botzcore/ui';
 	import X from '@lucide/svelte/icons/x';
 	import type { Contact } from '../crm/types';
 	import Face from './Face.svelte';
@@ -14,7 +15,7 @@
 		<h2>{contact.name}</h2>
 		<p class="quiet">{said}</p>
 	</div>
-	<button type="button" class="tool" aria-label="Cerrar la ficha" title="Cerrar la ficha" onclick={onshut}><X size={16} strokeWidth={1.75} /></button>
+	<ToolButton label="Cerrar la ficha" icon={X} onclick={onshut} />
 </header>
 
 <style>
@@ -26,7 +27,7 @@
 		padding-top: 2.5rem;
 		text-align: center;
 
-		& .tool {
+		& :global(.tool) {
 			position: absolute;
 			top: 0.625rem;
 			right: 0.625rem;

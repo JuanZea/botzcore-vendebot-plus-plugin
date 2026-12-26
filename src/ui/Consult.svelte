@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { firstOf } from '../crm/said';
-	import { Button, Modal, TextField } from '@botzcore/ui';
+	import { Button, Modal, TextArea } from '@botzcore/ui';
 	import { crm } from '../crm/crm.svelte';
 	import type { About as Ref } from '../crm/types';
 	import About from './About.svelte';
@@ -30,6 +30,8 @@
 	function done(event?: SubmitEvent) {
 		event?.preventDefault();
 		if (!room || !about) return;
+		const owes = crm.unheard(room.id);
+		if (owes) return (shell.tell(owes, { href: `/equipo?con=${room.id}`, label: 'Ver chat' }), shut());
 		crm.ask(room.id, text.trim(), false, about);
 		shell.tell(`Enviado a ${titleOf(room)}`, { href: `/equipo?con=${room.id}`, label: 'Ver chat' });
 		shut();
@@ -39,9 +41,7 @@
 <Modal open={!!shell.consult} title="Comentar con el equipo" width="30rem" onclose={shut} initialFocusEl={() => field ?? null}>
 	<form id="comentar" onsubmit={done}>
 		{#if about}<About {about} onremove={(id) => (about = { ...about!, said: about!.said.filter((one) => one.id !== id) })} />{/if}
-		<TextField label="Qué quieres decirles (opcional)">
-			<textarea class="settings-input" bind:this={field} bind:value={text} rows="2" maxlength="2000" placeholder="¿Qué le respondemos?" onkeydown={(event) => { if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) { event.preventDefault(); done(); } }}></textarea>
-		</TextField>
+		<TextArea label="Qué quieres decirles (opcional)" bind:element={field} bind:value={text} rows={2} maxlength={2000} placeholder="¿Qué le respondemos?" onkeydown={(event) => { if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) { event.preventDefault(); done(); } }} />
 		<fieldset>
 			<legend>A quién</legend>
 			<div class="rooms">

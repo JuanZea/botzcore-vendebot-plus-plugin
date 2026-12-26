@@ -5,6 +5,7 @@
  */
 @import 'tailwindcss';
 @import '@botzcore/ui/look.css';
+@import './heredado.css';
 @import './letters.css';
 @import '../ui/inbox.css';
 @import '../ui/chat.css';

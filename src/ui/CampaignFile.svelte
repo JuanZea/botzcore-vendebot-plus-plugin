@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { at } from '../shell/route.svelte';
-	import { ActionMenu, Button, Select, type Act } from '@botzcore/ui';
+	import { type Act, ActionMenu, Button, Select, ToolButton } from '@botzcore/ui';
 	import Pencil from '@lucide/svelte/icons/pencil';
 	import Plus from '@lucide/svelte/icons/plus';
 	import Team from '@lucide/svelte/icons/bot-message-square';
@@ -41,7 +41,7 @@
 		{#if campaign.goal}<p class="quiet">{campaign.goal}</p>{/if}
 	</div>
 	<ActionMenu label="Más acciones" {acts} onact={act} />
-	<button type="button" class="tool" aria-label="Cerrar la ficha" title="Cerrar la ficha" onclick={onshut}><X size={16} strokeWidth={1.75} /></button>
+	<ToolButton label="Cerrar la ficha" icon={X} onclick={onshut} />
 </header>
 
 <div class="file-body">

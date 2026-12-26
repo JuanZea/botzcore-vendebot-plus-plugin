@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Switch, TextInput } from '@botzcore/ui';
 	import { crm } from '../crm/crm.svelte';
 	import { brief, money } from '../crm/said';
 	import type { Ad } from '../crm/types';
@@ -30,8 +31,8 @@
 				<span class="end got"><b class={['figures', { late: !got.people.length && ad.spent }]}>{got.people.length ? brief(Math.round(ad.spent / got.people.length)) : 'Nadie aún'}</b><i>por persona</i></span>
 				<span class="end got"><b class="figures">{brief(got.won)}</b><i>vendido</i></span>
 				<span class="end got"><b class="figures">{brief(ad.spent)}</b><i>gastado</i></span>
-				<span class="daily"><input class="settings-input figures" inputmode="numeric" value={money(ad.daily)} disabled={!live} aria-label="Lo que gasta al día «{ad.name}»" onfocus={(event) => (event.currentTarget.value = String(ad.daily))} onblur={(event) => spend(ad, event.currentTarget)} onkeydown={(event) => event.key === 'Enter' && event.currentTarget.blur()} /><i>al día</i></span>
-				<label class="switch" title={live ? (ad.on ? 'Pausar' : 'Encender') : `Abre primero la sesión de ${ad.site}`}><input type="checkbox" role="switch" checked={ad.on} disabled={!live} aria-label="«{ad.name}» encendido" onchange={(event) => crm.tune(ad.id, { on: event.currentTarget.checked })} /><span></span></label>
+				<span class="daily"><TextInput label="Lo que gasta al día «{ad.name}»" inline class="figures" inputmode="numeric" value={money(ad.daily)} disabled={!live} onfocus={(event) => (event.currentTarget.value = String(ad.daily))} onblur={(event) => spend(ad, event.currentTarget)} onkeydown={(event) => event.key === 'Enter' && event.currentTarget.blur()} /><i>al día</i></span>
+				<span class="on" title={live ? (ad.on ? 'Pausar' : 'Encender') : `Abre primero la sesión de ${ad.site}`}><Switch checked={ad.on} disabled={!live} label="«{ad.name}» encendido" onchange={(on) => crm.tune(ad.id, { on })} /></span>
 			</li>
 		{/each}
 	</ul>
@@ -106,62 +107,14 @@
 		font-style: normal;
 		line-height: 1.125rem;
 	}
-	.daily input {
+	.daily :global(input) {
 		width: 100%;
 		height: 2.125rem;
 		padding-inline: 0.625rem;
 		text-align: right;
 	}
-	/* El interruptor, a mano: el de la librería va siempre con su renglón. */
-	.switch {
-		position: relative;
-		display: grid;
-		place-items: center;
+	.on {
 		justify-self: end;
-		cursor: pointer;
-
-		& input {
-			position: absolute;
-			inset: -0.625rem;
-			opacity: 0;
-			cursor: inherit;
-		}
-		& span {
-			position: relative;
-			width: 2.5rem;
-			height: 1.5rem;
-			border-radius: 999px;
-			background-color: color-mix(in oklab, var(--color-ink) 22%, transparent);
-			transition: background-color 200ms var(--ease-fluid);
-
-			&::after {
-				content: '';
-				position: absolute;
-				top: 0.1875rem;
-				left: 0.1875rem;
-				width: 1.125rem;
-				height: 1.125rem;
-				border-radius: 50%;
-				background-color: #fff;
-				box-shadow: 0 1px 2px rgb(0 0 0 / 0.3);
-				transition: translate 200ms var(--ease-fluid);
-			}
-		}
-		& input:checked + span {
-			background-color: light-dark(#247044, #3fa06f);
-
-			&::after {
-				translate: 1rem 0;
-			}
-		}
-		& input:focus-visible + span {
-			outline: 2px solid var(--color-ink);
-			outline-offset: 2px;
-		}
-		&:has(:disabled) {
-			opacity: 0.5;
-			cursor: not-allowed;
-		}
 	}
 	/* Donde no cabe la tabla: quién es y su interruptor, y debajo sus cifras de tres en tres. */
 	@container anuncios (width < 58rem) {
@@ -180,7 +133,7 @@
 		.name {
 			grid-column: 2 / 5;
 		}
-		.switch {
+		.on {
 			grid-area: 1 / 5;
 		}
 		.got,
@@ -204,7 +157,7 @@
 		.daily {
 			grid-column: 4 / 6;
 		}
-		.daily input {
+		.daily :global(input) {
 			text-align: left;
 		}
 	}

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Button } from '@botzcore/ui';
+	import { Button, TextArea, ToolButton } from '@botzcore/ui';
 	import Plus from '@lucide/svelte/icons/plus';
 	import X from '@lucide/svelte/icons/x';
 	import { tick, untrack } from 'svelte';
@@ -45,8 +45,8 @@
 <ol bind:this={list}>
 	{#each rows as row, at (row.id)}
 		<li>
-			<textarea class="settings-input" rows="1" aria-label="Regla {at + 1}" placeholder="Una regla, como «No prometas fechas de entrega»" bind:value={row.text} oninput={keep} onkeydown={(event) => onkeydown(event, at)}></textarea>
-			<button type="button" class="tool" aria-label="Quitar la regla {at + 1}" title="Quitar" onclick={() => remove(at)}><X size={15} strokeWidth={1.75} /></button>
+			<TextArea label="Regla {at + 1}" inline rows={1} placeholder="Una regla, como «No prometas fechas de entrega»" bind:value={row.text} oninput={keep} onkeydown={(event) => onkeydown(event, at)} />
+			<ToolButton label="Quitar la regla {at + 1}" icon={X} title="Quitar" onclick={() => remove(at)} />
 		</li>
 	{/each}
 </ol>
@@ -67,7 +67,7 @@
 		align-items: center;
 		gap: 0.25rem;
 	}
-	textarea {
+	li :global(textarea) {
 		flex: 1;
 		min-width: 0;
 		field-sizing: content;
