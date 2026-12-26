@@ -34,6 +34,8 @@
 //!                                 el plugin pide la aprobación o comprueba el permiso automático antes de pasar `dry: false`
 //!   mp.publish {profile, listing: {title, price, description, category?, condition?, photos}, dry?}
 //!                                 rellena el formulario y devuelve `published` y `filled`; solo pulsa Publicar con `dry: false`
+//!   turn {place, who, over} da el turno de guardar lo de un negocio (`mine`), o lo deja
+//!   file.put {key, type, data, first, last} guarda un archivo a trozos; file.get {key, from, have} lo da (estante.rs). `file: {shelf}` lo envía
 //!   hold {profile, on}            su persona toma el control, o se lo devuelve a su bot
 //!   hands.seen {profiles, since}  cuáles de esos se puso a usar su bot desde entonces
 //!   hands {profile, on}           deja, o deja de dejar, que su bot lo maneje (hands.rs)
@@ -43,6 +45,7 @@
 mod browser;
 mod canal;
 mod cdp;
+mod estante;
 mod fotos;
 mod guard;
 mod hands;
@@ -78,6 +81,8 @@ struct App {
     channels: std::sync::Mutex<HashMap<String, Arc<Mutex<()>>>>,
     /// El archivo que está llegando a trozos, para mandarlo: solo el último, y se va al mandarlo.
     coming: std::sync::Mutex<(String, String)>,
+    /// Quién está guardando lo de cada negocio, y desde cuándo: dos equipos a la vez se pisarían.
+    writing: std::sync::Mutex<HashMap<String, (String, std::time::Instant)>>,
 }
 
 /// Cada vez que un bot se pone a usar su navegador, o pide que se enseñe, un número más: por perfil, el último.
@@ -139,6 +144,10 @@ impl App {
             }
             said["file"]["data"] = json!(came.1);
         }
+        if let Some(shelf) = said["file"]["shelf"].as_str() {
+            let (_, data) = estante::whole(&self.folder, shelf)?.ok_or("Ese archivo no llegó entero.")?;
+            said["file"]["data"] = json!(data);
+        }
         Ok(said)
     }
 
@@ -159,6 +168,30 @@ impl App {
                 None => Vec::new(),
             };
             return Ok(json!({ "seq": acts.seq, "show": show, "allowed": profiles.iter().any(|profile| self.lets(profile)) }));
+        }
+        if does == "turn" {
+            let (place, who) = (said["place"].as_str().unwrap_or_default(), said["who"].as_str().unwrap_or_default());
+            if place.is_empty() || place.len() > 100 || who.is_empty() || who.len() > 100 {
+                return Err("Falta de qué negocio es el turno.".into());
+            }
+            let mut writing = self.writing.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            // A quien se le cortó la línea a la mitad no se le espera más.
+            writing.retain(|_, (_, since)| since.elapsed() < std::time::Duration::from_secs(8));
+            let mine = writing.get(place).is_none_or(|(its, _)| its == who);
+            if said["over"] == true {
+                if mine {
+                    writing.remove(place);
+                }
+            } else if mine {
+                writing.insert(place.to_owned(), (who.to_owned(), std::time::Instant::now()));
+            }
+            return Ok(json!({ "mine": mine }));
+        }
+        if does == "file.put" {
+            return estante::put(&self.folder, said);
+        }
+        if does == "file.get" {
+            return estante::get(&self.folder, said);
         }
         let profile = said["profile"].as_str().filter(|name| browser::is_profile(name)).ok_or("Falta de qué negocio es el navegador.")?;
         // Si su bot puede manejarlo: lo decide su persona, y queda guardado.
@@ -478,7 +511,7 @@ async fn run() {
     let folder = std::env::var_os("BOTZCORE_PLUGIN_FOLDER").map_or_else(|| PathBuf::from("."), PathBuf::from);
     let allowed = std::sync::Mutex::new(hands::allowed(&folder));
     let sounds = std::sync::Mutex::new(hands::sounds(&folder));
-    let app = Arc::new(App { folder, guard: Arc::default(), open: Mutex::default(), allowed, sounds, acts: Default::default(), channels: Default::default(), coming: Default::default() });
+    let app = Arc::new(App { folder, guard: Arc::default(), open: Mutex::default(), allowed, sounds, acts: Default::default(), channels: Default::default(), coming: Default::default(), writing: Default::default() });
     // La puerta por la que un bot lo manejaría desde su terminal: en Plus no se usa, y solo se abre al probarlo.
     if std::env::var_os("NAVEGADOR_PRUEBAS").is_some() {
         tokio::spawn(hands::serve(app.clone()));

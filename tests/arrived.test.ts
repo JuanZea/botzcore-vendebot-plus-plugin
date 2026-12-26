@@ -19,6 +19,12 @@ test('una marca no va hacia atrás, y lo que no ha salido no lleva ninguna', () 
 	expect(arrived(all, { row: { said: 'Tres', got: 'leido' } })).toEqual([]);
 });
 
+test('lo que se dio por leído y sigue en gris vuelve a entregado, sin tocar lo de antes', () => {
+	const all = [said('1', 'yo', 'Uno', { got: 'leido' }), said('2', 'yo', 'Dos', { got: 'leido' })];
+	expect(ids(arrived(all, { row: { said: 'Dos', got: 'entregado' } }))).toEqual([['2', 'entregado']]);
+	expect(arrived(all, { row: { said: 'Dos', got: 'leido' } })).toEqual([]);
+});
+
 test('al abrir el chat, cada mensaje dice lo suyo', () => {
 	const all = [said('1', 'yo', 'Uno'), said('2', 'yo', 'Dos')];
 	const raw = (id: string, got: 'leido' | 'entregado') => ({ id, out: true, text: '', at: '', got });

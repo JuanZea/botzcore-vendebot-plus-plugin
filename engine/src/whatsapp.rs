@@ -225,8 +225,14 @@ pub async fn send(browser: &Browser, name: &str, text: &str, to: Option<&str>, d
     tokio::time::sleep(Duration::from_millis(250)).await;
     let key = |key: &str, code: &str, vk: u32, mods: u32, down: bool| json!({ "t": "key", "down": down, "key": key, "code": code, "vk": vk, "mods": mods });
     write(browser, r#"#main [data-testid="conversation-compose-box-input"]"#, text).await?;
-    tokio::time::sleep(Duration::from_millis(350)).await;
-    let written = browser.evaluated(&called(CHAT, &json!(1))).await?;
+    let mut written = Value::Null;
+    for _ in 0..12 {
+        tokio::time::sleep(Duration::from_millis(80)).await;
+        written = browser.evaluated(&called(CHAT, &json!(1))).await?;
+        if bare(written["box"]["text"].as_str().unwrap_or_default()) == bare(text) {
+            break;
+        }
+    }
     let clear = || browser.input(&[key("a", "KeyA", 65, 2, true), key("a", "KeyA", 65, 2, false), key("Backspace", "Backspace", 8, 0, true), key("Backspace", "Backspace", 8, 0, false)]);
     if bare(written["box"]["text"].as_str().unwrap_or_default()) != bare(text) {
         clear();
@@ -242,8 +248,8 @@ pub async fn send(browser: &Browser, name: &str, text: &str, to: Option<&str>, d
     // dice: WhatsApp lo pinta a su manera (la negrita sin sus asteriscos, los emojis como imágenes), y no coincidiría.
     let before = written["messages"].as_array().and_then(|all| all.last()).map(|one| one["id"].clone());
     browser.press("Enter")?;
-    for _ in 0..24 {
-        tokio::time::sleep(Duration::from_millis(250)).await;
+    for _ in 0..60 {
+        tokio::time::sleep(Duration::from_millis(100)).await;
         let now = browser.evaluated(&called(CHAT, &json!(1))).await?;
         let last = now["messages"].as_array().and_then(|all| all.last());
         if let Some(last) = last.filter(|last| last["out"] == true && Some(&last["id"]) != before.as_ref())
@@ -420,8 +426,8 @@ pub async fn attached(browser: &Browser, name: &str, file: &Value, caption: &str
     }
     const VIEW: &str = include_str!("canales/whatsapp/vista.js");
     let mut view = Value::Null;
-    for _ in 0..30 {
-        tokio::time::sleep(Duration::from_millis(200)).await;
+    for _ in 0..75 {
+        tokio::time::sleep(Duration::from_millis(80)).await;
         view = browser.evaluated(VIEW).await?;
         if view["caption"].is_object() || view["send"].is_object() {
             break;
@@ -455,19 +461,21 @@ pub async fn attached(browser: &Browser, name: &str, file: &Value, caption: &str
     if let Some((x, y)) = titled {
         browser.tap(x, y);
     }
-    tokio::time::sleep(Duration::from_millis(250)).await;
+    // Recién puesta, la vista aún se está moviendo.
+    tokio::time::sleep(Duration::from_millis(180)).await;
     if titled.is_some() && !caption.trim().is_empty() {
+        tokio::time::sleep(Duration::from_millis(100)).await;
         write(browser, r#"[data-testid="media-caption-input-container"]"#, caption.trim()).await?;
+        tokio::time::sleep(Duration::from_millis(300)).await;
     }
-    tokio::time::sleep(Duration::from_millis(300)).await;
     // Lo que no lleva pie, como un audio, se manda con su botón.
     match (titled, sends) {
         (None, Some((x, y))) => browser.tap(x, y),
         _ => browser.press("Enter")?,
     }
     // Salió si la vista se cerró y lo último del chat es un mensaje propio que antes no estaba.
-    for _ in 0..40 {
-        tokio::time::sleep(Duration::from_millis(300)).await;
+    for _ in 0..100 {
+        tokio::time::sleep(Duration::from_millis(120)).await;
         let now = browser.evaluated(&called(CHAT, &json!(1))).await?;
         let gone = browser.evaluated(VIEW).await.is_ok_and(|view| view["open"] != true);
         let last = now["messages"].as_array().and_then(|all| all.last());

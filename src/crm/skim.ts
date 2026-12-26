@@ -13,13 +13,15 @@ export type Raw = { id: string; out: boolean; text: string; at: string; kind?: s
 export type Reached = 'enviado' | Got;
 /**
  * Los mensajes propios que ya llegaron o se leyeron, por la marca que se ve. En la lista solo está la de lo último, así que tiene que
- * ser el mismo mensaje. Lo que se dijo antes llegó también: nada se lee sin que llegara lo anterior. Y una marca nunca va hacia atrás.
+ * ser el mismo mensaje. Lo que se dijo antes llegó también: nada se lee sin que llegara lo anterior. A lo de antes, una marca no lo lleva hacia atrás; al mensaje que la tiene, sí: es lo que se ve.
  */
 export function arrived(said: Said[], see: { row?: Pick<Row, 'said' | 'got'>; raw?: Raw[] }, now = Date.now()): [Said, Got][] {
 	const out = new Map<Said, Got>();
 	const put = (to: number, got?: Reached) => {
 		if (to < 0 || !got || got === 'enviado') return;
-		for (const one of said.slice(0, to + 1)) if (one.by !== 'cliente' && !one.state && one.got !== 'leido' && one.got !== got && out.get(one) !== 'leido') out.set(one, got);
+		for (const one of said.slice(0, to)) if (one.by !== 'cliente' && !one.state && one.got !== 'leido' && one.got !== got && out.get(one) !== 'leido') out.set(one, got);
+		const its = said[to];
+		if (its.by !== 'cliente' && !its.state && its.got !== got) out.set(its, got);
 	};
 	for (const raw of see.raw ?? []) if (raw.out) put(said.findIndex((one) => one.wa === raw.id), raw.got);
 	const last = said.at(-1);

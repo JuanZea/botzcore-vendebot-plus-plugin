@@ -1,5 +1,7 @@
 import { SvelteSet } from 'svelte/reactivity';
 import type { BotzcoreKit, Machine } from '../shell/plugin';
+import { crm } from './crm.svelte';
+import { shelveWith } from './files';
 import { pause } from './pace';
 import type { Raw, Row } from './skim';
 import { accountOf, inboxOf, type Seat, type Web } from './types';
@@ -12,10 +14,18 @@ import { accountOf, inboxOf, type Seat, type Web } from './types';
 const wayOf: Record<Web, string> = { WhatsApp: 'wa', Messenger: 'ms', Marketplace: 'ms', Instagram: 'ig' };
 
 /** Algo que sale de una vez: un texto, o un archivo con su pie. `to`, el mensaje al que responde. */
-export type Sent = { text: string; file?: { name: string; type: string; data: string }; to?: string };
+export type Sent = { text: string; file?: { name: string; type: string; data: string; /** Ya está en la máquina que envía, con esta clave. */ shelf?: string }; to?: string };
 /** Cómo está la página de una cuenta: sin entrar, dentro, en otra página, o tapada por un aviso que tiene que ver la persona. */
 export type Standing = 'loading' | 'out' | 'ready' | 'away' | 'notice';
 const slice = 600_000;
+/** Un archivo, escrito en base64. */
+export const lettersOf = (file: Blob) =>
+	new Promise<string>((done, fail) => {
+		const reader = new FileReader();
+		reader.onload = () => done(String(reader.result).split(',', 2)[1] ?? '');
+		reader.onerror = () => fail(reader.error);
+		reader.readAsDataURL(file);
+	});
 /** Lo que el programa dice que no pudo, en palabras para la persona. */
 export class Refused extends Error {}
 /** La cuenta está sin entrar ahí. */
@@ -37,6 +47,47 @@ class Quick {
 	readonly taken = new SvelteSet<string>();
 	begin(kit: BotzcoreKit) {
 		this.#kit = kit;
+		if (!kit.tell) return;
+		// Al que guarda los datos, que es quien tiene las cuentas y envía.
+		const ask = async <T>(does: string, said: object): Promise<T> => {
+			const machine = this.machine();
+			if (!machine || !this.#kit?.tell) throw new Error('El equipo que envía no contesta');
+			const got = (await within(this.#kit.tell(machine.id, { does, ...said }), 45_000)) as { wrong?: string } & T;
+			if (!got || got.wrong) throw new Refused(got?.wrong ?? 'El equipo que envía no contestó');
+			return got;
+		};
+		const who = crypto.randomUUID();
+		crm.alone = async (place) => {
+			const began = Date.now();
+			while ((await ask<{ mine?: boolean }>('turn', { place, who })).mine === false) {
+				if (Date.now() - began > 9000) break;
+				await new Promise((done) => setTimeout(done, 120));
+			}
+			return () => void ask('turn', { place, who, over: true }).catch(() => undefined);
+		};
+		type Kept = { none?: boolean; coming?: boolean; type: string; size: number; data: string };
+		shelveWith({
+			async put(key, file) {
+				if (file.size > 8 * 1024 * 1024) return;
+				const data = await lettersOf(file);
+				for (let at = 0; at === 0 || at < data.length; at += slice) await ask('file.put', { key, type: file.type, first: !at, last: at + slice >= data.length, data: data.slice(at, at + slice) });
+			},
+			async get(key) {
+				const { none, type, size, data: first } = await ask<Kept>('file.get', { key, from: 0 });
+				if (none) return;
+				let data = first;
+				while (data.length < size) {
+					const more = (await ask<Kept>('file.get', { key, from: data.length })).data;
+					if (!more) return;
+					data += more;
+				}
+				return new Blob([Uint8Array.from(atob(data), (one) => one.charCodeAt(0))], { type });
+			},
+			async have(key) {
+				const { none, coming, type } = await ask<Kept>('file.get', { key, have: true });
+				return none ? { coming } : { type };
+			}
+		});
 	}
 	/** La máquina en que corre: la que guarda los datos del negocio, o esta. */
 	machine(): Machine | undefined {

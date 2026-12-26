@@ -24,3 +24,10 @@ test('a prueba, el bot se queda solo con los chats que ya contestaba', () => {
 	expect(owners(make({ on: false }))).toEqual(['yo', 'yo']);
 	expect(owners(make({ owned: true }))).toEqual(['b', 'b']);
 });
+
+test('lo que se dio por leído sin serlo vuelve a entregado, una sola vez', () => {
+	const data = { bots: [{ id: 'b', links: [{ channel: 'WhatsApp', owned: true, inside: true, quick: { on: true } }] }], contacts: [{ id: 'c', name: 'Ana', channel: 'WhatsApp' }], talks: [{ contact: 'c', who: 'yo', said: [{ id: '1', by: 'yo', got: 'leido' }] }] } as unknown as Parameters<typeof renewed>[0];
+	expect(renewed(data).talks[0].said[0].got).toBe('entregado');
+	data.talks[0].said[0].got = 'leido';
+	expect(renewed(data).talks[0].said[0].got).toBe('leido');
+});

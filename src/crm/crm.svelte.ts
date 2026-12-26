@@ -1,7 +1,7 @@
 import { lookOf, mentionsIn } from '@botzcore/ui';
 import { untrack } from 'svelte';
 import { plain } from '../ui/plain';
-import { fileOf } from './files';
+import { carry, fileOf } from './files';
 import { gistOf, wordsOf } from './gist';
 import { desk, heart, planned, Unsure, type BotTold } from '../shell/heart.svelte';
 import { aboutClient, brief } from './brief';
@@ -53,6 +53,7 @@ class Crm {
 	last = $state.raw<{ said: string; before: Data; after: Data }>();
 
 	#vault?: Vault;
+	#place = '';
 	/** Cómo estaba la última vez que coincidió con lo guardado, y por cuál versión iba. */
 	#base?: Data;
 	#rev = 0;
@@ -63,6 +64,7 @@ class Crm {
 	/** Trae lo guardado del negocio. `kind`, a qué se dedica si es nuevo. */
 	async begin(vault: Vault, place: string, kind?: Kind): Promise<void> {
 		this.#vault = vault;
+		this.#place = place;
 		this.#left = `vendebot-plus:pendiente:${place}`;
 		const had = await vault.read();
 		const kept = had ? ({ ...empty(), ...(JSON.parse(had.text) as Data) } as Data) : undefined;
@@ -105,6 +107,10 @@ class Crm {
 	}
 	/** Por qué no se está guardando, si no se está. */
 	unsaved = $state('');
+	/** Pide el turno de guardar, para que dos equipos no escriban a la vez. Lo que devuelve lo deja. */
+	alone: ((place: string) => Promise<() => void>) | undefined;
+	/** Si es este equipo el que hace lo que se encarga. */
+	sender = false;
 	#due = false;
 	#timer: ReturnType<typeof setTimeout> | undefined;
 	#busy = false;
@@ -132,6 +138,7 @@ class Crm {
 	};
 	/** Cuando no queda nada por guardar. */
 	async settled(): Promise<void> {
+		this.#due = true;
 		while (this.#busy || (this.#due && !this.unsaved)) {
 			if (!this.#busy) await this.sync();
 			await new Promise((done) => setTimeout(done, 120));
@@ -142,19 +149,15 @@ class Crm {
 		const vault = this.#vault;
 		if (!vault || !this.ready || this.#busy) return;
 		this.#busy = true;
+		let leave: (() => void) | undefined;
 		try {
-			if ((await vault.rev()) > this.#rev) {
-				const got = await vault.read();
-				if (got && got.rev > this.#rev) {
-					const theirs = JSON.parse(got.text) as Data;
-					const mine = $state.snapshot(this.data) as Data;
-					this.data = merge(this.#base, mine, theirs);
-					this.#base = theirs;
-					this.#rev = got.rev;
-					this.#saved = got.text;
-				}
-			}
+			await this.#pull(vault);
 			this.#due = false;
+			if (untrack(() => this.#write()) !== this.#saved && this.alone) {
+				leave = await this.alone(this.#place).catch(() => undefined);
+				// Mientras se esperaba el turno, el otro pudo guardar lo suyo.
+				await this.#pull(vault);
+			}
 			for (;;) {
 				const text = untrack(() => this.#write());
 				if (text === this.#saved) break;
@@ -175,8 +178,21 @@ class Crm {
 			this.#due = true;
 			this.unsaved = wrong instanceof TooMuch ? 'Ya no cabe más en botzcore: elimina fotos o conversaciones viejas.' : heart.standing === 'open' ? 'botzcore no guardó el último cambio. Se volverá a intentar.' : 'Sin conexión con botzcore: lo que cambies se guardará cuando vuelva.';
 		} finally {
+			leave?.();
 			this.#busy = false;
 		}
+	}
+	/** Trae lo que se guardó en otro equipo y lo junta con lo de aquí. */
+	async #pull(vault: Vault): Promise<void> {
+		if ((await vault.rev()) <= this.#rev) return;
+		const got = await vault.read();
+		if (!got || got.rev <= this.#rev) return;
+		const theirs = JSON.parse(got.text) as Data;
+		const mine = $state.snapshot(this.data) as Data;
+		this.data = merge(this.#base, mine, theirs);
+		this.#base = theirs;
+		this.#rev = got.rev;
+		this.#saved = got.text;
 	}
 	#trim(): boolean {
 		const longest = Math.max(0, ...this.data.talks.map((one) => one.said.length), ...(this.data.rooms ?? []).map((one) => one.said.length));
@@ -636,6 +652,8 @@ class Crm {
 	/** Le encarga algo a un bot. `wait`, lo que se deja para arrepentirse. */
 	#give(what: DistributiveOmit<Chore, 'id' | 'at'>, wait = 0) {
 		(this.data.chores ??= []).push({ ...what, id: fresh(), at: Date.now() + wait } as Chore);
+		// Lo envía otro equipo: que lo sepa ya, y no cuando toque guardar.
+		if (what.does === 'enviar' && !this.sender) setTimeout(() => void this.settled(), 0);
 	}
 	/** Le encarga que lea un canal ya, o que mire si su sesión está abierta. */
 	look(bot: string, channel: Web) {
@@ -1381,6 +1399,8 @@ class Crm {
 		else if (!way) this.wrong = `Ningún bot lleva ${who.channel}. Conéctalo en Bots.`;
 		else {
 			Object.assign(one, { state: 'saliendo', trouble: undefined });
+			// Si está en este equipo y no llegó al que envía, se lleva ahora.
+			for (const it of one.media ?? []) if ('src' in it) void carry(it.src);
 			this.#give({ bot: way.bot.id, does: 'enviar', contact, said: id });
 		}
 		this.#touch(contact);

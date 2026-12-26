@@ -21,14 +21,28 @@
 	})();
 	// Hasta dónde llegó algo propio: salió, le llegó o lo leyó. Lo dice su marca, por su nombre, por cómo se llama el dibujo o, si es la
 	// doble, por su color: azul es leído. Sin marca, o aún saliendo, no se sabe.
+	const brush = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true });
+	const isBlue = (color) => {
+		brush.clearRect(0, 0, 1, 1);
+		brush.fillStyle = '#000';
+		brush.fillStyle = color;
+		brush.fillRect(0, 0, 1, 1);
+		const [red, green, blue, alpha] = brush.getImageData(0, 0, 1, 1).data;
+		return alpha > 40 && blue > 120 && blue > red + 60 && blue > green;
+	};
+	// La doble es el mismo dibujo si llegó que si se leyó, y a veces con el mismo nombre: lo que dice que se leyó es que sea azul.
+	const blued = (icon) => {
+		const drawing = icon.closest('svg') ?? icon;
+		return [icon.tagName === 'title' ? drawing : icon, drawing, ...drawing.querySelectorAll('*')].some((one) => {
+			const { color, fill, stroke, backgroundColor } = getComputedStyle(one);
+			return [color, fill, stroke, backgroundColor].some((it) => /^[a-z]+\(/.test(it) && isBlue(it));
+		});
+	};
 	const reached = (box) => {
 		for (const icon of box?.querySelectorAll('[data-icon], [data-testid*="check"], [aria-label], svg title') ?? []) {
 			const label = (icon.tagName === 'title' ? '' : (icon.getAttribute('aria-label') ?? '')).trim();
 			const drawn = `${icon.getAttribute('data-icon') ?? ''} ${icon.getAttribute('data-testid') ?? ''} ${icon.tagName === 'title' ? icon.textContent : ''}`.toLowerCase();
-			if (/^(le[ií]do|visto|read|seen)$/i.test(label)) return 'leido';
-			const [red, green, blue] = (getComputedStyle(icon.closest('svg') ?? icon).color.match(/[\d.]+/g) ?? []).map(Number);
-			if (/dblcheck|double-?check|check-?double|done-?all|(^|[\s-])(delivered|read)([\s-]|$)/.test(drawn)) return /-ack|(^|[\s-])read([\s-]|$)/.test(drawn) || (blue > red + 60 && blue > green) ? 'leido' : 'entregado';
-			if (/^(entregado|delivered)$/i.test(label)) return 'entregado';
+			if (/^(le[ií]do|visto|read|seen|entregado|delivered)$/i.test(label) || /dblcheck|double-?check|check-?double|done-?all|(^|[\s-])(delivered|read)([\s-]|$)/.test(drawn)) return blued(icon) ? 'leido' : 'entregado';
 			if (/(status|msg)-check|(^|[\s-])sent([\s-]|$)/.test(drawn) || /^(enviado|sent)$/i.test(label)) return 'enviado';
 		}
 	};

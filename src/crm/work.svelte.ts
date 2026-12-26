@@ -5,12 +5,12 @@ import { selling } from '../shell/selling';
 import { aboutClient, brief } from './brief';
 import { alerts } from '../shell/alerts.svelte';
 import { crm } from './crm.svelte';
-import { fileOf, pictured } from './files';
+import { fileOf, onShelf, pictured } from './files';
 import { gistOf, named } from './gist';
 import { places } from './places.svelte';
 import { faces } from './faces.svelte';
 import { pause } from './pace';
-import { quick, Refused, Shut, unsent, type Sent } from './quick.svelte';
+import { lettersOf, quick, Refused, Shut, unsent, type Sent } from './quick.svelte';
 import { asRead, heardIn, isNumber, keyOf, late, renamed, same, seenIn, sorting, unopened, type Row } from './skim';
 import { aboutBusiness, aboutCatalog, answering, guide, lookingAds, marks, posting, report, spoken, tuning, type Report, given, wantsScreen } from './protocol';
 import { accountOf, carries, isWeb, ours, siteOf, webs, type Account, type Bot, type Chore, type Contact, type Link, type Said, type Skipped, type Web } from './types';
@@ -61,7 +61,7 @@ class Work {
 		const asleep = () => pocket && document.hidden;
 		const hidden = () => {
 			if (!asleep() || !this.here || this.#busy.size) return;
-			this.here = false;
+			this.here = crm.sender = false;
 			void this.#shift?.leave().catch(() => undefined);
 		};
 		document.addEventListener('visibilitychange', hidden);
@@ -75,15 +75,15 @@ class Work {
 				}
 				const mine = heart.standing === 'open' && (await this.#shift!.hold().catch(() => false));
 				if (mine && !this.here) this.#resume();
-				this.here = mine;
+				this.here = crm.sender = mine;
 				// Sin línea se vuelve a mirar enseguida; con el turno en otro equipo, cada diez segundos; siendo de aquí, se renueva cada treinta.
-				const rounds = mine ? 20 : heart.standing === 'open' ? 7 : 1;
+				const rounds = mine ? 75 : heart.standing === 'open' ? 7 : 1;
 				for (let nth = 0; nth < rounds && !this.#stopped && !yields() && !(asleep() && !this.here); nth++) {
 					if (this.here) this.#step();
-					await pause(1500);
+					await pause(this.here ? 400 : 1500);
 				}
 			}
-			this.here = false;
+			this.here = crm.sender = false;
 			wanted = false;
 			waiting = true;
 		};
@@ -100,14 +100,15 @@ class Work {
 		const follow = async () => {
 			while (!this.#stopped) {
 				if (waiting && !document.hidden) line?.postMessage('');
-				if (!document.hidden || this.here) void crm.sync();
-				await pause(this.here ? 8000 : 2500);
+				// Quien trabaja se entera enseguida de lo que se envía desde otro equipo, y quien lo envió, de que salió.
+				if (!document.hidden || this.here) void crm.sync().then(() => this.here && !this.#stopped && this.#step());
+				await pause(this.here ? 900 : crm.data.chores?.some((one) => one.does === 'enviar') ? 600 : 2500);
 			}
 		};
 		void follow();
 		return () => {
 			this.#stopped = true;
-			this.here = false;
+			this.here = crm.sender = false;
 			over.abort();
 			line?.close();
 			document.removeEventListener('visibilitychange', hidden);
@@ -168,7 +169,7 @@ class Work {
 			for (const one of all) this.#mark(one, Date.now());
 			// Sin haber guardado que se pidió, no se pide: otro equipo podría pedirlo también.
 			if (touches) {
-				await crm.sync();
+				await crm.settled();
 				if (crm.unsaved || !(await this.#shift!.hold())) {
 					for (const one of all) this.#mark(one, undefined);
 					return;
@@ -176,6 +177,8 @@ class Work {
 			}
 			const out = ours.includes(chore.does) ? await this.#hurry(chore, all) : await this.#ask(chore);
 			for (const one of all) crm.settle(one, out);
+			// Quien lo mandó desde otro equipo lo está esperando.
+			if (chore.does === 'enviar') void crm.settled();
 		} catch (wrong) {
 			const why = wrong instanceof Error ? wrong.message : 'El bot no lo consiguió';
 			for (const one of all) crm.settle(one, { did: false, why, unsure: touches && wrong instanceof Unsure });
@@ -601,13 +604,6 @@ class Work {
 
 /** Lo más que pesa un archivo que se le pasa al programa. */
 const heaviest = 8 * 1024 * 1024;
-const base64 = (file: Blob) =>
-	new Promise<string>((done, fail) => {
-		const reader = new FileReader();
-		reader.onload = () => done(String(reader.result).split(',', 2)[1] ?? '');
-		reader.onerror = () => fail(reader.error);
-		reader.readAsDataURL(file);
-	});
 /** WhatsApp toma una foto en WebP por un sticker, y los demás solo la toman en JPEG: se da en JPEG. */
 async function asPhoto(file: File): Promise<File> {
 	if (file.type === 'image/jpeg') return file;
@@ -625,23 +621,34 @@ class Unready extends Error {}
 /** Un mensaje, en lo que sale por separado: su texto, o sus archivos con el texto de pie. */
 async function partsOf(one: Said, channel: Web): Promise<Sent[]> {
 	const { files: any } = carries(channel);
-	const files: { file: File; mute: boolean }[] = [];
+	const files: { file: File; mute: boolean; shelf?: string }[] = [];
 	for (const media of one.media ?? []) {
 		if (media.kind === 'contacto' || media.kind === 'lugar') continue;
 		const photo = media.kind === 'producto' ? crm.product(media.id)?.photos[0] : undefined;
 		if (media.kind === 'producto' && !photo) continue;
-		const file = await fileOf(media.kind === 'producto' ? photo : media.src, media.kind === 'archivo' ? media.name : media.kind === 'audio' ? 'nota-de-voz' : media.kind);
-		if (!file) throw new Unready(`${named(media)}: ese archivo está en el equipo desde el que lo elegiste`);
+		const src = media.kind === 'producto' ? photo : media.src;
+		const called = media.kind === 'archivo' ? media.name : media.kind === 'audio' ? 'nota-de-voz' : media.kind;
+		const pictures = media.kind === 'foto' || media.kind === 'producto';
+		if (!any && !pictures) throw new Unready(`Por ${channel}, Plus solo envía texto y fotos`);
+		// Lo que va tal cual ni pasa por aquí: ya está donde se envía, o viene de camino.
+		const there = await onShelf(src);
+		if (there && (!pictures || there.type === 'image/jpeg')) {
+			const ending = there.type.startsWith('audio/mp4') ? 'm4a' : there.type === 'image/jpeg' ? 'jpg' : (there.type.split('/')[1]?.split(/[+;]/)[0] ?? 'bin');
+			files.push({ file: new File([], called.includes('.') ? called : `${called}.${ending}`, { type: there.type }), mute: media.kind === 'audio' || media.kind === 'sticker', shelf: there.shelf });
+			continue;
+		}
+		const file = await fileOf(src, called);
+		if (!file) throw new Unready(`${named(media)} no llegó desde el equipo en que se eligió: abre Plus ahí y vuelve a enviarlo`);
 		if (file.size > heaviest) throw new Unready(`${named(media)} pesa más de 8 MB: envíalo desde tu teléfono`);
-		if (!any && media.kind !== 'foto' && media.kind !== 'producto') throw new Unready(`Por ${channel}, Plus solo envía texto y fotos`);
-		files.push({ file: media.kind === 'foto' || media.kind === 'producto' ? await asPhoto(file) : file, mute: media.kind === 'audio' || media.kind === 'sticker' });
+		files.push({ file: pictures ? await asPhoto(file) : file, mute: media.kind === 'audio' || media.kind === 'sticker' });
 	}
 	const text = textOf(one);
 	// Fuera de WhatsApp la foto y su texto son dos mensajes.
-	if (!any) return [...(await Promise.all(files.map(async ({ file }): Promise<Sent> => ({ text: '', file: { name: file.name, type: file.type, data: await base64(file) } })))), ...(text ? [{ text }] : [])];
+	const given = async ({ file, shelf }: (typeof files)[number]) => ({ name: file.name, type: file.type.split(';')[0], data: shelf ? '' : await lettersOf(file), ...(shelf && { shelf }) });
+	if (!any) return [...(await Promise.all(files.map(async (one): Promise<Sent> => ({ text: '', file: await given(one) })))), ...(text ? [{ text }] : [])];
 	const titled = files.findIndex((it) => !it.mute);
 	const sent: Sent[] = [];
-	for (const [nth, { file }] of files.entries()) sent.push({ text: nth === titled ? text : '', file: { name: file.name, type: file.type.split(';')[0], data: await base64(file) } });
+	for (const [nth, one] of files.entries()) sent.push({ text: nth === titled ? text : '', file: await given(one) });
 	return text && titled < 0 ? [{ text }, ...sent] : sent;
 }
 /** Lo que dice un mensaje al salir, con lo que lleva que también son palabras. */

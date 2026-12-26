@@ -24,10 +24,52 @@ async function use<Out>(mode: IDBTransactionMode, work: (all: IDBObjectStore) =>
 const urls = new SvelteMap<string, string>();
 const asking = new Set<string>();
 
+/**
+ * La máquina que envía. Lo que se elige o se graba en un equipo se le manda también a ella, que puede ser otra: el teléfono graba, y el
+ * computador con WhatsApp abierto envía. De ahí lo toman además los demás equipos, para verlo y oírlo.
+ */
+type Shelf = { put(key: string, file: Blob): Promise<void>; get(key: string): Promise<Blob | undefined>; have(key: string): Promise<{ type?: string; coming?: boolean }> };
+let shelf: Shelf | undefined;
+export const shelveWith = (one: Shelf) => void (shelf = one);
+/** Con qué clave se guarda allí: no dice de quién es. */
+const shelved = async (name: string) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(name)))].slice(0, 20).map((one) => one.toString(16).padStart(2, '0')).join('');
+const going = new Map<string, Promise<void>>();
+/** Lo lleva a la máquina que envía, si está en este equipo y aún no se está llevando. */
+export function carry(name: string | undefined, file?: Blob): Promise<void> {
+	if (!shelf || !(name?.startsWith(mark) || name?.startsWith(ours))) return Promise.resolve();
+	const had = going.get(name);
+	if (had) return had;
+	const now = (async () => {
+		const its = file ?? (await stashed(name)) ?? (urls.has(name) ? await (await fetch(urls.get(name)!)).blob() : undefined);
+		const key = await shelved(name);
+		if (its && (file || (await shelf!.have(key)).type === undefined)) await shelf!.put(key, its);
+	})()
+		.catch(() => undefined)
+		.finally(() => going.delete(name));
+	going.set(name, now);
+	return now;
+}
+/** Lo que está en la máquina que envía: su clave y qué es. Lo que se eligió en otro equipo puede venir de camino, y se espera. */
+export async function onShelf(name: string | undefined): Promise<{ shelf: string; type: string } | undefined> {
+	if (!shelf || !(name?.startsWith(mark) || name?.startsWith(ours))) return;
+	const here = !!(await stashed(name));
+	if (here) await carry(name);
+	const key = await shelved(name);
+	const began = Date.now();
+	for (let seen = began; ; ) {
+		const { type, coming } = await shelf.have(key).catch(() => ({}) as { type?: string; coming?: boolean });
+		if (type !== undefined) return { shelf: key, type };
+		if (coming) seen = Date.now();
+		// Sin nada en camino no se hace esperar a los demás mensajes; y lo del negocio tiene siempre su copia.
+		if (here || name.startsWith(ours) || Date.now() - seen > 8000 || Date.now() - began > 120_000) return;
+		await new Promise((done) => setTimeout(done, 300));
+	}
+}
 /** Guarda un archivo. El nombre por el que pedirlo. */
 export async function keep(file: Blob): Promise<string> {
 	const name = `${mark}${Date.now()}-${crypto.randomUUID()}`;
 	urls.set(name, URL.createObjectURL(file));
+	void carry(name, file);
 	// Sin sitio donde guardarlo, dura lo que dure la página.
 	await use('readwrite', (all) => all.put(file, name)).catch(() => undefined);
 	return name;
@@ -35,7 +77,11 @@ export async function keep(file: Blob): Promise<string> {
 /** Guarda una imagen que llega escrita, una sola vez. El nombre por el que pedirla. */
 export async function pictured(id: string, url: string): Promise<string> {
 	const name = `${mark}${id}`;
-	if (!(await stashed(name))) await stash(name, await (await fetch(url)).blob());
+	if (!(await stashed(name))) {
+		const file = await (await fetch(url)).blob();
+		await stash(name, file);
+		void carry(name, file);
+	}
 	return name;
 }
 /** Cómo se guarda en este equipo el sonido de una nota de voz, por la seña de su mensaje. */
@@ -50,7 +96,15 @@ export function urlOf(src: string | undefined): string | undefined {
 	const had = urls.get(src);
 	if (!had && !asking.has(src)) {
 		asking.add(src);
-		void read(src).then((file) => file && urls.set(src, URL.createObjectURL(file)), () => asking.delete(src));
+		void (async () => {
+			// Lo que se acaba de enviar desde otro equipo puede venir de camino.
+			for (let nth = 0; nth < 5; nth++) {
+				if (nth) await new Promise((done) => setTimeout(done, nth * 3000));
+				const file = await read(src);
+				if (file) return void urls.set(src, URL.createObjectURL(file));
+				if (!shelf) return;
+			}
+		})().catch(() => asking.delete(src));
 	}
 	return had;
 }
@@ -89,12 +143,20 @@ export async function share(file: Blob): Promise<string> {
 	await kept.put(list, JSON.stringify({ ...all, [id]: Date.now() }));
 	const name = `${ours}${id}`;
 	urls.set(name, URL.createObjectURL(file));
+	void carry(name, file);
 	await use('readwrite', (all) => all.put(file, name)).catch(() => undefined);
 	return name;
 }
 async function read(src: string): Promise<Blob | undefined> {
 	const here = await use<Blob | undefined>('readonly', (all) => all.get(src)).catch(() => undefined);
-	if (here || !src.startsWith(ours)) return here;
+	if (here) return here;
+	if (src.startsWith(mark)) {
+		const key = await shelved(src);
+		const came = shelf && (await shelf.get(key).catch(() => undefined));
+		if (came) await stash(src, came);
+		return came;
+	}
+	if (!src.startsWith(ours)) return;
 	const small = await kept?.get(`crm-f-${src.slice(ours.length)}`);
 	return small ? (await fetch(small)).blob() : undefined;
 }
@@ -120,15 +182,19 @@ export async function sweep(said: string) {
 	if (gone.length) await kept?.put(list, JSON.stringify(all));
 }
 
-/** Una foto, a un tamaño de verse en pantalla: las del teléfono pesan veinte veces más de lo que aquí hace falta. */
+/** Una foto, a un tamaño de verse en pantalla: las del teléfono pesan veinte veces más de lo que aquí hace falta. En JPEG, como la toman
+    las redes: así sale tal cual, sin prepararla otra vez al enviarla. */
 export async function shrink(file: File, most = 1440): Promise<{ file: Blob; width: number; height: number }> {
 	const picture = await createImageBitmap(file);
 	const scale = Math.min(1, most / Math.max(picture.width, picture.height));
 	const [width, height] = [Math.round(picture.width * scale), Math.round(picture.height * scale)];
-	if (scale === 1 && file.size < 400_000) return { file, width, height };
+	if (scale === 1 && file.size < 400_000 && file.type === 'image/jpeg') return { file, width, height };
 	const canvas = Object.assign(document.createElement('canvas'), { width, height });
-	canvas.getContext('2d')!.drawImage(picture, 0, 0, width, height);
-	const small = await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/webp', 0.82));
+	const brush = canvas.getContext('2d')!;
+	brush.fillStyle = '#fff';
+	brush.fillRect(0, 0, width, height);
+	brush.drawImage(picture, 0, 0, width, height);
+	const small = await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/jpeg', 0.86));
 	return { file: small ?? file, width, height };
 }
 

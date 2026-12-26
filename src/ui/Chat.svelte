@@ -36,7 +36,7 @@
 	import { gistOf, wordsOf } from '../crm/gist';
 	import { places } from '../crm/places.svelte';
 	import { dayOf, hour, firstOf } from '../crm/said';
-	import { carries, isOpen, reactsWith, type Contact, type Media, type Said } from '../crm/types';
+	import { carries, isOpen, reactsWith, type Contact, type Media, type Said, isWeb } from '../crm/types';
 	import ChannelMark from './ChannelMark.svelte';
 	import Comments from './Comments.svelte';
 	import Answers from './Answers.svelte';
@@ -141,7 +141,6 @@
 	let files = $state<Bringing[]>([]);
 	const preparing = $derived(files.some((one) => !one.media && !one.trouble));
 	let nth = 0;
-	const largest = 25_000_000;
 	function attach(given: File[]) {
 		const taken = given.slice(0, Math.max(0, 10 - files.length));
 		for (const file of taken) {
@@ -149,10 +148,13 @@
 				shell.tell(`Por ${contact.channel}, Plus solo envía texto y fotos`);
 				continue;
 			}
+			// Una foto se hace más pequeña; lo demás va como es.
+			const largest = isWeb(contact.channel) && !file.type.startsWith('image/') ? 8 * 1024 * 1024 : 25_000_000;
 			const kind = file.type.startsWith('image/') ? 'foto' : file.type.startsWith('video/') ? 'video' : file.type.startsWith('audio/') ? 'audio' : 'archivo';
 			const key = ++nth;
 			const whole = kind === 'archivo' ? undefined : URL.createObjectURL(file);
-			files.push({ key, name: file.name, type: file.type, size: file.size, held: 0, whole, ...(kind === 'foto' && { preview: whole }), ...(file.size > largest && { trouble: 'Pesa más de 25 MB' }) });
+			const its = { name: file.name, type: file.type, size: file.size };
+			files.push({ key, ...its, held: file.size, whole, ...(kind === 'foto' && { preview: whole }), ...(file.size <= largest ? { kept: { id: String(key), ...its } } : { trouble: `Pesa más de ${Math.round(largest / 1_048_576)} MB` }) });
 			if (file.size <= largest) void prepare(key, kind, file);
 		}
 		return given.length - taken.length;
@@ -168,10 +170,10 @@
 			else if (kind === 'video') media = { kind, src: await keep(file) };
 			else media = { kind, src: await keep(file), name: file.name, size: file.size };
 			const one = mine();
-			if (one) Object.assign(one, { media, held: one.size, kept: { id: String(key), name: one.name, type: one.type, size: one.size } });
+			if (one) one.media = media;
 		} catch {
 			const one = mine();
-			if (one) one.trouble = 'No se pudo abrir';
+			if (one) Object.assign(one, { trouble: 'No se pudo abrir', kept: undefined });
 		}
 	}
 	function detach(key: number) {
@@ -195,8 +197,16 @@
 		framed: media?.some((it) => ['foto', 'video', 'lugar', 'producto'].includes(it.kind)),
 		silent: !text && !!media?.length
 	});
+	let sending = $state(false);
+	$effect(() => {
+		if (!sending || preparing) return;
+		sending = false;
+		untrack(send);
+	});
 	function send() {
-		if (preparing || (!text.trim() && !files.length)) return;
+		// Pulsado antes de que la foto esté lista: sale sola en cuanto lo esté.
+		if (preparing) return void (sending = true);
+		if (files.some((one) => one.trouble) || (!text.trim() && !files.length)) return;
 		crm.write(contact.id, text.trim(), answering?.id, files.flatMap((one) => one.media ?? []));
 		for (const one of files) if (one.preview) URL.revokeObjectURL(one.preview);
 		files = [];
@@ -457,7 +467,7 @@
 						<div class="chat-entry"><Input bind:text={aside} bind:field busy={false} tabs={whom} unable={crm.typing?.room === helper.id ? `${helper.name} está contestando` : undefined} onsend={() => comment()} placeholder="Coméntale algo a {helper.name}…" /><HoldNote empty={!aside.trim()} hearer="bot" onnote={(media) => comment([media])} /></div>
 					{:else}
 						<Options class="tool bring" label="Enviar un producto, un contacto o la ubicación" groups={sends} onact={bring}>{#snippet trigger()}<Plus size={20} strokeWidth={2} />{/snippet}</Options>
-						<div class="chat-entry"><Input bind:text bind:field busy={false} out tabs={whom} {files} onattach={attach} ondetach={detach} unable={preparing ? 'Se está preparando lo que adjuntaste' : undefined} onsend={send} placeholder="Escribe un mensaje por {contact.channel}…" />{#if can.voice}<HoldNote empty={!text.trim() && !files.length} hearer="cliente" onnote={(media) => (crm.write(contact.id, '', answering?.id, [media]), (answering = undefined))} />{/if}</div>
+						<div class="chat-entry"><Input bind:text bind:field busy={false} out tabs={whom} {files} onattach={attach} ondetach={detach} onsend={send} placeholder="Escribe un mensaje por {contact.channel}…" />{#if can.voice}<HoldNote empty={!text.trim() && !files.length} hearer="cliente" onnote={(media) => (crm.write(contact.id, '', answering?.id, [media]), (answering = undefined))} />{/if}</div>
 					{/if}
 				</div>
 			</form>
