@@ -24,6 +24,8 @@ import { accountOf, ours, type Account, type About, type Ad, type AdSite, areaOf
 // se hace aquí: se deja apuntado en `chores`, y de ahí lo toman los bots (work.svelte.ts).
 
 /** Un negocio del que aún no se sabe nada. */
+/** Quedarse de golpe sin los clientes y sin la cuenta no lo hace nadie: algo se leyó mal. */
+const gutted = (was: Data | undefined, now: Data): boolean => !!was?.seat && !!was.contacts.length && !now.seat && !now.contacts.length;
 export const empty = (kind?: Kind): Data => ({ business: { ...(kind && { kind }), about: '', web: '', phone: '', place: '', hours: '', facts: [] }, products: [], orders: [], campaigns: [], posts: [], ads: [], adAccounts: [], rooms: [], jobs: [], results: { since: Date.now() }, bots: [], contacts: [], deals: [], talks: [], tasks: [], events: [], proposals: [], chores: [] });
 /** Un aviso que no se deshace: lo que se quiso hacer y no se pudo. */
 export const paces = [2, 5, 10, 15, 30, 60];
@@ -73,8 +75,11 @@ class Crm {
 		this.#saved = had?.text ?? '';
 		let data = kept ?? empty(kind);
 		try {
-			const left = JSON.parse(localStorage.getItem(this.#left) ?? 'null') as { rev: number; data: Data } | null;
-			if (left?.data?.contacts) data = merge(kept, left.data, data);
+			const left = JSON.parse(localStorage.getItem(this.#left) ?? 'null') as { rev: number; base?: Data; data: Data } | null;
+			// Se compara con lo que había al dejarlo: así entra lo que faltaba por guardar, y no se pisa lo que otros guardaron después.
+			// Sin saber con qué comparar, vale lo guardado.
+			const base = left?.base ?? (left && left.rev === this.#rev ? kept : undefined);
+			if (left?.data?.contacts && (base || !kept)) data = merge(base, left.data, data);
 			localStorage.removeItem(this.#left);
 		} catch {
 			// Lo que quedó a medias no se entiende: vale lo guardado.
@@ -130,7 +135,7 @@ class Crm {
 	flush = () => {
 		if (!this.ready || !this.#due) return;
 		try {
-			localStorage.setItem(this.#left, `{"rev":${this.#rev},"data":${untrack(() => this.#write())}}`);
+			localStorage.setItem(this.#left, `{"rev":${this.#rev}${this.#saved && `,"base":${this.#saved}`},"data":${untrack(() => this.#write())}}`);
 		} catch {
 			// No cabe: se pierde como mucho lo de los últimos segundos.
 		}
@@ -152,6 +157,7 @@ class Crm {
 		let leave: (() => void) | undefined;
 		try {
 			await this.#pull(vault);
+			if (gutted(this.#base, this.data)) this.data = renewed(JSON.parse(this.#saved) as Data);
 			this.#due = false;
 			if (untrack(() => this.#write()) !== this.#saved && this.alone) {
 				leave = await this.alone(this.#place).catch(() => undefined);
@@ -188,6 +194,8 @@ class Crm {
 		const got = await vault.read();
 		if (!got || got.rev <= this.#rev) return;
 		const theirs = JSON.parse(got.text) as Data;
+		// Lo vació un equipo con una versión de antes: no se le sigue, y al guardar vuelve lo que había.
+		if (gutted(this.#base, theirs)) return void ([this.#rev, this.#saved] = [got.rev, got.text]);
 		const mine = $state.snapshot(this.data) as Data;
 		this.data = merge(this.#base, mine, theirs);
 		this.#base = theirs;
@@ -222,7 +230,7 @@ class Crm {
 	}
 	/** Empieza de cero con lo del negocio. Los bots se quedan: son de botzcore. */
 	restart() {
-		this.#act('Se vació el CRM', () => (this.data = { ...empty(this.data.business?.kind), bots: this.data.bots }));
+		this.#act('Se vació el CRM', () => (this.data = { ...empty(this.data.business?.kind), bots: this.data.bots, ...(this.data.seat && { seat: this.data.seat }), ...(this.data.seats && { seats: this.data.seats }) }));
 	}
 	/** Todo lo que hay, para llevárselo. */
 	copy = (): string => JSON.stringify($state.snapshot(this.data), null, '\t');

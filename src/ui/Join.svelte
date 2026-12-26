@@ -2,6 +2,7 @@
 	import { Button, Modal } from '@botzcore/ui';
 	import { untrack } from 'svelte';
 	import { crm } from '../crm/crm.svelte';
+	import { places } from '../crm/places.svelte';
 	import { quick } from '../crm/quick.svelte';
 	import { accountOf, carriedBy, type Seat } from '../crm/types';
 	import { shell } from './shell.svelte';
@@ -21,6 +22,13 @@
 	let checking = $state(false);
 	/** El nombre de la sesión da nombre a su carpeta: corto, que en Windows una ruta de más de 260 letras deja a WhatsApp sin cargar. */
 	const short = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), (one) => (one % 36).toString(36)).join('');
+	/** La carpeta que se empezó y en la que no se llegó a entrar vale para la próxima vez: cada una ocupa cientos de megas. */
+	const place = $derived(`vendebot-plus:entrando:${places.here.id}:${account}`);
+	const begun = () => {
+		const name = localStorage.getItem(place) ?? short();
+		localStorage.setItem(place, name);
+		return name;
+	};
 	/** Cada vez que se abre o se cierra, uno más: lo de antes lo nota, y para. */
 	let turn = 0;
 	$effect(() => {
@@ -40,7 +48,7 @@
 			const machine = quick.machine();
 			if (!machine) throw new Error(quick.able ? 'Ninguno de tus equipos contesta. Enciende el que tiene los datos del negocio' : 'Tu botzcore no arranca programas de plugins. Actualízalo y vuelve a intentarlo');
 			const had = crm.seatOf(channel);
-			const its: Seat = { machine: machine.id, profile: had?.machine === machine.id ? had.profile : short() };
+			const its: Seat = { machine: machine.id, profile: had?.machine === machine.id ? had.profile : begun() };
 			const { browser } = await quick.ask<{ browser?: string }>(its, 'look', {}, 90_000);
 			if (!browser) throw new Error(`Falta Chrome o Edge en ${machine.name}. Instálalo y vuelve a intentarlo`);
 			let away = 0;
@@ -51,6 +59,7 @@
 				if (now === 'ready') {
 					sight.take(false);
 					crm.link(id, channel, its);
+					localStorage.removeItem(place);
 					shell.joining = undefined;
 					shell.tell(`${crm.nameOf(id)} ya lleva ${channel}`);
 					return;

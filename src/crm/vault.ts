@@ -7,6 +7,34 @@ export type Kept = { get(name: string): Promise<string | undefined>; put(name: s
 type Index = { v: 1; rev: number; set: 'a' | 'b'; n: number; size: number };
 
 const index = 'crm';
+const proof = 'crm-eco';
+/**
+ * Lo mismo, sin confundir «no hay nada» con «no contestó»: botzcore da nada en los dos casos, y recién actualizado puede tardar en
+ * contestar. Tomar lo segundo por un negocio nuevo acabaría guardando un CRM vacío encima del de verdad.
+ */
+export function sure(kept: Kept, wait = 700, tries = 12): Kept {
+	/** Guarda algo y lo lee: solo así se sabe que hay línea. */
+	const answers = async () => {
+		if ((await kept.get(proof)) === 'eco') return true;
+		await kept.put(proof, 'eco');
+		return (await kept.get(proof)) === 'eco';
+	};
+	return {
+		...kept,
+		async get(name) {
+			for (let nth = 0; ; nth++) {
+				const value = await kept.get(name);
+				if (value !== undefined) return value;
+				// Contesta: entonces no hay nada. Se vuelve a leer, por si la línea llegó entre lo uno y lo otro.
+				if (await answers()) return kept.get(name);
+				if (nth + 1 >= tries) throw new Error('botzcore no contestó. Lo tuyo sigue guardado.');
+				await new Promise((done) => setTimeout(done, wait));
+			}
+		},
+		put: (name, value) => kept.put(name, value),
+		drop: (name) => kept.drop(name)
+	};
+}
 export const piece = 15_900;
 /** Trozos de cada juego. Con dos juegos, las fotos y lo demás, no se llega a cien. */
 export const most = 18;
@@ -59,6 +87,7 @@ export class Vault {
 		const packed = await pack(text);
 		if (packed.length > room) throw new TooMuch('No cabe');
 		const now = await this.#index();
+		if (!now && over) throw new Error('Lo guardado en botzcore no aparece.');
 		const set = now?.set === 'a' ? 'b' : 'a';
 		const n = Math.ceil(packed.length / piece);
 		await Promise.all(Array.from({ length: n }, (_, nth) => this.#kept.put(pieceOf(set, nth), packed.slice(nth * piece, (nth + 1) * piece))));

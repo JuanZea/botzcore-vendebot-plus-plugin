@@ -60,7 +60,7 @@
 	import { faces } from './crm/faces.svelte';
 	import { quick } from './crm/quick.svelte';
 	import { work } from './crm/work.svelte';
-	import { Vault } from './crm/vault';
+	import { sure, Vault } from './crm/vault';
 	import Gate from './ui/Gate.svelte';
 
 	let { kit }: { kit: BotzcoreKit } = $props();
@@ -122,11 +122,12 @@
 			if (heart.standing === 'out') return;
 			if (await elsewhere(new URL(location.href))) return;
 			const place = places.here.id || 'negocio';
-			await crm.begin(new Vault(kit.kept), place, places.kind);
+			const kept = sure(kit.kept);
+			await crm.begin(new Vault(kept), place, places.kind);
 			quick.begin(kit);
 			faces.begin(kit.kept);
 			stop?.();
-			stop = work.begin(kit.kept, place);
+			stop = work.begin(kept, place);
 		} catch (wrong) {
 			trouble = wrong instanceof Error ? wrong.message : 'botzcore no contestó.';
 		}

@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { pack, piece, room, Shift, TooMuch, unpack, Vault, type Kept } from '../src/crm/vault.ts';
+import { sure, pack, piece, room, Shift, TooMuch, unpack, Vault, type Kept } from '../src/crm/vault.ts';
 
 /** Como lo guarda botzcore: con su tope de tamaño y de cantidad, y sin decir nada cuando no guarda. */
 function store() {
@@ -49,4 +49,15 @@ test('solo uno trabaja a la vez', async () => {
 	await one.leave();
 	expect(await two.hold(1)).toBe(true);
 	expect(await one.hold(1)).toBe(false);
+});
+
+test('que botzcore no conteste no es que no haya nada', async () => {
+	const { kept } = store();
+	await new Vault(kept).write('lo de siempre', 0);
+	let away = 3;
+	const line = sure({ ...kept, get: async (name) => (away > 0 ? (away--, undefined) : kept.get(name)), put: async (name, value) => (away > 0 ? undefined : kept.put(name, value)) }, 1);
+	expect((await new Vault(line).read())!.text).toBe('lo de siempre');
+	const none = sure({ ...kept, get: async () => undefined, put: async () => undefined }, 1, 3);
+	expect(new Vault(none).read()).rejects.toThrow('no contestó');
+	expect(await new Vault(sure(store().kept, 1)).read()).toBeUndefined();
 });

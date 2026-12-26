@@ -1,3 +1,4 @@
+import { sure } from './crm/vault';
 import { mount, unmount } from 'svelte';
 import App from './App.svelte';
 import { holdWith } from './crm/files';
@@ -28,7 +29,7 @@ function dress(whole: boolean): () => void {
 export default {
 	page(into: HTMLElement, kit: BotzcoreKit, path: string): () => void {
 		route.begin(kit, path);
-		holdWith(kit.kept);
+		holdWith(sure(kit.kept));
 		const undress = dress(route.own);
 		const target = document.createElement('div');
 		target.dataset.plus = route.own ? 'entero' : 'vistazo';
