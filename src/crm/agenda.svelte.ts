@@ -32,6 +32,8 @@ class Agenda {
 	readonly #busy = new Set<string>();
 	/** Lo eliminado aquí, por si se deshace. */
 	readonly #dropped = new Map<string, Job>();
+	/** Mensajes que aún no se sabe de qué tarea son, y desde cuándo. */
+	readonly #unclaimed = new Map<string, number>();
 	readonly #notes = new Map<string, { note?: Note; text: string; at: number }>();
 	#stopped = true;
 
@@ -225,9 +227,13 @@ class Agenda {
 		const said = await heart.spokenIn(bot, planned);
 		if (!said) return;
 		const seen = (crm.data.gathered ??= {});
-		// La primera vez se empieza desde aquí: lo de antes ya se contó.
-		if (seen[bot] === undefined) return void (seen[bot] = said.at(-1)?.at ?? 0);
 		const entries = this.#views.get(bot)?.entries ?? [];
+		// La primera vez se empieza desde aquí, sin saltarse lo que dejó una tarea antes de mirar: lo demás ya se contó.
+		if (seen[bot] === undefined) {
+			const first = said.find((one) => entries.some((it) => it.message === one.id));
+			seen[bot] = first ? first.at - 1 : (said.at(-1)?.at ?? 0);
+			if (!first) return;
+		}
 		for (const [nth, one] of said.entries()) {
 			if (one.at <= seen[bot]) continue;
 			if (one.by === 'bot') {
@@ -235,6 +241,13 @@ class Agenda {
 				const asked = said.slice(0, nth).findLast((it) => it.by === 'person');
 				// Lo que le contesta a Plus en ese mismo chat no es de la agenda.
 				if (its || !asked || one.at - asked.at > 35 * 60_000) {
+					// El mensaje puede llegar antes de que la agenda diga de qué tarea es: se le da un momento, y se vuelve a mirar.
+					if (!its) {
+						const since = this.#unclaimed.get(one.id) ?? Date.now();
+						this.#unclaimed.set(one.id, since);
+						if (Date.now() - since < 12_000) return void (await this.#look(bot));
+					}
+					this.#unclaimed.delete(one.id);
 					const job = its && crm.job(its.id);
 					if (job) crm.ranJob(job.id, one.text, one.at);
 					else crm.bring(bot, one.text, one.at);

@@ -66,9 +66,11 @@ class Work {
 			void this.#shift?.leave().catch(() => undefined);
 		};
 		document.addEventListener('visibilitychange', hidden);
+		// Al salir acaba lo de esta vez, aunque se vuelva a entrar enseguida.
+		const gone = () => over.signal.aborted;
 		const work = async () => {
 			waiting = false;
-			while (!this.#stopped) {
+			while (!gone()) {
 				if (yields()) break;
 				if (asleep() && !this.here) {
 					await pause(1500);
@@ -79,7 +81,7 @@ class Work {
 				this.here = crm.sender = mine;
 				// Sin línea se vuelve a mirar enseguida; con el turno en otro equipo, cada diez segundos; siendo de aquí, se renueva cada treinta.
 				const rounds = mine ? 75 : heart.standing === 'open' ? 7 : 1;
-				for (let nth = 0; nth < rounds && !this.#stopped && !yields() && !(asleep() && !this.here); nth++) {
+				for (let nth = 0; nth < rounds && !gone() && !yields() && !(asleep() && !this.here); nth++) {
 					if (this.here) this.#step();
 					await pause(this.here ? 400 : 1500);
 				}
@@ -89,7 +91,7 @@ class Work {
 			waiting = true;
 		};
 		const turns = async () => {
-			while (!this.#stopped) {
+			while (!gone()) {
 				if ('locks' in navigator) await navigator.locks.request(`vendebot-plus:${place}`, { signal: over.signal }, work);
 				else await work();
 				// Lo acaba de dejar: que lo tome quien lo pidió.
@@ -99,10 +101,10 @@ class Work {
 		void turns().catch(() => undefined);
 		// Lo que cambió en otro equipo, y lo que falte por guardar.
 		const follow = async () => {
-			while (!this.#stopped) {
+			while (!gone()) {
 				if (waiting && !document.hidden) line?.postMessage('');
 				// Quien trabaja se entera enseguida de lo que se envía desde otro equipo, y quien lo envió, de que salió.
-				if (!document.hidden || this.here) void crm.sync().then(() => this.here && !this.#stopped && this.#step());
+				if (!document.hidden || this.here) void crm.sync().then(() => this.here && !gone() && this.#step());
 				await pause(this.here ? 900 : crm.data.chores?.some((one) => one.does === 'enviar') ? 600 : 2500);
 			}
 		};
