@@ -126,6 +126,8 @@ export function words(why: string): string {
 }
 /** No se sabe si se hizo: se cortó la línea, o pasó demasiado tiempo. */
 export class Unsure extends Error {}
+/** Le llegó, y se quedó sin contestar: se le puede volver a pedir. */
+export class Unanswered extends Unsure {}
 
 const key = (bot: string, session: string) => `${bot}/${session}`;
 const said = ({ id, by, text, at }: Spoken): Spoken => ({ id, by, text, at });
@@ -280,7 +282,7 @@ class Heart {
 		if (!why && !texts.length && !over) return;
 		this.#waiting.delete(at);
 		// Sin cuenta o sin programa no llegó a empezar; lo demás se cortó por el camino.
-		if (why) waiting.fail(['bodiless', 'unlogged', 'brainless'].includes(why) ? new Error(words(why)) : new Unsure(words(why)));
+		if (why) waiting.fail(['bodiless', 'unlogged', 'brainless'].includes(why) ? new Error(words(why)) : new Unanswered(words(why)));
 		else waiting.done(texts.join('\n\n'));
 	}
 
@@ -361,14 +363,14 @@ class Heart {
 	/** Lo que cada conversación tiene por delante: un turno detrás de otro. */
 	readonly #queue = new Map<string, Promise<unknown>>();
 	/** Le dice algo a un bot en la conversación de ese nombre, y espera a que termine. Lo que contestó. */
-	turn(bot: string, name: string, text: string, how: { files?: File[]; most?: number } = {}): Promise<string> {
+	turn(bot: string, name: string, text: string, how: { files?: File[]; most?: number; /** Es para que conteste a lo último que se le dijo, que no pudo. */ again?: boolean } = {}): Promise<string> {
 		const at = key(bot, name);
 		const turn = (this.#queue.get(at) ?? Promise.resolve()).catch(() => undefined).then(() => this.#turn(bot, name, text, how));
 		this.#queue.set(at, turn);
 		void turn.catch(() => undefined).finally(() => this.#queue.get(at) === turn && this.#queue.delete(at));
 		return turn;
 	}
-	async #turn(bot: string, name: string, text: string, { files = [], most = 20 * 60_000 }: { files?: File[]; most?: number }): Promise<string> {
+	async #turn(bot: string, name: string, text: string, { files = [], most = 20 * 60_000, again = false }: { files?: File[]; most?: number; again?: boolean }): Promise<string> {
 		const engine = this.engine;
 		if (!engine || engine.link !== 'open') throw new Error(words('away'));
 		const session = await this.session(bot, name);
@@ -379,11 +381,14 @@ class Heart {
 			await new Promise((done) => setTimeout(done, 500));
 		}
 		const attached: Attached[] = [];
-		for (const file of files) attached.push(await engine.put(bot, file, () => undefined));
 		const began = Date.now();
+		// botzcore vuelve a contestar a lo que quedó sin respuesta, sin decirlo otra vez. Si ya no es lo último, no lo hace, y se dice de nuevo.
+		const left = again ? this.#talks.get(at)?.spoken.at(-1) : undefined;
+		let question = left?.by === 'person' ? left.id : undefined;
+		if (!question) for (const file of files) attached.push(await engine.put(bot, file, () => undefined));
 		while (true) {
 			// De nuevo en cada intento: lo que conteste a lo anterior mientras se espera no es la respuesta a esto.
-			const from = this.#talks.get(at)?.spoken.at(-1)?.at ?? 0;
+			const from: number = this.#talks.get(at)?.spoken.at(-1)?.at ?? 0;
 			let over: ReturnType<typeof setTimeout> | undefined;
 			const answer = new Promise<string>((done, fail) => {
 				over = setTimeout(() => {
@@ -393,10 +398,15 @@ class Heart {
 				this.#waiting.set(at, { from: from + 1, done: (said) => (clearTimeout(over), done(said)), fail: (why) => (clearTimeout(over), fail(why)) });
 			});
 			answer.catch(() => undefined);
-			const refused = await engine.ask({ ask: 'chat.say', bot, session, text, ...(attached.length && { files: attached }) });
+			const refused = await engine.ask(question ? { ask: 'chat.retry', bot, session, question } : { ask: 'chat.say', bot, session, text, ...(attached.length && { files: attached }) });
 			if (!refused) return answer;
 			clearTimeout(over);
 			this.#waiting.delete(at);
+			if (question && refused !== 'busy' && refused !== 'updating') {
+				question = undefined;
+				for (const file of files) attached.push(await engine.put(bot, file, () => undefined));
+				continue;
+			}
 			// botzcore tarda un poco en cerrar un turno aunque ya se vea la respuesta, y al recargar no se sabe si queda uno: no se dijo nada, así
 			// que se espera y se vuelve a decir.
 			if ((refused !== 'busy' && refused !== 'updating') || Date.now() - began > 3 * 60_000) throw new Error(words(refused));

@@ -80,8 +80,8 @@
 						<TextField label="Nombre" problem={wrong}>
 							<input class="settings-input" bind:value={name} maxlength={nameLength} autocomplete="off" spellcheck="false" aria-invalid={!!wrong} onchange={rename} />
 						</TextField>
-						<TextField label="A qué se dedica">
-							<input class="settings-input" bind:value={one.does} maxlength="60" autocomplete="off" placeholder="Por ejemplo, atiende los chats" />
+						<TextField label="A qué se dedica" hint="Es su descripción en botzcore: también les dice a los demás bots cuándo consultarle.">
+							<textarea class="settings-input" bind:value={one.does} rows="2" maxlength="600" autocomplete="off" placeholder="Por ejemplo, atiende los chats"></textarea>
 						</TextField>
 						<TextField label="Área" group hint="Solo ordena: puede hablar y hacer grupo con los de cualquier otra."><Select bind:value={() => areaOf(one), (area) => (one.area = area)} options={[...areas]} label="Área" /></TextField>
 						<VoicePick bot={one} />

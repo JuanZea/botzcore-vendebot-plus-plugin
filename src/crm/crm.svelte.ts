@@ -3,7 +3,7 @@ import { untrack } from 'svelte';
 import { plain } from '../ui/plain';
 import { carry, fileOf } from './files';
 import { gistOf, wordsOf } from './gist';
-import { desk, heart, planned, Unsure, type BotTold } from '../shell/heart.svelte';
+import { desk, heart, planned, Unanswered, Unsure, type BotTold } from '../shell/heart.svelte';
 import { aboutClient, brief } from './brief';
 import { merge } from './merge';
 import { quick } from './quick.svelte';
@@ -1348,10 +1348,10 @@ class Crm {
 		const to = room?.said.find((one) => one.id === wrong?.failed);
 		if (!room || !wrong || !to || this.typing) return;
 		room.said = room.said.filter((one) => one.id !== line);
-		void this.#replies(id, [wrong.by], to.text, false, to.about, to.media && to.id);
+		void this.#replies(id, [wrong.by], to.text, false, to.about, to.media && to.id, true);
 	}
 	/** `voiced` es lo que se dijo con una nota de voz: se les da a oír, y el primero que la oye la deja escrita. */
-	async #replies(id: string, bots: string[], asked: string, spoken = false, about?: About, voiced?: string) {
+	async #replies(id: string, bots: string[], asked: string, spoken = false, about?: About, voiced?: string, again = false) {
 		const turns = [...bots];
 		const to = this.data.rooms?.find((other) => other.id === id)?.said.findLast((line) => line.by === 'yo' && !line.call)?.id;
 		const most = bots.length + 4;
@@ -1387,7 +1387,7 @@ class Crm {
 			try {
 				const file = note ? await fileOf(note.src, 'nota-de-voz') : undefined;
 				if (note && !file && !note.words) throw new Error('Esa nota de voz está en el equipo desde el que la grabaste.');
-				const answer = await heart.turn(one, where, text, file ? { files: [file] } : {});
+				const answer = await heart.turn(one, where, text, { files: file ? [file] : [], again: again && !at });
 				screen = wantsScreen(answer);
 				const got = report(answer);
 				const its = got?.heard && voiced ? this.data.rooms?.find((other) => other.id === id)?.said.find((line) => line.id === voiced)?.media?.find((it) => it.kind === 'audio') : undefined;
@@ -1399,7 +1399,7 @@ class Crm {
 				if (lost) said += `\n\n(${lost === 1 ? 'Una de sus propuestas no se pudo registrar' : `${lost} de sus propuestas no se pudieron registrar`}: nombra a alguien que no está en el CRM ni entre tus chats recientes, o algo que no existe o ya estaba.)`;
 			} catch (wrong) {
 				said = `No pude contestar. ${wrong instanceof Error ? wrong.message : ''}`.trim();
-				if (!spoken && !(wrong instanceof Unsure)) failed = to;
+				if (!spoken && (wrong instanceof Unanswered || !(wrong instanceof Unsure))) failed = to;
 			} finally {
 				clearInterval(watching);
 				this.typing = undefined;

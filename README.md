@@ -26,6 +26,9 @@ Se añade en Vendebot, en Ajustes, Plugins, con este enlace:
 - **Cada bot tiene además su pantalla**, la de botzcore, para publicar y para los administradores de anuncios.
 - **Nada se envía dos veces.** Si se corta a mitad de un envío, el mensaje queda como «No se sabe si salió» y lo decide la persona.
 - **Leer y enviar, solo con Plus abierto**, en una pestaña de un equipo a la vez.
+- **Lo que botzcore ya tiene no se hace aquí otra vez.** Son suyos los bots, su descripción, sus reglas, lo programado, lo que recuerdan y
+  volver a pedir una respuesta. Lo que Plus hace por su cuenta es porque `/client.js` o `@botzcore/ui` aún no lo dan (las llamadas, lanzar a
+  los bots, la lista para nombrarlos con @): en cuanto lo den, se cambia.
 - **Lo programado es la agenda de botzcore** (`src/crm/agenda.svelte.ts`): lo creado en un sitio se ve en el otro, y se hace a su hora aunque
   Plus esté cerrado. Lo que el bot sabe entonces del negocio está en una memoria suya, que Plus pone al día mientras está abierto. Si
   ese botzcore no la tiene, o los datos no están en una máquina, las lleva Plus como antes.

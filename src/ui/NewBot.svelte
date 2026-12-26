@@ -72,7 +72,7 @@
 		</TextField>
 		<TextField label="Área" group><Select bind:value={area} options={[...areas]} label="Área" /></TextField>
 		<TextField label="A qué se dedica">
-			<input class="settings-input" bind:value={does} maxlength="60" autocomplete="off" placeholder={{ ventas: 'Por ejemplo, atiende los chats', marketing: 'Por ejemplo, publica y trae clientes', atencion: 'Por ejemplo, resuelve reclamos', operaciones: 'Por ejemplo, coordina las entregas' }[area]} />
+			<input class="settings-input" bind:value={does} maxlength="600" autocomplete="off" placeholder={{ ventas: 'Por ejemplo, atiende los chats', marketing: 'Por ejemplo, publica y trae clientes', atencion: 'Por ejemplo, resuelve reclamos', operaciones: 'Por ejemplo, coordina las entregas' }[area]} />
 		</TextField>
 	</form>
 	{#snippet ends()}

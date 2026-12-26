@@ -49,7 +49,7 @@ export const areas = [
 export type Area = (typeof areas)[number]['value'];
 export const areaOf = (bot: { area?: Area }): Area => bot.area ?? 'ventas';
 export const areaName = (area: Area) => areas.find((one) => one.value === area)!.label;
-export type Bot = { id: string; name: string; does: string; area?: Area; look: Look; /** La voz con que habla en las llamadas, por su nombre en este equipo. */ voice?: string; rules?: string[]; links?: Link[]; alone?: Deed[]; never?: Deed[]; paused?: boolean; /** Hasta cuándo lleva su navegador la persona: mientras, él no lo toca. */ held?: number };
+export type Bot = { id: string; name: string; /** A qué se dedica: su descripción en botzcore, por la que los demás bots saben cuándo consultarle. */ does: string; /** Esa descripción, como la tenía botzcore la última vez que se miró. */ described?: string; area?: Area; look: Look; /** La voz con que habla en las llamadas, por su nombre en este equipo. */ voice?: string; rules?: string[]; links?: Link[]; alone?: Deed[]; never?: Deed[]; paused?: boolean; /** Hasta cuándo lleva su navegador la persona: mientras, él no lo toca. */ held?: number };
 /** Cuántas letras caben en el nombre de un bot: las mismas que en botzcore. */
 export const nameLength = 32;
 /** Quien lleva algo: la persona (`yo`) o uno de sus bots, por su id. */

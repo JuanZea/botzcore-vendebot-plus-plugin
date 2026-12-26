@@ -11,7 +11,7 @@ import type { Job } from './types';
 // las lleva Plus como antes, mientras está abierto.
 
 type View = { desktop: boolean; entries: Entry[] };
-type Note = { key: string; revision: string; text: string };
+type Note = { key: string; revision: string; text: string; kind?: string };
 
 /** Por qué botzcore no lo hizo, en palabras de la persona. */
 const refusal = (why: string): string =>
@@ -32,6 +32,9 @@ class Agenda {
 	readonly #busy = new Set<string>();
 	/** Lo eliminado aquí, por si se deshace. */
 	readonly #dropped = new Map<string, Job>();
+	/** Cuándo se miró la descripción de cada bot, y la que se está escribiendo. */
+	readonly #described = new Map<string, number>();
+	readonly #writing = new Map<string, { text: string; at: number }>();
 	/** Mensajes que aún no se sabe de qué tarea son, y desde cuándo. */
 	readonly #unclaimed = new Map<string, number>();
 	readonly #notes = new Map<string, { note?: Note; text: string; at: number }>();
@@ -50,7 +53,8 @@ class Agenda {
 
 	#step() {
 		if (this.#stopped || heart.standing !== 'open' || !crm.ready) return;
-		if (!heart.hasAgenda) return void (this.works = false);
+		if (!heart.hasAgenda) this.works = false;
+		if (!heart.hasAgenda && !heart.hasMind) return;
 		for (const { id } of crm.data.bots) {
 			if (this.#busy.has(id)) continue;
 			this.#busy.add(id);
@@ -165,7 +169,8 @@ class Agenda {
 
 	/** Lo que hay que hacer de vez en cuando con lo de un bot. */
 	async #tend(bot: string) {
-		if (Date.now() - (this.#looked.get(bot) ?? 0) > 45_000) await this.#look(bot);
+		if (crm.sender && !this.#stopped) await this.#describe(bot);
+		if (heart.hasAgenda && Date.now() - (this.#looked.get(bot) ?? 0) > 45_000) await this.#look(bot);
 		if (!this.works) return;
 		// Se deshizo lo de eliminarla: vuelve a la agenda.
 		for (const [id, was] of this.#dropped) {
@@ -184,6 +189,39 @@ class Agenda {
 		await this.#rest(bot);
 		await this.#gather(bot);
 		await this.#remember(bot);
+	}
+
+	/**
+	 * A qué se dedica un bot es su descripción en botzcore: la misma que se ve y se cambia allí, y por la que otros bots saben cuándo
+	 * consultarle. Lo que se cambie aquí se le dice, y lo que se cambie allí se trae.
+	 */
+	async #describe(id: string) {
+		const bot = crm.data.bots.find((one) => one.id === id);
+		if (!bot || !heart.hasMind) return;
+		const [now, does] = [Date.now(), bot.does.trim().slice(0, 600)];
+		const changed = bot.described !== undefined && does !== bot.described;
+		if (changed) {
+			// Mientras se escribe, se espera.
+			const was = this.#writing.get(id);
+			if (was?.text !== does) return void this.#writing.set(id, { text: does, at: now + 2500 });
+			if (now < was.at) return;
+		} else if (now - (this.#described.get(id) ?? 0) < 45_000) return;
+		this.#described.set(id, now);
+		const got = await heart.mind<{ notes: Note[]; replica?: boolean }>(id, { kind: 'list' });
+		if ('refused' in got || bot.does.trim().slice(0, 600) !== does) return;
+		const note = got.said.notes.find((one) => one.kind === 'profile');
+		const there = note?.text ?? '';
+		if (!changed && (there || bot.described !== undefined || !does)) {
+			if (there !== does) bot.does = there;
+			bot.described = there;
+			return;
+		}
+		if (got.said.replica) return;
+		if (there !== does) {
+			const refused = await heart.mind(id, does ? { kind: 'save', mode: 'profile', key: note?.key ?? '', revision: note?.revision ?? '', text: does } : { kind: 'remove', key: note!.key, revision: note!.revision });
+			if ('refused' in refused) return void this.#writing.set(id, { text: does, at: Date.now() + 60_000 });
+		}
+		bot.described = does;
 	}
 
 	/** Las que Plus llevaba por su cuenta pasan a botzcore, una vez. Las de un negocio ajeno, cuando entre quien lo lleva. */
