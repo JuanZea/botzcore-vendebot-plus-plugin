@@ -8,6 +8,7 @@ import { crm } from './crm.svelte';
 import { fileOf, onShelf, pictured } from './files';
 import { gistOf, named } from './gist';
 import { places } from './places.svelte';
+import { onSchedule } from './plans';
 import { faces } from './faces.svelte';
 import { pause } from './pace';
 import { lettersOf, quick, Refused, Shut, unsent, type Sent } from './quick.svelte';
@@ -593,9 +594,10 @@ class Work {
 		try {
 			for (const bot of heart.bots) {
 				const lines = bot.rules.split('\n').filter((one) => one.trim());
-				const isOurs = (line: string) => line.startsWith(`[${marks.business}] `) || (catalogs[0].length > 0 && line.startsWith(`[${marks.catalog}] `));
+				const isOurs = (line: string) => line.startsWith(`[${marks.business}] `) || line.startsWith(`[${marks.planned}] `) || (catalogs[0].length > 0 && line.startsWith(`[${marks.catalog}] `));
 				const theirs = lines.filter((one) => !isOurs(one));
-				const wanted = (catalog: string[]) => [...theirs, ...business.map((one) => `[${marks.business}] ${one}`), ...catalog.map((one) => `[${marks.catalog}] ${one}`)].join('\n').replace(/\r/g, '');
+				const scheduled = (crm.data.jobs ?? []).some((one) => one.bot === bot.id && one.version && !one.done) ? [`[${marks.planned}] ${onSchedule}`] : [];
+				const wanted = (catalog: string[]) => [...theirs, ...scheduled, ...business.map((one) => `[${marks.business}] ${one}`), ...catalog.map((one) => `[${marks.catalog}] ${one}`)].join('\n').replace(/\r/g, '');
 				const rules = catalogs.map(wanted).find((one) => one.length < 19_500);
 				if (!rules || rules === lines.join('\n') || this.#taught.get(bot.id) === rules) continue;
 				this.#taught.set(bot.id, rules);

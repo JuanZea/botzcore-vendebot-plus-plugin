@@ -37,6 +37,10 @@ interface Engine {
 	ask(ask: { ask: string; [more: string]: unknown }): Promise<string | undefined>;
 	put(bot: string, file: File, held: (bytes: number) => void): Promise<Attached>;
 	/** Los plugins del negocio; con `now`, volviendo a leer cada uno de su enlace. */
+	/** Lo programado de un bot, y lo que recuerda. */
+	agenda?(bot: string, change: { kind: string }): Promise<{ said: unknown } | { refused: string }>;
+	onAgenda?(heard: (bot: string) => void): () => void;
+	mind?(bot: string, change: { kind: string }): Promise<{ said: unknown } | { refused: string }>;
 	plugins?(now?: boolean): Promise<{ said: { id: string; version: string }[] } | { refused: string }>;
 	/** Lo que se ve en el navegador de un bot, en directo. No todas las versiones de botzcore lo dan. */
 	watchDesktop?(bot: string, preview: boolean, receive: (data: string | Blob | Uint8Array) => void | Promise<void>, closed: (why?: string) => void, which?: Which): Channel;
@@ -335,7 +339,7 @@ class Heart {
 	remove = (bot: string) => this.#do({ ask: 'bot.remove', bot });
 
 	/** La conversación con un bot que lleva ese nombre: la que hay, o una que se empieza. */
-	async #session(bot: string, name: string): Promise<string> {
+	async session(bot: string, name: string): Promise<string> {
 		for (let tries = 0; !this.#listed.has(bot) && tries < 50; tries++) await new Promise((done) => setTimeout(done, 100));
 		const had = [...this.#talks.values()].filter((one) => one.bot === bot && one.name === name).sort((a, b) => b.created - a.created)[0];
 		if (had) {
@@ -367,7 +371,7 @@ class Heart {
 	async #turn(bot: string, name: string, text: string, { files = [], most = 20 * 60_000 }: { files?: File[]; most?: number }): Promise<string> {
 		const engine = this.engine;
 		if (!engine || engine.link !== 'open') throw new Error(words('away'));
-		const session = await this.#session(bot, name);
+		const session = await this.session(bot, name);
 		const at = key(bot, session);
 		// Si aún contesta algo de antes (de otra pestaña, o de antes de recargar), se le deja acabar.
 		for (let waited = 0; this.#talks.get(at)?.replying !== undefined; waited += 500) {
@@ -398,6 +402,45 @@ class Heart {
 			if ((refused !== 'busy' && refused !== 'updating') || Date.now() - began > 3 * 60_000) throw new Error(words(refused));
 			await new Promise((done) => setTimeout(done, 1200));
 		}
+	}
+
+	// La agenda de botzcore y lo que recuerda cada bot. Quien las lee es crm/agenda.svelte.ts.
+	get hasAgenda(): boolean {
+		return typeof this.engine?.agenda === 'function';
+	}
+	get hasMind(): boolean {
+		return typeof this.engine?.mind === 'function';
+	}
+	async #answer<T>(what: 'agenda' | 'mind', bot: string, change: { kind: string }): Promise<{ said: T } | { refused: string }> {
+		const engine = this.engine;
+		if (engine?.link !== 'open') return { refused: 'away' };
+		return ((await engine[what]?.(bot, change)) ?? { refused: 'missing' }) as { said: T } | { refused: string };
+	}
+	agenda = <T>(bot: string, change: { kind: string; [more: string]: unknown }) => this.#answer<T>('agenda', bot, change);
+	mind = <T>(bot: string, change: { kind: string; [more: string]: unknown }) => this.#answer<T>('mind', bot, change);
+	/** Avisa cuando cambia la agenda de un bot, sea quien sea el motor. */
+	onAgenda(heard: (bot: string) => void): () => void {
+		return $effect.root(() => {
+			$effect(() => this.engine?.onAgenda?.(heard));
+		});
+	}
+	/** Quién está aquí, en unas letras: en los datos del negocio no va su correo. */
+	get me(): string {
+		let sum = 0x811c9dc5;
+		for (const one of this.account?.email.toLowerCase() ?? '') sum = Math.imul(sum ^ one.codePointAt(0)!, 0x01000193) >>> 0;
+		return sum.toString(36);
+	}
+	/** Si el negocio es de quien está aquí, y no uno al que la invitaron. */
+	get owns(): boolean {
+		return !this.places || !this.places.joined.some((one) => one.id === this.places!.in);
+	}
+	/** Lo dicho en la conversación de ese nombre, o nada si no la hay. */
+	async spokenIn(bot: string, name: string): Promise<Spoken[] | undefined> {
+		const talk = this.#listed.has(bot) ? this.talkOf(bot, name) : undefined;
+		if (!this.#listed.has(bot)) return;
+		if (!talk) return [];
+		if (!talk.read) await this.session(bot, name);
+		return talk.read ? talk.spoken : undefined;
 	}
 
 	/** Le hace dejar lo que está contestando en esa conversación. */

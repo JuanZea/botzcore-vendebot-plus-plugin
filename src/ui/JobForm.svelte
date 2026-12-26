@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { Button, Modal, Select, TextField, ToggleRow } from '@botzcore/ui';
 	import { untrack } from 'svelte';
+	import { agenda } from '../crm/agenda.svelte';
 	import { crm } from '../crm/crm.svelte';
 	import { moment, firstOf } from '../crm/said';
 	import { rhythms, type Rhythm } from '../crm/types';
@@ -30,6 +31,8 @@
 	let notify = $state(true);
 	let contact = $state<string>();
 	let tried = $state(false);
+	let busy = $state(false);
+	let trouble = $state('');
 	let field = $state<HTMLTextAreaElement>();
 	const about = $derived(crm.contact(contact));
 
@@ -51,7 +54,8 @@
 			span = String(editing?.minutes ?? 120);
 			until = editing?.until ? dayIn(new Date(editing.until)) : '';
 			notify = editing?.notify ?? true;
-			tried = false;
+			tried = busy = false;
+			trouble = '';
 		});
 	});
 
@@ -71,12 +75,21 @@
 	});
 	const shut = () => (shell.job = undefined);
 
-	function done(event: SubmitEvent) {
+	async function done(event: SubmitEvent) {
 		event.preventDefault();
 		tried = true;
-		if (wrong.task || wrong.when || wrong.until || !bot) return;
-		crm.plan({ bot, task: task.trim(), rhythm, at: first, minutes: rhythm === 'interval' ? Number(span) : undefined, until: end, contact, notify }, editing?.id);
-		shell.tell(`${crm.nameOf(bot)} lo hará: ${moment(first).replace(/^./, (one) => one.toLowerCase())}`);
+		if (wrong.task || wrong.when || wrong.until || !bot || busy) return;
+		const [who, at] = [bot, first];
+		[busy, trouble] = [true, ''];
+		try {
+			await agenda.plan({ bot, task: task.trim(), rhythm, at: first, minutes: rhythm === 'interval' ? Number(span) : undefined, until: end, contact, notify }, editing?.id);
+		} catch (why) {
+			trouble = why instanceof Error ? why.message : 'No se pudo programar.';
+			return;
+		} finally {
+			busy = false;
+		}
+		shell.tell(`${crm.nameOf(who)} lo hará: ${moment(at).replace(/^./, (one) => one.toLowerCase())}`);
 		shut();
 	}
 </script>
@@ -107,11 +120,12 @@
 			<TextField label="Hasta (opcional)" problem={tried ? wrong.until : undefined}><input class="settings-input until" type="date" min={dayIn(new Date())} bind:value={until} /></TextField>
 		{/if}
 		<ul class="settings-picks"><ToggleRow name="Avisarme cuando termine" bind:checked={notify} aside="El resultado queda en su chat, en Equipo." /></ul>
-		<p class="quiet">{about ? `Es sobre ${about.name}. ` : ''}Puede leer los chats y las ventas, y preparar mensajes. Lo que sea para un cliente te lo propone antes en «Hoy».</p>
+		<p class="quiet">{about ? `Es sobre ${about.name}. ` : ''}Puede leer los chats y las ventas, y preparar mensajes. Lo que sea para un cliente te lo propone antes en «Hoy».{#if agenda.works}{' '}Queda también en botzcore, y se hace aunque Plus esté cerrado.{/if}</p>
+		{#if trouble}<p class="late" role="alert">{trouble}</p>{/if}
 	</form>
 	{#snippet ends()}
 		<Button label="Cancelar" onclick={shut} />
-		<Button type="submit" form="programar" look="primary" label={editing ? 'Guardar' : 'Programar'} />
+		<Button type="submit" form="programar" look="primary" disabled={busy} label={busy ? 'Guardando…' : editing ? 'Guardar' : 'Programar'} />
 	{/snippet}
 </Modal>
 

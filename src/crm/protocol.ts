@@ -344,7 +344,7 @@ export const guide = [
 
 /** Si una línea de las reglas la puso el CRM, y no la persona. */
 export const marked = (line: string) => /^\[[^\]]{1,40}\] /.test(line);
-export const marks = { business: 'Negocio', catalog: 'Catálogo' } as const;
+export const marks = { business: 'Negocio', catalog: 'Catálogo', planned: 'Programadas' } as const;
 
 const money = (much: number) => `$ ${Math.round(much).toLocaleString('es-CO')}`;
 const ended = (text: string) => (/[.!?…]$/.test(text) ? text : `${text}.`);

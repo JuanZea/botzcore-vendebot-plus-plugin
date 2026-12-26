@@ -7,6 +7,7 @@
 	import LogOut from '@lucide/svelte/icons/log-out';
 	import PanelLeft from '@lucide/svelte/icons/panel-left';
 	import Search from '@lucide/svelte/icons/search';
+	import { agenda } from './crm/agenda.svelte';
 	import { crm } from './crm/crm.svelte';
 	import { sweep } from './crm/files';
 	import { places } from './crm/places.svelte';
@@ -127,7 +128,8 @@
 			quick.begin(kit);
 			faces.begin(kit.kept);
 			stop?.();
-			stop = work.begin(kept, place);
+			const [rest, leave] = [work.begin(kept, place), agenda.begin()];
+			stop = () => (rest(), leave());
 		} catch (wrong) {
 			trouble = wrong instanceof Error ? wrong.message : 'botzcore no contestó.';
 		}

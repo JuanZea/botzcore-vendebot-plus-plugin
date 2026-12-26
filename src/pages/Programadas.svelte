@@ -3,6 +3,7 @@
 	import { Blank, Button } from '@botzcore/ui';
 	import Check from '@lucide/svelte/icons/check';
 	import Plus from '@lucide/svelte/icons/plus';
+	import { agenda } from '../crm/agenda.svelte';
 	import { crm } from '../crm/crm.svelte';
 	import { hour } from '../crm/said';
 	import type { Job } from '../crm/types';
@@ -56,6 +57,11 @@
 			</Week>
 			<section>
 				<Jobs />
+				{#if agenda.works}
+					<p class="quiet where">Son las mismas que ves en botzcore, en los trabajos de cada bot. Se hacen aunque Plus esté cerrado, si el equipo que guarda tus datos está encendido.</p>
+				{:else if agenda.works === false}
+					<p class="quiet where">Tu botzcore no puede llevar estas tareas ahora: las lleva Plus, y se hacen mientras esté abierto.</p>
+				{/if}
 			</section>
 		{/if}
 	</div>
@@ -75,6 +81,10 @@
 	}
 	section {
 		margin-top: 1.5rem;
+	}
+	.where {
+		margin-top: 0.75rem;
+		text-wrap: pretty;
 	}
 	.turn {
 		display: grid;

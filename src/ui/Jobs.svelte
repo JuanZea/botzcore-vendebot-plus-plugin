@@ -13,6 +13,7 @@
 	import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
 	import Trash from '@lucide/svelte/icons/trash-2';
 	import { slide } from 'svelte/transition';
+	import { agenda } from '../crm/agenda.svelte';
 	import { crm } from '../crm/crm.svelte';
 	import { dayNamed, moment } from '../crm/said';
 	import { rhythms, type Job } from '../crm/types';
@@ -30,9 +31,9 @@
 	let open = $state<string>();
 
 	const often = (job: Job) => (job.rhythm === 'interval' ? `Cada ${(job.minutes ?? 60) === 60 ? 'hora' : `${(job.minutes ?? 60) / 60} horas`}` : rhythms.find((one) => one.value === job.rhythm)!.label);
-	const said = (job: Job) => (crm.running(job.id) ? 'Haciéndose ahora' : job.done ? (job.runs.length ? `Hecha: ${moment(job.runs.at(-1)!.at)}` : 'No se hizo') : job.paused ? 'En pausa' : moment(job.at));
+	const said = (job: Job) => (crm.running(job.id) ? 'Haciéndose ahora' : job.done ? (job.runs.length ? `Hecha: ${moment(job.runs.at(-1)!.at)}` : job.trouble ? 'No se hizo' : 'Terminada') : job.paused ? 'En pausa' : moment(job.at));
 
-	const optionsOf = (job: Job): Option[][] => [
+	const optionsOf = (job: Job): Option[][] => !agenda.mine(job) ? (job.runs.length ? [[{ value: 'chat', label: `Ver en el chat con ${crm.nameOf(job.bot)}`, icon: MessageCircle }]] : []) : [
 		[
 			{ value: 'ya', label: 'Hacerla ahora', icon: Play },
 			job.done ? { value: 'editar', label: 'Volver a programar', icon: RotateCcw } : { value: 'editar', label: 'Editar', icon: Pencil },
@@ -41,15 +42,22 @@
 		],
 		[{ value: 'quitar', label: 'Eliminar', icon: Trash, danger: true }]
 	];
-	function onact(value: string, job: Job) {
+	async function onact(value: string, job: Job) {
+		try {
+			await act(value, job);
+		} catch (why) {
+			shell.tell(why instanceof Error ? why.message : 'No se pudo hacer.');
+		}
+	}
+	async function act(value: string, job: Job) {
 		if (value === 'ya') {
-			crm.run(job.id);
+			await agenda.run(job.id);
 			shell.tell(`${crm.nameOf(job.bot)} la está haciendo: te deja el resultado en su chat`);
 		}
 		if (value === 'editar') shell.job = { id: job.id };
-		if (value === 'parar' || value === 'seguir') crm.hold(job.id, value === 'parar');
+		if (value === 'parar' || value === 'seguir') await agenda.hold(job.id, value === 'parar');
 		if (value === 'chat') void goto(`/equipo?con=${job.bot}`);
-		if (value === 'quitar') crm.unplan(job.id);
+		if (value === 'quitar') await agenda.drop(job.id);
 	}
 </script>
 
@@ -71,12 +79,14 @@
 			<p class="quiet often">{often(job)}{job.until ? `, hasta el ${dayNamed(job.until)}` : ''}</p>
 			<div class="last">{#if last}<button type="button" class="lead-to quiet" aria-expanded={seen} onclick={() => (open = seen ? undefined : job.id)}>{seen ? 'Ocultar' : 'Ver resultado'}</button>{:else}<span class="quiet">Sin resultados</span>{/if}</div>
 			<div class="menu">
-				<Options label="Opciones de la tarea" groups={optionsOf(job)} onact={(value) => onact(value, job)}>
+				{#if optionsOf(job).length}<Options label="Opciones de la tarea" groups={optionsOf(job)} onact={(value) => onact(value, job)}>
 					{#snippet trigger()}<EllipsisVertical size={16} strokeWidth={1.75} />{/snippet}
-				</Options>
+				</Options>{/if}
 			</div>
 		</div>
 		{#if resting}<p class="quiet note">No se hará mientras {crm.nameOf(job.bot)} esté en pausa.</p>{/if}
+		{#if !agenda.mine(job)}<p class="quiet note">La programó otra persona del negocio.</p>{/if}
+		{#if job.trouble}<p class="note late">La última vez: {job.trouble}.</p>{/if}
 		{#if job.missed}<p class="note late">Se saltó una vez ({moment(job.missed).toLowerCase()}): el CRM estaba cerrado, o {crm.nameOf(job.bot)}, en pausa.</p>{/if}
 		{#if seen && last}<div class="result" transition:slide={eased(220)}><p class="quiet">{moment(last.at)}</p><BotWords text={last.text} /></div>{/if}
 	</li>

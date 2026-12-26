@@ -166,7 +166,7 @@ export type Rhythm = (typeof rhythms)[number]['value'];
  * repite. `contact` es el cliente del que trata, si es de uno. `runs`, lo que fue dejando, lo último al final; `done`, si ya no
  * le toca más, y `missed`, cuándo le tocaba la última vez que no se pudo.
  */
-export type Job = { id: string; bot: string; task: string; rhythm: Rhythm; at: number; minutes?: number; until?: number; contact?: string; notify?: boolean; paused?: boolean; done?: boolean; missed?: number; runs: { at: number; text: string }[] };
+export type Job = { id: string; bot: string; task: string; rhythm: Rhythm; at: number; minutes?: number; until?: number; contact?: string; notify?: boolean; paused?: boolean; done?: boolean; missed?: number; runs: { at: number; text: string }[]; /** Con qué versión está en la agenda de botzcore; sin ella, la lleva Plus. */ version?: string; /** Quién la programó: en botzcore cada persona lleva las suyas. */ by?: string; /** Parada porque el bot está en pausa. */ rested?: boolean; /** Se está haciendo ahora. */ doing?: boolean; /** Se hace en el escritorio del bot. */ desktop?: boolean; /** Qué fue mal la última vez, como lo dice botzcore. */ trouble?: string };
 
 /** Quién cambió algo por última vez, y cuándo. */
 export type Changed = { by: Owner; at: number };
@@ -278,7 +278,7 @@ export type Chore = { id: string; bot: string; at: number; since?: number } & (
 export const ours: readonly Chore['does'][] = ['enviar', 'reaccionar', 'revisar', 'listar', 'historial'];
 
 /** `past` son los bots que ya no están, para saber de quién es lo que hicieron. */
-export type Data = { /** Lo que los bots preguntaron en los grupos. */ asked?: Asking[]; bots: Bot[]; past?: Bot[]; rooms?: Room[]; jobs?: Job[]; business?: Business; products?: Product[]; orders?: Order[]; campaigns?: Campaign[]; posts?: Post[]; ads?: Ad[]; adAccounts?: AdAccount[]; results?: Results; contacts: Contact[]; deals: Deal[]; talks: Talk[]; tasks: Task[]; events: Event[]; proposals: Proposal[]; chores?: Chore[]; /** Dónde están abiertas las cuentas del negocio, WhatsApp y las demás: se entra una vez en cada una, y vale para todos los bots. */ seat?: Seat; seats?: { Facebook?: Seat; Instagram?: Seat; Zeller?: Seat }; /** Cada cuántos minutos se leen los canales. */ pace?: number; /** Lo que solo sabe este negocio, para que la señal de un aviso no diga de quién es. */ bell?: string };
+export type Data = { /** Hasta cuándo se recogió lo que cada bot deja al hacer lo programado. */ gathered?: Record<string, number>; /** Lo que los bots preguntaron en los grupos. */ asked?: Asking[]; bots: Bot[]; past?: Bot[]; rooms?: Room[]; jobs?: Job[]; business?: Business; products?: Product[]; orders?: Order[]; campaigns?: Campaign[]; posts?: Post[]; ads?: Ad[]; adAccounts?: AdAccount[]; results?: Results; contacts: Contact[]; deals: Deal[]; talks: Talk[]; tasks: Task[]; events: Event[]; proposals: Proposal[]; chores?: Chore[]; /** Dónde están abiertas las cuentas del negocio, WhatsApp y las demás: se entra una vez en cada una, y vale para todos los bots. */ seat?: Seat; seats?: { Facebook?: Seat; Instagram?: Seat; Zeller?: Seat }; /** Cada cuántos minutos se leen los canales. */ pace?: number; /** Lo que solo sabe este negocio, para que la señal de un aviso no diga de quién es. */ bell?: string };
 
 /** Lo que un bot puede hacer, dicho como lo dice cada tipo de negocio. */
 export const deedsOf = (trade: Trade) =>

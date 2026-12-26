@@ -1187,17 +1187,21 @@ class Crm {
 		if (job && !this.running(id)) this.#give({ bot: job.bot, does: 'tarea', job: id });
 	}
 	/** Si se está haciendo, o está a punto. */
-	running = (id: string) => !!this.data.chores?.some((one) => one.does === 'tarea' && one.job === id);
+	running = (id: string) => !!this.job(id)?.doing || !!this.data.chores?.some((one) => one.does === 'tarea' && one.job === id);
 	/** Lo que dejó una tarea al hacerse: queda en el chat del bot. */
-	ranJob(id: string, text: string) {
+	ranJob(id: string, text: string, at = Date.now()) {
 		const job = this.job(id);
 		if (!job) return;
-		job.runs = [...job.runs.slice(-19), { at: Date.now(), text }];
+		job.runs = [...job.runs.slice(-19), { at, text }];
 		job.missed = undefined;
-		const room = this.#room(job.bot);
-		room.said.push({ id: fresh(), at: Date.now(), by: job.bot, text: `${job.task}\n\n${text}` });
-		room.unread = (room.unread ?? 0) + 1;
+		this.bring(job.bot, `${job.task}\n\n${text}`, at);
 		if (job.notify) this.ran = { bot: job.bot, task: job.task };
+	}
+	/** Deja en el chat de un bot algo que dijo por su cuenta. */
+	bring(bot: string, text: string, at = Date.now()) {
+		const room = this.#room(bot);
+		room.said.push({ id: fresh(), at, by: bot, text });
+		room.unread = (room.unread ?? 0) + 1;
 	}
 	/** Encarga lo que ya toca: tareas programadas y publicaciones. Lo de hace más de tres horas, o de un bot en pausa, se deja pasar y se dice. */
 	due() {
@@ -1211,7 +1215,8 @@ class Crm {
 			else this.#give({ bot, does: 'publicar', post: post.id });
 		}
 		for (const job of this.data.jobs ?? []) {
-			if (job.done || job.paused || job.at > now) continue;
+			// Lo que está en la agenda de botzcore lo hace él a su hora.
+			if (job.version || job.done || job.paused || job.at > now) continue;
 			if (now - job.at > 3 * 3_600_000 || this.bot(job.bot)?.paused) job.missed = job.at;
 			else this.run(job.id);
 			this.forward(job);

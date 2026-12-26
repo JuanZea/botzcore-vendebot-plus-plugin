@@ -25,7 +25,10 @@ Se añade en Vendebot, en Ajustes, Plugins, con este enlace:
   Salen textos, audios y documentos.
 - **Cada bot tiene además su pantalla**, la de botzcore, para publicar y para los administradores de anuncios.
 - **Nada se envía dos veces.** Si se corta a mitad de un envío, el mensaje queda como «No se sabe si salió» y lo decide la persona.
-- **Solo trabaja con Plus abierto**, en una pestaña de un equipo a la vez. Lo programado también.
+- **Leer y enviar, solo con Plus abierto**, en una pestaña de un equipo a la vez.
+- **Lo programado es la agenda de botzcore** (`src/crm/agenda.svelte.ts`): lo creado en un sitio se ve en el otro, y se hace a su hora aunque
+  Plus esté cerrado. Lo que el bot sabe entonces del negocio está en una memoria suya, que Plus pone al día mientras está abierto. Si
+  ese botzcore no la tiene, o los datos no están en una máquina, las lleva Plus como antes.
 - **Los datos** quedan en el motor de botzcore del negocio, dentro del sitio que da a cada plugin (unos 280 000 caracteres, comprimidos).
   Al llenarse avisa. Las fotos y los audios enviados en un chat se quedan en el navegador desde el que salieron.
 
