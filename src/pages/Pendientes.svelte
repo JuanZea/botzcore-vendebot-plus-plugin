@@ -155,6 +155,16 @@
 			}
 		}
 	}
+	/* Con el teclado abierto queda poco alto: es para la tarjeta y lo que se escribe. */
+	@media (width < 48rem) and (height < 34rem) {
+		.page.tarjetas {
+			padding-bottom: 0.75rem;
+
+			& header {
+				display: none;
+			}
+		}
+	}
 	header {
 		display: flex;
 		align-items: center;
@@ -259,6 +269,12 @@
 			font-weight: 500;
 			line-height: 1.3125rem;
 			overflow-wrap: anywhere;
+		}
+	}
+	@media (width < 48rem) {
+		.what strong {
+			-webkit-line-clamp: 3;
+			line-clamp: 3;
 		}
 	}
 	.on .what strong {

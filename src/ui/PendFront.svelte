@@ -18,11 +18,11 @@
 </script>
 
 <div class="front">
-	<span class="whose">
+	<div class="head">
 		<Face who={one.bot ?? 'yo'} size={72} live={!still} />
 		<span class="name">{one.bot ? crm.nameOf(one.bot) : 'Tú'}</span>
-	</span>
-	{#if tag}<span class={['tag', { stopped: one.stopped || one.urgent }]}><tag.icon size={14} strokeWidth={2} />{tag.word}</span>{/if}
+		{#if tag}<span class={['tag', { stopped: one.stopped || one.urgent }]}><tag.icon size={14} strokeWidth={2} />{tag.word}</span>{/if}
+	</div>
 	{#if one.hint}<p class="hint">{one.hint}</p>{/if}
 	<p class={['ask', { long: one.ask.length > 90, longer: one.ask.length > 170 }]}>{one.ask}</p>
 	{#if one.quote}<p class="quote">{one.quote}</p>{/if}
@@ -37,15 +37,16 @@
 		flex-direction: column;
 		align-items: center;
 		justify-content: center;
-		gap: 0.875rem;
+		gap: 0.75rem;
 		min-height: 100%;
 		padding: 1.5rem;
 		text-align: center;
 	}
-	.whose {
+	.head {
 		display: grid;
 		justify-items: center;
 		gap: 0.375rem;
+		margin-bottom: 0.25rem;
 	}
 	.name {
 		color: var(--color-muted);
@@ -56,7 +57,6 @@
 		display: flex;
 		align-items: center;
 		gap: 0.375rem;
-		margin-block: -0.375rem;
 		color: var(--color-muted);
 		font-size: 0.8125rem;
 		font-weight: 500;
@@ -65,11 +65,18 @@
 			color: var(--color-problem);
 		}
 	}
+	.hint {
+		max-width: 32ch;
+		color: color-mix(in oklab, var(--color-ink) 75%, transparent);
+		font-size: 1.0625rem;
+		line-height: 1.5rem;
+		text-wrap: balance;
+	}
 	.ask {
-		max-width: 18ch;
+		max-width: 20ch;
 		font-size: 1.75rem;
 		font-weight: 600;
-		line-height: 2.125rem;
+		line-height: 1.25;
 		letter-spacing: -0.015em;
 		overflow-wrap: anywhere;
 		text-wrap: balance;
@@ -77,53 +84,12 @@
 		&.long {
 			max-width: 26ch;
 			font-size: 1.3125rem;
-			line-height: 1.75rem;
+			line-height: 1.33;
 		}
 		&.longer {
 			max-width: 36ch;
 			font-size: 1.0625rem;
-			line-height: 1.5rem;
-		}
-	}
-	.hint {
-		max-width: 30ch;
-		margin-bottom: -0.375rem;
-		color: color-mix(in oklab, var(--color-ink) 75%, transparent);
-		font-size: 1.0625rem;
-		line-height: 1.5rem;
-		text-wrap: balance;
-	}
-	/* Con poco alto, lo que no puede faltar es la pregunta: quién la hace pasa a un renglón, arriba. */
-	@container baraja (height < 19rem) {
-		.front {
-			gap: 0.5rem;
-			padding: 0.875rem 1.25rem;
-		}
-		.whose {
-			display: flex;
-			align-items: center;
-			gap: 0.5rem;
-
-			& > :global(.face) {
-				zoom: 0.42;
-			}
-		}
-		.tag {
-			margin-block: 0;
-		}
-		.hint {
-			margin-bottom: -0.125rem;
-			font-size: 0.9375rem;
-			line-height: 1.25rem;
-		}
-		.ask {
-			max-width: 26ch;
-			font-size: 1.25rem;
-			line-height: 1.5625rem;
-		}
-		.quote {
-			-webkit-line-clamp: 2;
-			line-clamp: 2;
+			line-height: 1.41;
 		}
 	}
 	/* Lo que saldrá tal cual: se reconoce como dicho por alguien. */
@@ -158,5 +124,89 @@
 		& :global(svg) {
 			color: var(--color-muted);
 		}
+	}
+
+	/*
+	 * Cuando no cabe (fit.ts), cada nivel aprieta un poco más. Lo que no puede faltar es la pregunta, y después, entera, la frase que la explica:
+	 * primero cede la cara, luego el aire, luego la letra. Solo en el último se recorta la frase, que sigue completa por detrás.
+	 */
+	:global(:is([data-fit='1'], [data-fit='2'], [data-fit='3'], [data-fit='4'])) {
+		& .front {
+			gap: 0.625rem;
+			padding: 1rem 1.25rem;
+		}
+		& .head {
+			display: flex;
+			flex-wrap: wrap;
+			align-items: center;
+			justify-content: center;
+			gap: 0.125rem 0.5rem;
+			/* El botón de girarla está en esa esquina. */
+			padding-inline: 2rem;
+			margin-bottom: 0;
+
+			& > :global(.face) {
+				zoom: 0.42;
+			}
+		}
+		& .hint,
+		& .ask {
+			max-width: none;
+		}
+		& .hint {
+			font-size: 1rem;
+			line-height: 1.375rem;
+		}
+		& .front .ask:not(.long, .longer) {
+			font-size: 1.5rem;
+		}
+	}
+	:global(:is([data-fit='2'], [data-fit='3'], [data-fit='4'])) {
+		& .front {
+			gap: 0.5rem;
+		}
+		& .hint {
+			font-size: 0.9375rem;
+			line-height: 1.25rem;
+		}
+		& .front .ask:not(.long, .longer) {
+			font-size: 1.25rem;
+		}
+		& .front .ask.long {
+			font-size: 1.125rem;
+		}
+		& .quote {
+			-webkit-line-clamp: 3;
+			line-clamp: 3;
+		}
+	}
+	:global(:is([data-fit='3'], [data-fit='4'])) {
+		& .front {
+			gap: 0.375rem;
+			padding: 0.75rem 1rem;
+		}
+		& .hint {
+			font-size: 0.875rem;
+			line-height: 1.1875rem;
+		}
+		& .front .ask:not(.longer) {
+			font-size: 1.0625rem;
+			line-height: 1.3;
+		}
+		& .front .ask.longer {
+			font-size: 1rem;
+			line-height: 1.3;
+		}
+		& .quote {
+			-webkit-line-clamp: 2;
+			line-clamp: 2;
+		}
+	}
+	:global([data-fit='4']) .hint {
+		display: -webkit-box;
+		overflow: hidden;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		line-clamp: 2;
 	}
 </style>

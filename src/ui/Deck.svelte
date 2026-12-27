@@ -8,6 +8,7 @@
 	import { cubicOut } from 'svelte/easing';
 	import { untrack } from 'svelte';
 	import { pending, type Pend, type Side } from '../crm/pending.svelte';
+	import { fit } from './fit';
 	import Noted from './Noted.svelte';
 	import PendBack, { hasBack } from './PendBack.svelte';
 	import PendFront from './PendFront.svelte';
@@ -149,15 +150,11 @@
 		veil.style.opacity = '0';
 		for (const one of Object.values(stamps)) one.style.opacity = '0';
 	}
-	/** Lo que no cabe se puede subir con el dedo; lo que cabe es todo para el gesto. */
-	const fit = (node: HTMLElement) => {
-		const look = () => node.classList.toggle('long', node.scrollHeight > node.clientHeight + 2);
-		const seen = new ResizeObserver(look);
-		seen.observe(node);
-		// Una vez que la tarjeta va con el dedo, la página no se mueve debajo.
-		const hold = (event: TouchEvent) => drag?.axis && event.cancelable && event.preventDefault();
-		node.addEventListener('touchmove', hold, { passive: false });
-		return () => (seen.disconnect(), node.removeEventListener('touchmove', hold));
+	/** Una vez que la tarjeta va con el dedo, la página no se mueve debajo. */
+	const hold = (node: HTMLElement) => {
+		const stop = (event: TouchEvent) => drag?.axis && event.cancelable && event.preventDefault();
+		node.addEventListener('touchmove', stop, { passive: false });
+		return () => node.removeEventListener('touchmove', stop);
 	};
 
 	function key(event: KeyboardEvent) {
@@ -177,10 +174,10 @@
 	<div class="pile" bind:this={pile}>
 		{#each seen as one, nth (one.id)}
 			<!-- svelte-ignore a11y_no_noninteractive_element_interactions: lo mismo se hace con los botones de abajo y con las flechas. -->
-			<article class={['card', { behind: nth > 0 }]} style:--nth={nth} inert={nth > 0} aria-hidden={nth > 0} aria-label="Pendiente" onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up} in:land={one.id} out:leave={one.id}>
+			<article class={['card', { behind: nth > 0 }]} style:--nth={nth} inert={nth > 0} aria-hidden={nth > 0} aria-label="Pendiente" onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up} {@attach hold} in:land={one.id} out:leave={one.id}>
 				<div class={['turn', { turned: turned && nth === 0 }]}>
-					<div class="face sheet" inert={turned && nth === 0} {@attach fit}><PendFront {one} still={nth > 0} /></div>
-					{#if nth === 0 && primed === one.id && hasBack(one)}<div class="face sheet other" inert={!turned} {@attach fit}><PendBack {one} whole /></div>{/if}
+					<div class="face sheet" inert={turned && nth === 0}><div class="flow" {@attach fit(4)}><PendFront {one} still={nth > 0} /></div></div>
+					{#if nth === 0 && primed === one.id && hasBack(one)}<div class="face sheet other" inert={!turned}><div class="flow" {@attach fit()}><PendBack {one} whole /></div></div>{/if}
 				</div>
 				{#if hasBack(one)}<button type="button" class="flip" aria-pressed={turned} aria-label={turned ? 'Ver la decisión' : 'Ver el detalle'} title={turned ? 'Volver (↓)' : 'Detalle (↓)'} onclick={flip}>{#if turned && nth === 0}<Undo size={20} strokeWidth={2} />{:else}<Info size={20} strokeWidth={2} />{/if}</button>{/if}
 				<span class="veil" aria-hidden="true"></span>
@@ -192,13 +189,14 @@
 	</div>
 	{#if front && notes}
 		<div class="acts">
-			{#if front.kind === 'pregunta' && (!front.binary || writing)}<PendSay one={front} {writing} onsay={(say) => go(front, { say })} />{/if}
-			<div class="row">
+			<!-- Escribir ocupa el sitio de los botones, no se suma a ellos: la tarjeta sigue midiendo lo mismo. -->
+			{#if front.kind === 'pregunta' && (!front.binary || writing)}<PendSay one={front} {writing} offered={front.binary || !writing} onsay={(say) => go(front, { say })} onclose={() => (writing = false)} />{/if}
+			{#if !writing}<div class="row">
 				{#if front.binary}<Noted class="big no" label={front.kind === 'pregunta' ? 'No' : front.no} note={notes.no} onclick={() => go(front, 'no')}><X size={30} strokeWidth={2.5} /></Noted>{/if}
 				<Noted class="small" label="Luego" note={notes.later} onclick={() => go(front, 'later')}><Clock size={20} strokeWidth={2} /></Noted>
-				{#if front.kind === 'pregunta'}<Noted class="small" label="Responder" note={notes.reply} pressed={writing} onclick={() => (writing = !writing)}><Reply size={20} strokeWidth={2} /></Noted>{/if}
+				{#if front.kind === 'pregunta'}<Noted class="small" label="Responder" note={notes.reply} onclick={() => (writing = true)}><Reply size={20} strokeWidth={2} /></Noted>{/if}
 				{#if front.binary}<Noted class="big yes" label={front.kind === 'pregunta' ? 'Sí' : front.yes} note={notes.yes} onclick={() => go(front, 'yes')}><Check size={32} strokeWidth={2.5} /></Noted>{/if}
-			</div>
+			</div>{/if}
 		</div>
 	{/if}
 </div>
@@ -207,18 +205,18 @@
 	.deck {
 		display: flex;
 		flex-direction: column;
-		justify-content: center;
+		/* Si no cabe, que crezca hacia abajo, y no sobre el título. */
+		justify-content: safe center;
 		width: min(100%, 26rem);
 		height: 100%;
 		margin-inline: auto;
 	}
 	.pile {
-		container: baraja / size;
 		position: relative;
 		flex: 1 1 0;
 		min-height: 9rem;
 		max-height: 28rem;
-		margin-bottom: 2rem;
+		margin-bottom: 2.25rem;
 	}
 	.card {
 		position: absolute;
@@ -267,6 +265,11 @@
 		border-radius: 1.75rem;
 		background: linear-gradient(var(--surface, var(--color-card)), var(--surface, var(--color-card))) var(--color-page);
 		backface-visibility: hidden;
+		overflow: hidden;
+	}
+	.flow {
+		position: absolute;
+		inset: 0;
 		overflow-y: auto;
 		overscroll-behavior: contain;
 		scrollbar-width: none;
@@ -275,6 +278,10 @@
 
 		&:global(.long) {
 			touch-action: pan-y;
+		}
+		/* Queda algo por leer debajo: se va borrando, y no se corta. */
+		&:global(.more) {
+			mask-image: linear-gradient(#000 calc(100% - 3.5rem), transparent);
 		}
 	}
 	.other {
@@ -357,13 +364,15 @@
 		flex: none;
 		align-content: center;
 		gap: 0.875rem;
-		min-height: 6.75rem;
+		/* Lo que miden los botones: al escribir en su lugar, la tarjeta no cambia de tamaño. */
+		min-height: 4.5rem;
 	}
 	.row {
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		gap: 1rem;
+		/* Con la letra del celular en grande no caben a su tamaño: encogen antes de salirse. */
+		gap: min(1rem, 3.5vw);
 
 		& :global(button) {
 			display: grid;
@@ -382,8 +391,9 @@
 			outline-offset: 3px;
 		}
 		& :global(.big) {
-			width: 4.5rem;
-			height: 4.5rem;
+			width: min(4.5rem, 20vw);
+			height: auto;
+			aspect-ratio: 1;
 		}
 		& :global(.big.no) {
 			background-color: color-mix(in oklab, var(--color-problem) 15%, var(--color-card));
@@ -394,12 +404,10 @@
 			color: light-dark(#fff, var(--color-page));
 		}
 		& :global(.small) {
-			width: 3.25rem;
-			height: 3.25rem;
+			width: min(3.25rem, 14.5vw);
+			height: auto;
+			aspect-ratio: 1;
 			background-color: color-mix(in oklab, var(--color-ink) 7%, var(--color-card));
-		}
-		& :global(.small[aria-pressed='true']) {
-			background-color: color-mix(in oklab, var(--accent) 26%, var(--color-card));
 		}
 	}
 	@media (height < 44rem) {
@@ -408,24 +416,10 @@
 		}
 		.acts {
 			gap: 0.625rem;
-			min-height: 0;
-
-			/* Las respuestas, en una sola fila que se desliza. */
-			& :global(.more) {
-				flex-wrap: nowrap;
-				justify-content: safe center;
-				margin-inline: -1rem;
-				padding-inline: 1rem;
-				overflow-x: auto;
-				scrollbar-width: none;
-			}
-			& :global(.more button) {
-				flex: none;
-			}
+			min-height: 4rem;
 		}
 		.row :global(.big) {
-			width: 4rem;
-			height: 4rem;
+			width: min(4rem, 20vw);
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {
