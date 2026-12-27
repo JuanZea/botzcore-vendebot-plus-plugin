@@ -93,6 +93,39 @@
 		line-height: 1.5rem;
 		text-wrap: balance;
 	}
+	/* Con poco alto, lo que no puede faltar es la pregunta: quién la hace pasa a un renglón, arriba. */
+	@container baraja (height < 19rem) {
+		.front {
+			gap: 0.5rem;
+			padding: 0.875rem 1.25rem;
+		}
+		.whose {
+			display: flex;
+			align-items: center;
+			gap: 0.5rem;
+
+			& > :global(.face) {
+				zoom: 0.42;
+			}
+		}
+		.tag {
+			margin-block: 0;
+		}
+		.hint {
+			margin-bottom: -0.125rem;
+			font-size: 0.9375rem;
+			line-height: 1.25rem;
+		}
+		.ask {
+			max-width: 26ch;
+			font-size: 1.25rem;
+			line-height: 1.5625rem;
+		}
+		.quote {
+			-webkit-line-clamp: 2;
+			line-clamp: 2;
+		}
+	}
 	/* Lo que saldrá tal cual: se reconoce como dicho por alguien. */
 	.quote {
 		display: -webkit-box;

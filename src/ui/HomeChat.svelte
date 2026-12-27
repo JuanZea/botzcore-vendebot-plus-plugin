@@ -1,31 +1,43 @@
 <script lang="ts">
-	import { Button, ChatTabs, Drafting, Input, Presence, shownFile, Thread } from '@botzcore/ui';
+	import { Drafting, Input, Markdown, Me, Presence, ToolButton } from '@botzcore/ui';
+	import ArrowDown from '@lucide/svelte/icons/arrow-down';
 	import Bell from '@lucide/svelte/icons/bell';
 	import Check from '@lucide/svelte/icons/check';
+	import Copy from '@lucide/svelte/icons/copy';
+	import EllipsisVertical from '@lucide/svelte/icons/ellipsis-vertical';
+	import RotateCw from '@lucide/svelte/icons/rotate-cw';
+	import ScrollText from '@lucide/svelte/icons/scroll-text';
+	import Square from '@lucide/svelte/icons/square';
 	import X from '@lucide/svelte/icons/x';
-	import { tick, untrack, type Snippet } from 'svelte';
-	import { slide } from 'svelte/transition';
+	import { onMount, tick, untrack, type Snippet } from 'svelte';
+	import { fade, fly } from 'svelte/transition';
 	import { eased } from '@botzcore/ui/look';
-	import { seedOf } from '@botzcore/ui';
-	import { goto } from '$app/navigation';
-	import { choicesIn } from '../shell/asked';
+	import { mine } from '../crm/account.svelte';
 	import { crm } from '../crm/crm.svelte';
-	import { tame } from '../crm/gist';
+	import { bare, tame } from '../crm/gist';
 	import { pending } from '../crm/pending.svelte';
+	import { places } from '../crm/places.svelte';
+	import { dayOf } from '../crm/said';
 	import type { Bot } from '../crm/types';
+	import { choicesIn } from '../shell/asked';
+	import { moodIn, stepOf } from '../shell/deeds';
 	import { heart, Moved, type Word } from '../shell/heart.svelte';
-	import { moodIn } from '../shell/deeds';
+	import BotWords from './BotWords.svelte';
 	import Buddies from './Buddies.svelte';
 	import Deeds from './Deeds.svelte';
+	import Files from './Files.svelte';
 	import HoldNote from './HoldNote.svelte';
 	import { near } from './near';
+	import type { Option } from './option';
+	import Options from './Options.svelte';
 	import { shell } from './shell.svelte';
+	import { copy, menuHere, selected } from './talking';
 
-	// Una conversación de botzcore con un bot: su Home o cualquiera de las que tenga abiertas. Es la misma que se ve allí, con su hilo, sus
-	// pestañas y lo que se dejó a medio escribir: lo que se diga en un sitio aparece en el otro.
-	let { bot, session = bot.id, head, pc, extra }: { bot: Bot; session?: string; head: Snippet; /** Su mini PC, donde va encima de lo que se dice. */ pc?: Snippet; /** Lo que Plus guarda aparte con este bot, si hay algo. */ extra?: { id: string; title: string } } = $props();
+	// Una conversación de botzcore con un bot: su Home o cualquiera de las que tenga abiertas. Es la misma que se ve allí, y lo que se diga en
+	// un sitio aparece en el otro; aquí va con el aspecto de los demás chats de Plus (chat.css).
+	let { bot, session = bot.id, head, pc }: { bot: Bot; session?: string; head: Snippet; /** Su mini PC, donde va encima de lo que se dice. */ pc?: Snippet } = $props();
 	const chat = $derived(heart.chat(bot.id, session));
-	const room = $derived(crm.rooms.find((one) => one.id === bot.id)!);
+	const room = $derived(crm.rooms.find((one) => one.id === bot.id));
 	const place = $derived(heart.writing(bot.id, session));
 	const drafting = new Drafting(() => place);
 
@@ -39,56 +51,105 @@
 		if (heart.chats && !chat) untrack(bring);
 	});
 
-	// Las pestañas: las de botzcore, sin las que Plus usa para lo suyo.
-	const tabs = $derived([
-		{ id: bot.id, title: 'Home', home: true },
-		...heart.placesOf(bot.id).filter((one) => pending.placesOf(bot.id).includes(one.id) || one.id === session).map((one) => ({ id: one.id, title: one.name ?? 'Conversación' })),
-		...(extra ? [extra] : [])
-	]);
-	const pick = (id: string) => void goto(`/equipo?con=${bot.id}${id === bot.id ? '' : `&chat=${id}`}`, { reset: false });
-
+	const busy = $derived(chat?.replying !== undefined);
+	const step = $derived(chat?.report?.steps?.at(-1));
 	/** El aviso con que el escritorio despierta al bot no lo escribió nadie. */
 	const isNotice = (word?: Word) => word?.who === 'botzcore:desktop';
 	/** Si lo que lo despertó no le hizo falta: botzcore tampoco lo enseña. */
 	const silent = (word: Word) => isNotice(word) && chat?.activities?.[word.id]?.acknowledgement === '' && !chat.activities[word.id]?.failure;
 	const words = $derived([...(chat?.spoken ?? []), ...(chat?.sending ? [chat.sending] : [])].filter((one) => !silent(one)));
-	const byId = $derived(new Map(words.map((one) => [one.id, one])));
-	const messages = $derived(
-		words.map((one) => ({
-			id: one.id,
-			by: one.by,
-			who: one.who,
-			sending: one === chat?.sending,
-			relay: isNotice(one) ? 'Escritorio' : one.sender && `${one.sender.name}${one.sender.reply_to ? ' respondió' : ' escribió'}`,
-			text: one.by === 'bot' ? tame(choicesIn(one.text).text) : one.text,
-			at: one.at,
-			files: (one.files ?? []).map((file) => shownFile(file, heart.whole))
-		}))
-	);
-	const hours = new Intl.DateTimeFormat('es', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+	const members = $derived('members' in places.here ? places.here.members : []);
+	/** Quién lo dijo, si fue otra persona del negocio. */
+	const other = (word: Word) => (word.by === 'person' && word.who && word.who !== mine.email && !isNotice(word) ? word.who : undefined);
+	const sideOf = (word: Word) => (word.by === 'bot' ? 'bot' : word.sender ? `de ${word.sender.name}` : (other(word) ?? 'yo'));
 
-	// Lo de antes, al ir subiendo. La página se queda donde se estaba leyendo.
-	let pane = $state<HTMLElement>();
+	/** Cuántos se pintan, contando desde el último: los de antes, al ir subiendo hacia ellos. */
+	let shown = $state(8);
+	type Row = { id: string; notice?: Word; run: Word[] };
+	const days = $derived.by(() => {
+		const out: { day: string; rows: Row[] }[] = [];
+		for (const one of words.slice(-shown)) {
+			const day = dayOf(one.at);
+			let last = out.at(-1);
+			if (last?.day !== day) out.push((last = { day, rows: [] }));
+			const row = last!.rows.at(-1);
+			if (isNotice(one)) last!.rows.push({ id: one.id, notice: one, run: [] });
+			else if (row && !row.notice && sideOf(row.run[0]!) === sideOf(one)) row.run.push(one);
+			else last!.rows.push({ id: one.id, run: [one] });
+		}
+		return out;
+	});
+	const hours = new Intl.DateTimeFormat('es', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+	/** Lo último, si es de la persona y se quedó sin respuesta. */
+	const unanswered = $derived.by(() => {
+		const last = words.at(-1);
+		return !busy && last?.by === 'person' && !chat?.sending && (chat?.why || chat?.activities?.[last.id]?.failure) ? last : undefined;
+	});
+
+	// Se sigue por el final mientras no se suba a leer. Lo de antes se añade por arriba sin mover lo que se está leyendo.
+	let log = $state<HTMLElement>();
+	/** Si se está leyendo más arriba. Solo cuenta si subió la persona: que el chat crezca no la mueve de donde estaba. */
+	let away = $state(false);
+	let pinned = true;
+	let reached = 0;
 	let loading = false;
+	const gap = () => (log ? log.scrollHeight - log.clientHeight - log.scrollTop : 0);
+	function end(smooth = false) {
+		pinned = true;
+		log?.scrollTo({ top: log.scrollHeight, behavior: smooth ? 'smooth' : 'instant' });
+	}
+	function scrolled() {
+		const [was, left] = [reached, gap()];
+		reached = log!.scrollTop;
+		if (left < 32) pinned = true;
+		else if (reached < was - 1) pinned = false;
+		away = !pinned && left > 160;
+	}
+	// Lo que cambie de alto (una foto que llega, las respuestas a mano, el mini PC que se abre al lado) no despega el final.
+	const follow = (node: HTMLElement) => {
+		const seen = new ResizeObserver(() => pinned && log && (log.scrollTop = log.scrollHeight));
+		seen.observe(node);
+		seen.observe(node.parentElement!);
+		return () => seen.disconnect();
+	};
 	async function earlier() {
-		if (loading || !chat?.older) return;
+		if (loading || !log) return;
 		loading = true;
-		const log = pane?.querySelector<HTMLElement>('.log');
-		const [high, top] = [log?.scrollHeight ?? 0, log?.scrollTop ?? 0];
-		await heart.before(bot.id, session).catch(() => undefined);
+		if (shown >= words.length && chat?.older) await heart.before(bot.id, session).catch(() => undefined);
+		const [high, top] = [log.scrollHeight, log.scrollTop];
+		shown += 20;
 		await tick();
-		if (log && log.scrollTop < 40) log.scrollTop = top + log.scrollHeight - high;
+		log.scrollTop = top + log.scrollHeight - high;
 		loading = false;
 	}
+	$effect(() => {
+		void [words.length, chat?.replying, busy, asks?.id];
+		if (pinned) void tick().then(() => end());
+	});
+	// Lo que se añade la persona la lleva al final, esté donde esté leyendo.
+	let had = 0;
+	$effect(() => {
+		const now = words.length;
+		if (had && now > had && words[now - 1]?.by === 'person' && !other(words[now - 1]!)) pinned = true;
+		had = now;
+	});
+
+	/** Primero se pinta la conversación, y en cuanto se ve, el campo y quien se sienta en él: montarlo todo de una vez se notaba al abrir. */
+	let settled = $state(false);
+	onMount(() => {
+		// En el teléfono el chat llega deslizándose: el campo se monta al parar, para no frenarlo a mitad de camino.
+		const timer = setTimeout(() => (settled = true), shell.phone.current ? 360 : 40);
+		return () => clearTimeout(timer);
+	});
 
 	const presence = new Presence();
 	let answering = false;
 	$effect(() => {
-		const [busy, step, why] = [chat?.replying !== undefined, chat?.report?.steps?.at(-1), chat?.why];
+		const [now, at, why] = [busy, step, chat?.why];
 		untrack(() => {
-			if (busy) [presence.at, presence.words] = [moodIn(step), undefined];
+			if (now) [presence.at, presence.words] = [moodIn(at), undefined];
 			else if (answering) presence.ended(why ? 'failed' : 'complete');
-			answering = busy;
+			answering = now;
 		});
 	});
 
@@ -99,7 +160,8 @@
 		const one = asks;
 		untrack(() => pending.hint(one));
 	});
-	const offered = $derived(!drafting.text && asks ? pending.likely(asks) : '');
+	/** Se toma con la tecla Tab: en el teléfono no la hay, y para eso están los botones de abajo. */
+	const offered = $derived(!shell.phone.current && !drafting.text && asks ? pending.likely(asks) : '');
 
 	let field = $state<HTMLElement | null>(null);
 	let input = $state<Input>();
@@ -116,6 +178,7 @@
 		going = false;
 		if (one) untrack(send);
 	});
+	const complain = (wrong: unknown) => shell.tell(wrong instanceof Moved || wrong instanceof Error ? wrong.message : 'No se pudo enviar');
 	function send() {
 		const taken = drafting.take();
 		if (!taken) return;
@@ -125,147 +188,291 @@
 		const place = stopped?.place && 'question' in stopped.place ? stopped.place : undefined;
 		void (place ? heart.tellNow(bot.id, session, place.turn, place.question, text) : heart.say(bot.id, session, text, { files })).catch((wrong) => {
 			if (!drafting.text && !drafting.files.length) taken.back();
-			shell.tell(wrong instanceof Moved || wrong instanceof Error ? wrong.message : 'No se pudo enviar');
+			complain(wrong);
 		});
+	}
+
+	/** El mensaje sobre el que se abre el menú. */
+	let over = $state<Word>();
+	let taken = '';
+	const point = (event: Event) => {
+		if (event.type === 'contextmenu') taken = selected();
+		const id = (event.target as Element).closest<HTMLElement>('[data-said]')?.dataset.said;
+		over = id ? words.find((one) => one.id === id) : undefined;
+	};
+	const lineOptions = $derived<Option[][]>([[{ value: 'copiar', label: 'Copiar', icon: Copy }, { value: 'regla', label: `Guardar como regla de ${bot.name}`, icon: ScrollText }]]);
+	function onact(value: string) {
+		if (!over) return;
+		const text = bare(choicesIn(over.text).text);
+		if (value === 'copiar') void copy(taken || text);
+		else crm.teach([bot.id], taken || text);
 	}
 </script>
 
-<section class="home" aria-label="Conversación con {bot.name}">
+{#snippet hour(one: Word)}<span class="meta figures"><time datetime={new Date(one.at).toISOString()}>{hours.format(one.at)}</time></span>{/snippet}
+
+<section class={['talking home', { watching: !!pc }]} aria-label="Conversación con {bot.name}">
 	{@render head()}
-	<div class="tabs"><ChatTabs {tabs} current={session} label="Conversaciones de {bot.name}" look={bot.look} seed={seedOf(bot.id)} onpick={pick} onfresh={async () => pick(await heart.begin(bot.id))} named={false} /></div>
 	{@render pc?.()}
-	<div class="body" bind:this={pane}>
-		{#if chat}
-			<Thread {messages} replying={chat.replying === undefined ? undefined : tame(chat.replying)} {presence}>
-				{#snippet between(id)}{#if !id && chat.older}{#key chat.older}<div class="older" {@attach near(() => void earlier())}></div>{/key}{/if}{/snippet}
-				{#snippet activity(answer, question)}
-					{@const word = question ? byId.get(question) : undefined}
-					{@const now = chat.replying !== undefined && !answer && chat.report?.question === question}
-					{#if isNotice(word)}<p class="notice"><Bell size={13} strokeWidth={2} />{word!.text.includes(' · ') ? word!.text.split(' · ')[0] : 'Aviso del escritorio'} <span class="figures">{hours.format(word!.at)}</span></p>{/if}
-					<Deeds deed={answer ? chat.activities?.[answer] : now ? chat.report : question ? chat.activities?.[question] : undefined} live={now || (chat.replying === '' && !answer && question === words.findLast((one) => one.by === 'person')?.id)} />
-				{/snippet}
-				{#snippet empty()}<p class="quiet">Aún no han hablado. Escríbele y verás lo mismo aquí y en botzcore.</p>{/snippet}
-			</Thread>
-		{:else}
-			<p class="wait quiet" role="status">{#if failed}No se pudo traer la conversación. <button type="button" class="lead-to" onclick={bring}>Volver a intentarlo</button>{:else if !heart.chats}Conectando con botzcore…{:else}Trayendo la conversación…{/if}</p>
-		{/if}
-	</div>
-	{#if asks && said && !drafting.text}
-		<div class="asks" transition:slide={eased(220)}>
-			<div class="picks" role="group" aria-label="Contestar a: {asks.ask}">
-				{#if asks.binary}
-					<button type="button" class="no" onclick={() => pending.answer(asks, 'no')}><X size={16} strokeWidth={2.5} />No</button>
-					<button type="button" class="yes" onclick={() => pending.answer(asks, 'yes')}><Check size={16} strokeWidth={2.5} />Sí</button>
+	<div class="wall">
+		<Options label="Opciones del mensaje" groups={over ? lineOptions : []} {onact}>
+			{#snippet area(props)}
+		<div {...props} class="thread" bind:this={log} onscroll={scrolled} oncontextmenucapture={point} onpointerdowncapture={point}>
+			<div class="lines" role="log" aria-label="Mensajes" {@attach follow}>
+				{#if chat}
+					{#if shown < words.length || chat.older}{#key `${shown} ${chat.older}`}<div {@attach near(() => void earlier(), 600)}></div>{/key}{/if}
+					{#each days as { day, rows } (day)}
+						<p class="day">{day}</p>
+						{#each rows as { id, notice, run } (id)}
+							{#if notice}
+								<p class="day notice" title="Algo cambió en su escritorio y se puso a mirar"><Bell size={12} strokeWidth={2.25} />{notice.text.includes(' · ') ? notice.text.split(' · ')[0] : 'Escritorio'} <span class="figures">{hours.format(notice.at)}</span></p>
+							{:else}
+								{@const from = sideOf(run[0]!)}
+								<div class="run">
+									{#each run as one, at (one.id)}
+										<div class={['line', { ours: from === 'yo' }]}>
+											<div class={['bubble', { tail: !at, sending: one === chat.sending, framed: !one.text && !!one.files?.length }]} data-said={one.id}>
+												{#if !at && from !== 'yo' && from !== 'bot'}<p class="bot">{#if one.sender}{one.sender.name}{:else}<Me email={from} size={15} />{members.find((who) => who.email === from)?.name || from.split('@')[0]}{/if}</p>{/if}
+												{#if one.by === 'bot'}<Deeds deed={chat.activities?.[one.id]} />{/if}
+												{#if one.files?.length}<Files files={one.files} bot={bot.id} who={one.by === 'bot' ? bot.id : 'yo'} />{/if}
+												<div class="words">{#if one.by === 'bot'}<BotWords text={choicesIn(one.text).text} />{:else}{one.text}{/if}{@render hour(one)}</div>
+												<div class="acts"><ToolButton label="Opciones del mensaje" icon={EllipsisVertical} aria-haspopup="menu" onclick={menuHere} /></div>
+											</div>
+										</div>
+									{/each}
+								</div>
+							{/if}
+						{/each}
+					{:else}
+						<p class="day none">Escríbele a {bot.name}. Lo verás también en botzcore.</p>
+					{/each}
+					{#if busy}
+						<div class="run" in:fly={{ y: 8, ...eased(220) }}>
+							<div class="line">
+								<div class="bubble tail">
+									{#if chat.report?.dialogue?.entries.length}<Deeds deed={chat.report} asked />{/if}
+									{#if chat.replying?.trim()}<div class="words"><div class="writing"><Markdown text={tame(chat.replying)} growing /></div></div>
+									{:else}<p class="doing" role="status"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>{asks?.stopped ? 'Te espera' : step ? stepOf(step) : 'Pensando'}</p>{/if}
+								</div>
+							</div>
+						</div>
+					{/if}
+					{#if unanswered}
+						<p class="day retry"><span>No contestó.</span><button type="button" onclick={() => void heart.retry(bot.id, session, unanswered.id).catch(complain)}><RotateCw size={13} strokeWidth={2.25} />Volver a intentar</button></p>
+					{/if}
+					{#if asks && said}
+						<div class="picks" role="group" aria-label="Contestar a: {asks.ask}" in:fly={{ y: 10, delay: 60, ...eased(260) }}>
+							{#if asks.binary}
+								<button type="button" class="yes" onclick={() => pending.answer(asks, 'yes')}><Check size={17} strokeWidth={2.5} />Sí</button>
+								<button type="button" class="no" onclick={() => pending.answer(asks, 'no')}><X size={17} strokeWidth={2.5} />No</button>
+							{/if}
+							{#each said.more.slice(0, asks.binary ? 2 : 4) as it (it)}<button type="button" onclick={() => pending.answer(asks, it)}>{it}</button>{/each}
+						</div>
+					{/if}
+				{:else}
+					<p class="day none" role="status">{#if failed}No se pudo traer la conversación. <button type="button" class="lead-to" onclick={bring}>Volver a intentarlo</button>{:else if !heart.chats}Conectando con botzcore…{:else}Trayendo la conversación…{/if}</p>
 				{/if}
-				{#each said.more.slice(0, asks.binary ? 2 : 4) as it (it)}<button type="button" onclick={() => pending.answer(asks, it)}>{it}</button>{/each}
 			</div>
 		</div>
-	{/if}
-	<form onsubmit={(event) => (event.preventDefault(), send())}>
-		<footer>
-			{#if room}<Buddies {room} {presence} />{/if}
-			<div class="chat-entry">
-				<Input bind:this={input} {presence} bind:text={drafting.text} bind:field files={drafting.files} onattach={drafting.attach} ondetach={drafting.detach} onretry={drafting.retry} busy={false} suggestion={offered} onsend={send} placeholder={asks?.stopped ? `Contéstale a ${bot.name}…` : chat?.replying !== undefined ? `Dile algo más a ${bot.name}…` : `Escríbele a ${bot.name}…`} unable={heart.chats ? undefined : 'Sin conexión con botzcore'} />
-				<HoldNote empty={!drafting.text.trim() && !drafting.files.length} hearer="bot" onfile={note} />
-			</div>
-		</footer>
-	</form>
-	{#if chat?.replying !== undefined}<p class="stop"><Button size="small" label="Detener" onclick={() => void heart.quiet(bot.id, session)} /></p>{/if}
+			{/snippet}
+		</Options>
+		<form onsubmit={(event) => (event.preventDefault(), send())}>
+			{#if away}<button type="button" class="down" aria-label="Ir a lo último" title="Ir a lo último" transition:fade={{ duration: 140 }} onclick={() => end(true)}><ArrowDown size={20} strokeWidth={2} /></button>{/if}
+			{#if busy}<button type="button" class="halt" transition:fade={{ duration: 140 }} onclick={() => void heart.quiet(bot.id, session)}><Square size={11} fill="currentColor" strokeWidth={0} />Detener</button>{/if}
+			<!-- El pie y su clase son lo que busca la pintura de los bots (toss/splashes.ts) para seguir las esquinas del campo. -->
+			<footer>
+				{#if !settled}<div class="soon" aria-hidden="true"></div>{:else}
+				{#if room}<Buddies {room} {presence} />{/if}
+				<div class="chat-entry">
+					<Input bind:this={input} {presence} bind:text={drafting.text} bind:field files={drafting.files} onattach={drafting.attach} ondetach={drafting.detach} onretry={drafting.retry} busy={false} suggestion={offered} onsend={send} placeholder={asks?.stopped ? `Contéstale a ${bot.name}…` : `Escríbele a ${bot.name}…`} unable={heart.chats ? undefined : 'Sin conexión con botzcore'} />
+					<HoldNote empty={!drafting.text.trim() && !drafting.files.length} hearer="bot" onfile={note} />
+				</div>
+				{/if}
+			</footer>
+		</form>
+	</div>
 </section>
 
 <style>
-	.home {
-		position: relative;
-		display: flex;
-		flex-direction: column;
-		height: 100%;
-		min-width: 0;
-		container: charla / inline-size;
-	}
-	.tabs {
-		flex: none;
-		min-width: 0;
-		padding: 0.25rem 0.75rem 0;
-	}
-	.body {
-		position: relative;
-		display: flex;
-		flex: 1;
-		flex-direction: column;
-		min-height: 0;
-
-		& > :global(.thread) {
-			--thread-side: 1rem;
-			flex: 1;
-			min-height: 0;
-		}
-	}
-	.older {
-		height: 1px;
-	}
-	.wait {
-		margin: auto;
-		padding: 2rem;
-		text-align: center;
-	}
-	.notice {
+	.notice,
+	.retry {
 		display: flex;
 		align-items: center;
-		justify-content: center;
+		gap: 0.375rem;
+	}
+	.notice {
+		background-color: color-mix(in oklab, var(--theirs) 65%, transparent);
+		box-shadow: none;
+		font-size: 0.6875rem;
+	}
+	.retry button {
+		display: flex;
+		align-items: center;
+		gap: 0.25rem;
+		color: var(--color-ink);
+		font-weight: 600;
+		cursor: pointer;
+	}
+	.sending {
+		opacity: 0.6;
+	}
+	/* En qué está, mientras no escribe nada. */
+	.doing {
+		display: flex;
+		align-items: center;
 		gap: 0.5rem;
+		min-height: 1.5rem;
+		padding-inline: 0.125rem 0.375rem;
 		color: var(--color-muted);
-		font-size: 0.8125rem;
+		font-size: 0.875rem;
 	}
-	/* Contestar con un toque, encima de donde se escribe. La pregunta ya se lee justo antes. */
-	.asks {
-		flex: none;
-		margin: 0 0.75rem 1.875rem;
+	.dots {
+		display: flex;
+		gap: 0.1875rem;
+
+		& i {
+			width: 0.4375rem;
+			height: 0.4375rem;
+			border-radius: 50%;
+			background-color: var(--accent);
+			animation: hop 1.1s ease-in-out infinite;
+		}
+		& i:nth-child(2) {
+			animation-delay: 140ms;
+		}
+		& i:nth-child(3) {
+			animation-delay: 280ms;
+		}
 	}
+	@keyframes hop {
+		30% {
+			transform: translateY(-0.25rem);
+			opacity: 1;
+		}
+		0%,
+		60%,
+		100% {
+			opacity: 0.45;
+		}
+	}
+	.writing :global(.markdown > :last-child) {
+		margin-bottom: 0;
+	}
+	/* Contestar con un toque, justo bajo la pregunta. */
 	.picks {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 0.5rem;
+		gap: 0.4375rem;
+		max-width: min(85%, 34rem);
 
 		& button {
 			display: flex;
 			align-items: center;
 			gap: 0.375rem;
 			min-height: 2.5rem;
-			padding: 0.25rem 1rem;
-			border-radius: 999px;
-			background-color: color-mix(in oklab, var(--accent) 14%, var(--color-card));
+			padding: 0.375rem 1rem;
+			border-radius: 1.25rem;
+			background-color: var(--theirs);
+			box-shadow: 0 1px 1px rgb(0 0 0 / 0.13);
+			color: color-mix(in oklab, var(--accent) 70%, var(--color-ink));
 			font-size: 0.9375rem;
-			font-weight: 500;
-			line-height: 1.125rem;
+			font-weight: 600;
+			line-height: 1.25rem;
 			text-align: left;
 			cursor: pointer;
+			transition:
+				scale 140ms var(--ease-fluid),
+				background-color 160ms;
+
+			&:hover {
+				background-color: color-mix(in oklab, var(--accent) 12%, var(--theirs));
+			}
+			&:active {
+				scale: 0.96;
+			}
+			&:focus-visible {
+				outline: 2px solid var(--color-ink);
+				outline-offset: 2px;
+			}
 		}
-		& .yes {
+		& .yes,
+		& .yes:hover {
 			background-color: var(--accent);
 			color: light-dark(#fff, var(--color-page));
 		}
 		& .no {
-			background-color: color-mix(in oklab, var(--color-problem) 13%, var(--color-card));
 			color: var(--color-problem);
 		}
 	}
+	/* Las opciones, al lado del mensaje, al acercarse. Con el dedo salen dejándolo presionado. */
+	.acts {
+		position: absolute;
+		top: 0;
+		left: calc(100% + 0.25rem);
+		opacity: 0;
+		transition: opacity 140ms var(--ease-fluid);
+
+		.ours & {
+			right: calc(100% + 0.25rem);
+			left: auto;
+		}
+		.line:hover &,
+		&:focus-within {
+			opacity: 1;
+		}
+	}
+	@media (hover: none) {
+		.acts {
+			display: none;
+		}
+	}
 	form {
-		--radius: 1.375rem;
-		--surface: var(--color-card);
-		flex: none;
-		padding: 0.25rem 0.75rem 0.75rem;
+		position: relative;
 	}
-	@media (width < 48rem) {
-		.home {
-			background-color: var(--color-page);
-		}
-		form {
-			padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
-		}
+	/* Lo que mide el campo de una línea, con quien va encima. */
+	.soon {
+		height: 3.25rem;
+		margin-top: 2.5rem;
+		border-radius: 1.5rem;
+		background-color: var(--color-card);
 	}
-	.stop {
+	.down,
+	.halt {
 		position: absolute;
 		right: 1rem;
-		bottom: 5rem;
+		bottom: calc(100% + 0.25rem);
+		z-index: 1;
+		display: grid;
+		place-items: center;
+		height: 2.5rem;
+		border-radius: 999px;
+		background-color: var(--theirs);
+		box-shadow: 0 2px 8px rgb(0 0 0 / 0.18);
+		cursor: pointer;
+
+		&:focus-visible {
+			outline: 2px solid var(--color-ink);
+			outline-offset: 2px;
+		}
+	}
+	.down {
+		width: 2.5rem;
+	}
+	.halt {
+		display: flex;
+		gap: 0.4375rem;
+		height: 2rem;
+		padding-inline: 0.75rem 0.875rem;
+		font-size: 0.8125rem;
+		font-weight: 600;
+	}
+	.down + .halt {
+		right: 4rem;
+		bottom: calc(100% + 0.5rem);
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.dots i {
+			animation: none;
+		}
 	}
 </style>

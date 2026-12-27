@@ -10,7 +10,7 @@ import { SvelteMap } from 'svelte/reactivity';
 // sabe de ventas: eso es de crm/.
 
 export type BotTold = { id: string; name: string; created: number; rules: string; look?: string | null; /** En qué máquina contesta, si se le dio una. */ machine?: string | null };
-export type Attached = { id: string; name: string; kind: string; size: number };
+export type Attached = { id: string; name: string; kind: string; size: number; /** Su imagen pequeña, si la tiene. */ preview?: string };
 type Spoken = { id: string; by: 'person' | 'bot'; text: string; at: number };
 type Session = { id: string; bot: string; name: string | null; created: number; /** La máquina en que se contesta: la de la primera vez. */ machine?: string | null };
 /** Lo que cuenta un motor, en lo que se lee aquí (botzcore: engine/protocol/Told.ts). */
@@ -674,6 +674,11 @@ class Heart {
 		} else refused = await engine.say(bot, text, files, session === bot ? undefined : session, after);
 		if (refused === 'stale') throw new Moved('Dijo algo más mientras le contestabas. Míralo antes.');
 		if (refused) throw new Error(words(refused));
+	}
+	/** Le vuelve a pedir que conteste a algo que se quedó sin respuesta, sin decírselo otra vez. */
+	async retry(bot: string, session: string, question: string): Promise<void> {
+		const refused = await this.engine?.ask({ ask: 'chat.retry', bot, session, question });
+		if (refused) throw new Error(refused === 'stale' ? 'Ya se dijo algo después.' : words(refused));
 	}
 	/** Le contesta a lo que preguntó a mitad de lo que hace, que está esperando. */
 	async tellNow(bot: string, session: string, turn: string, question: string, text: string): Promise<void> {

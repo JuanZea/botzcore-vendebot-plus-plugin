@@ -188,6 +188,22 @@ class Pending {
 		const hints = one.place && 'after' in one.place && !one.options.length ? (this.#hints.get(one.place.after) ?? []) : [];
 		return { yes: one.yes, no: one.no, more: [...one.options.filter((it) => !one.binary || (it !== one.yes && it !== one.no)), ...hints] };
 	}
+	/** Qué pasa exactamente con cada botón en este caso: a quién se le dice, y qué. */
+	notes(one: Pend): { yes: string; no: string; later: string; reply: string } {
+		const name = one.bot ? crm.nameOf(one.bot) : '';
+		const who = firstOf(crm.aboutOf(one.proposal ?? ({} as Proposal))?.name ?? 'el cliente');
+		const later = `Sale de aquí y vuelve en 3 horas.${name ? ` ${name} no se entera.` : ''}`;
+		const reply = `Escríbele a ${name} lo que tú quieras.`;
+		if (one.task) return { yes: 'La marca como hecha.', no: 'La pasa a mañana.', later, reply };
+		if (one.note) return { yes: `${name} lo guarda en su memoria y lo tendrá en cuenta siempre.`, no: 'Descarta la propuesta. No lo recordará.', later, reply };
+		if (one.proposal) {
+			const { does } = one.proposal;
+			const yes = { mensaje: `Le envía ese mensaje a ${who}.`, consulta: 'Hace esa pregunta en el grupo.', tomar: `${name} pasa a llevar el chat de ${who}.`, mover: `Cambia de etapa la venta de ${who}.`, tarea: 'La añade a tus tareas.', pedido: `Registra el pedido de ${who}.`, catalogo: 'Cambia tu catálogo ahora.', negocio: 'Cambia la información de tu negocio.', publicar: 'Deja la publicación programada.', anuncios: 'Cambia el anuncio en tu cuenta.' }[does];
+			return { yes, no: 'Lo descarta. No se hace nada.', later, reply };
+		}
+		const { yes, no } = this.words(one);
+		return { yes: `Le dice a ${name}: «${yes}»`, no: one.offer ? `Lo quita. A ${name} no le dice nada.` : `Le dice a ${name}: «${no}»`, later, reply };
+	}
 	/** Lo más probable que se diga, para ofrecerlo en el campo. */
 	likely(one: Pend): string {
 		const hints = one.place && 'after' in one.place ? this.#hints.get(one.place.after) : undefined;

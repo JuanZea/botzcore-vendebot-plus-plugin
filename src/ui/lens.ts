@@ -9,6 +9,18 @@ const depth = 15;
 const shift = 22;
 let made = 0;
 
+/** Los ya calculados, por su medida: casi todos los botones miden lo mismo, y calcularlo es recorrerlo punto por punto. */
+const maps = new Map<string, string>();
+function mapOf(width: number, height: number, round: number): string {
+	const key = `${width}x${height}x${round}`;
+	const had = maps.get(key);
+	if (had) return had;
+	if (maps.size > 60) maps.clear();
+	const now = drawn(width, height, round);
+	maps.set(key, now);
+	return now;
+}
+
 /** Hacia dónde desplaza cada punto: nada en el centro, y cada vez más hacia dentro cuanto más cerca del canto. */
 function drawn(width: number, height: number, round: number): string {
 	const canvas = document.createElement('canvas');
@@ -45,17 +57,26 @@ export const lens: Attachment<HTMLElement> = (node) => {
 	holder.style.cssText = 'position:absolute;width:0;height:0;overflow:hidden';
 	document.body.append(holder);
 	let was = '';
+	// Lo que flota se ve ya con su cristal; la lente se le pone cuando la página ha acabado de abrirse.
+	let waiting = 0;
+	const later = 'requestIdleCallback' in window ? (then: () => void) => requestIdleCallback(then, { timeout: 500 }) : (then: () => void) => window.setTimeout(then, 60);
+	const stop = 'cancelIdleCallback' in window ? cancelIdleCallback : clearTimeout;
 	const fit = new ResizeObserver(() => {
+		stop(waiting);
+		waiting = later(bend);
+	});
+	const bend = () => {
 		const [width, height] = [node.offsetWidth, node.offsetHeight];
 		if (!width || !height || was === `${width}x${height}`) return;
 		was = `${width}x${height}`;
 		// Otro nombre cada vez: el navegador recuerda el filtro por el suyo.
 		const name = `${id}-${was}`;
-		holder.innerHTML = `<svg width="0" height="0"><filter id="${name}" filterUnits="userSpaceOnUse" x="0" y="0" width="${width}" height="${height}" color-interpolation-filters="sRGB"><feImage href="${drawn(width, height, Math.min(width, height) / 2)}" x="0" y="0" width="${width}" height="${height}" preserveAspectRatio="none" result="canto" /><feDisplacementMap in="SourceGraphic" in2="canto" scale="${shift * 2}" xChannelSelector="R" yChannelSelector="G" /></filter></svg>`;
+		holder.innerHTML = `<svg width="0" height="0"><filter id="${name}" filterUnits="userSpaceOnUse" x="0" y="0" width="${width}" height="${height}" color-interpolation-filters="sRGB"><feImage href="${mapOf(width, height, Math.min(width, height) / 2)}" x="0" y="0" width="${width}" height="${height}" preserveAspectRatio="none" result="canto" /><feDisplacementMap in="SourceGraphic" in2="canto" scale="${shift * 2}" xChannelSelector="R" yChannelSelector="G" /></filter></svg>`;
 		node.style.setProperty('--lens', `url(#${name})`);
-	});
+	};
 	fit.observe(node);
 	return () => {
+		stop(waiting);
 		fit.disconnect();
 		holder.remove();
 	};

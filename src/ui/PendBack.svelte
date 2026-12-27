@@ -17,13 +17,15 @@
 	let { one, whole = false }: { one: Pend; /** Con la pregunta al final, donde no se está viendo ya. */ whole?: boolean } = $props();
 	const deal = $derived(crm.deal(one.task?.deal ?? one.proposal?.deal));
 	const who = $derived(one.proposal ? crm.aboutOf(one.proposal) : crm.contact(deal?.contact));
+	/** Lo que ya se lee fuera no se dice otra vez. */
+	const lines = $derived(one.lead.split(/\n+/).filter((line) => line && (whole || !one.hint || line.replace(/[.:;,\s]+$/, '') !== one.hint)));
 	const session = $derived(one.place && 'session' in one.place ? one.place.session : undefined);
 	const talk = $derived(one.bot && one.place ? `/equipo?con=${'room' in one.place ? `${one.place.room}&chat=plus` : `${one.bot}${session && session !== one.bot ? `&chat=${session}` : ''}`}` : undefined);
 </script>
 
 <div class={['back', { whole }]}>
 	{#if one.proposal}<Proposal proposal={one.proposal} bare />
-	{:else}{#each one.lead.split(/\n+/).filter(Boolean) as line, nth (nth)}<p>{line}</p>{/each}{#if one.hint && !one.lead}<p>{one.hint}</p>{/if}{#if whole}<p class="ask">{one.ask}</p>{/if}{/if}
+	{:else}{#each lines as line, nth (nth)}<p>{line}</p>{/each}{#if whole && one.hint && !one.lead}<p>{one.hint}</p>{/if}{#if whole}<p class="ask">{one.ask}</p>{/if}{/if}
 	<footer>
 		{#if talk}<a href={at(talk)}>Conversación<Arrow size={15} strokeWidth={2} /></a>{/if}
 		{#if who}<button type="button" onclick={() => shell.show(deal ? { venta: deal.id } : { contacto: who.id })}>{placeOf(who)}<Arrow size={15} strokeWidth={2} /></button>{/if}

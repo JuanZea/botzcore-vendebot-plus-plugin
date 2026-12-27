@@ -6,7 +6,12 @@
 	import { ago, Blank, Button, Segments, Select, ToolButton } from '@botzcore/ui';
 	import { eased } from '@botzcore/ui/look';
 	import ChevronLeft from '@lucide/svelte/icons/chevron-left';
+	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import EllipsisVertical from '@lucide/svelte/icons/ellipsis-vertical';
+	import House from '@lucide/svelte/icons/house';
+	import MessagePlus from '@lucide/svelte/icons/message-square-plus';
+	import MessageSquare from '@lucide/svelte/icons/message-square';
+	import Store from '@lucide/svelte/icons/store';
 	import Maximize from '@lucide/svelte/icons/maximize-2';
 	import PanelLeft from '@lucide/svelte/icons/panel-left';
 	import Minimize from '@lucide/svelte/icons/minimize-2';
@@ -25,7 +30,10 @@
 	import type { Bot } from '../crm/types';
 	import BotPc from '../ui/BotPc.svelte';
 	import HomeChat from '../ui/HomeChat.svelte';
+	import { lens } from '../ui/lens';
+	import type { Option } from '../ui/option';
 	import Options from '../ui/Options.svelte';
+	import { stepOf } from '../shell/deeds';
 	import Face from '../ui/Face.svelte';
 	import Faces from '../ui/Faces.svelte';
 	import InkRim from '../ui/InkRim.svelte';
@@ -59,6 +67,24 @@
 	/** Mientras se va, lo de antes: a lo que se desliza hacia fuera aún le preguntan por ello. */
 	let [wasOpen, wasSeen]: [typeof open, typeof seen] = [undefined, undefined];
 	const kept = $derived((wasOpen = open ?? wasOpen));
+	let was: { bot?: Bot; home: boolean; session: string } = { home: false, session: '' };
+	const here = $derived(open ? (was = { bot: alone, home, session: chat && chat !== aside ? chat : (alone?.id ?? '') }) : was);
+	/** Las conversaciones que tiene en botzcore, para pasar de una a otra desde su nombre. */
+	const talks = $derived.by<Option[][]>(() => {
+		if (!here.bot) return [];
+		const { id } = here.bot;
+		const its = heart.placesOf(id).filter((one) => pending.placesOf(id).includes(one.id) || one.id === here.session);
+		return [
+			[{ value: id, label: 'Home', icon: House }, ...its.map((one) => ({ value: one.id, label: one.name ?? 'Conversación', icon: MessageSquare })), ...(kept?.said.length ? [{ value: aside, label: 'Vendebot Plus', icon: Store }] : [])],
+			[{ value: 'nueva', label: 'Nueva conversación', icon: MessagePlus }]
+		];
+	});
+	const talkName = $derived(talks[0]?.find((one) => one.value === here.session)?.label ?? 'Conversación');
+	async function talk(id: string) {
+		const bot = here.bot!.id;
+		const now = id === 'nueva' ? await heart.begin(bot).catch((wrong: Error) => (shell.tell(wrong.message), undefined)) : id;
+		if (now) void goto(`/equipo?con=${bot}${now === bot ? '' : `&chat=${now}`}`, { reset: false });
+	}
 	const screen = $derived((wasSeen = seen ?? wasSeen));
 	/** El navegador se expande desde la derecha mientras la lista se va por la izquierda; donde no caben los dos, se desliza sobre el chat. */
 	const expand = (_: Element) => ({
@@ -97,15 +123,18 @@
 </script>
 
 {#snippet top()}
-	{@const bot = alone as Bot}
-	{@const room = kept!}
-	<header class="whose">
-		{#if phone || !both}<a class="tool" href={at(phone ? '/equipo' : '/equipo?con=')} aria-label="Volver al equipo" onclick={(event) => shell.back(event)}><ChevronLeft size={phone ? 24 : 18} strokeWidth={1.75} /></a>{/if}
-		<a class="person" href={at(`/bots?bot=${bot.id}`)} title="Ajustes de {bot.name}">
-			<Face who={bot.id} size={phone ? 36 : 40} live />
-			<span><strong class="cut">{bot.name}</strong>{#if busy(bot.id)}<span class="quiet" role="status">Trabajando…</span>{/if}</span>
-		</a>
-		<div class="tools">
+	{@const bot = here.bot!}
+	{@const now = heart.chat(bot.id, here.session)}
+	<header>
+		{#if phone || !both}<a {@attach phone ? lens : undefined} class={['back', phone ? 'round' : 'tool']} href={at(phone ? '/equipo' : '/equipo?con=')} aria-label="Volver al equipo" onclick={(event) => shell.back(event)}><ChevronLeft size={phone ? 24 : 18} strokeWidth={1.75} /></a>{/if}
+		<div class={['person', { glass: phone }]} {@attach phone ? lens : undefined}>
+			<a href={at(`/bots?bot=${bot.id}`)} title="Ajustes de {bot.name}" aria-label="Ajustes de {bot.name}"><Face who={bot.id} size={phone ? 36 : 40} live /></a>
+			<span>
+				<strong class="cut">{bot.name}</strong>
+				<Options class="which" label="Cambiar de conversación" groups={talks} onact={(id) => void talk(id)}>{#snippet trigger()}<span class="cut">{now?.replying !== undefined ? `${stepOf(now.report?.steps?.at(-1) ?? { kind: 'thinking', ms: 0, count: 1, failed: false })}…` : talkName}</span><ChevronDown size={13} strokeWidth={2.25} />{/snippet}</Options>
+			</span>
+		</div>
+		<div class={['tools', { glass: phone }]} {@attach phone ? lens : undefined}>
 			<button type="button" class={['tool', { watching: call.room === bot.id }]} aria-label="Llamar a {bot.name}" title="Llamar" onclick={() => void call.start(bot.id)}><Phone size={17} strokeWidth={1.75} /></button>
 			<button type="button" class={['tool', { watching: watched }]} aria-pressed={watched} aria-label={watched ? 'Cerrar su mini PC' : 'Ver su mini PC'} title={watched ? 'Cerrar su mini PC' : 'Ver su mini PC'} onclick={() => watch(!watched)}><Monitor size={17} strokeWidth={1.75} /></button>
 			<Options label="Opciones de {bot.name}" groups={[[{ value: 'ajustes', label: `Ajustes de ${bot.name}`, icon: Settings }]]} onact={() => void goto(`/bots?bot=${bot.id}`)}>{#snippet trigger()}<EllipsisVertical size={17} strokeWidth={1.75} />{/snippet}</Options>
@@ -186,8 +215,8 @@
 			{/if}
 			{#if open}
 				<div class={['open', { narrow: seen && beside }]} inert={!!seen && !beside} transition:slide={phone}>
-					{#key `${kept!.id} ${home}`}
-						{#if home && alone}<HomeChat bot={alone} session={chat || alone.id} head={top} pc={above ? strip : undefined} extra={kept!.said.length ? { id: aside, title: 'Vendebot Plus' } : undefined} />
+					{#key `${kept!.id} ${here.home} ${here.session}`}
+						{#if here.home && here.bot}<HomeChat bot={here.bot} session={here.session} head={top} pc={above ? strip : undefined} />
 						{:else}<RoomView room={kept!} watching={watched} onedit={() => (editing = true)} />{/if}
 					{/key}
 				</div>
@@ -301,55 +330,40 @@
 			text-align: center;
 		}
 	}
-	/* Quién es, arriba de su conversación. */
-	.whose {
+	.tools {
 		display: flex;
 		flex: none;
+		gap: 0.25rem;
+	}
+	.watching {
+		background-color: color-mix(in oklab, var(--color-ink) 9%, transparent);
+		color: var(--color-ink);
+	}
+	/* En qué conversación se está, bajo su nombre: tocándolo se pasa a otra. */
+	.person :global(.which) {
+		display: flex;
 		align-items: center;
-		gap: 0.375rem;
-		height: 3.75rem;
-		padding-inline: 1rem 0.625rem;
+		gap: 0.1875rem;
+		min-width: 0;
+		max-width: 100%;
+		width: fit-content;
+		border-radius: var(--round-xs);
+		color: var(--color-muted);
+		font-size: 0.8125rem;
+		line-height: 1.125rem;
+		cursor: pointer;
 
-		& .person {
-			display: flex;
-			flex: 1;
-			align-items: center;
-			gap: 0.75rem;
-			min-width: 0;
-			border-radius: var(--round-md);
-
-			& > span:last-child {
-				display: grid;
-				min-width: 0;
-				line-height: 1.25rem;
-			}
-			& strong {
-				font-size: 0.9375rem;
-				font-weight: 600;
-			}
-			& .quiet {
-				font-size: 0.8125rem;
-			}
+		&:hover {
+			color: var(--color-ink);
 		}
-		& .tools {
-			display: flex;
-			flex: none;
-			align-items: center;
+		&:focus-visible {
+			outline: 2px solid var(--color-ink);
+			outline-offset: 2px;
 		}
 	}
-	@media (width < 48rem) {
-		.whose {
-			height: calc(env(safe-area-inset-top) + 3.75rem);
-			padding: env(safe-area-inset-top) 0.5rem 0;
-
-			& .person {
-				gap: 0.625rem;
-			}
-			& :global(.tool) {
-				width: 2.75rem;
-				height: 2.75rem;
-			}
-		}
+	.person a {
+		flex: none;
+		border-radius: 50%;
 	}
 	/* En el teléfono, su mini PC encima del chat, y entero si se pide. */
 	.strip {

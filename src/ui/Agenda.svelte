@@ -76,7 +76,7 @@
 	const act = (task: Task, what: string) => (what === 'chat' ? void goto(`/conversaciones?con=${crm.deal(task.deal)!.contact}`) : what === 'prisa' ? crm.press(task.id) : what === 'fuera' ? crm.dropTask(task.id) : crm.delay(task.id, at(Number(what))));
 </script>
 
-<section class="sheet" aria-labelledby="tus-tareas">
+<section class={['sheet', { bare: !groups.length && !did.length }]} aria-labelledby="tus-tareas">
 	<header>
 		<h2 class="part-title" id="tus-tareas">Tus tareas</h2>
 		{#if did.length}<Progress done={did.length} all={did.length + crm.soon.length} />{/if}
@@ -135,6 +135,13 @@
 </section>
 
 <style>
+	/* Sin ninguna, solo queda dónde escribirla. */
+	.bare form {
+		border-bottom: 0;
+	}
+	.bare {
+		padding-bottom: 0.375rem;
+	}
 	section {
 		--side: 1.25rem;
 		container-type: inline-size;

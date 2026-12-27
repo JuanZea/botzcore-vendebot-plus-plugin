@@ -22,6 +22,8 @@
 	import Face from '../ui/Face.svelte';
 	import type { Option } from '../ui/option';
 	import Options from '../ui/Options.svelte';
+	import Noted from '../ui/Noted.svelte';
+	import { near } from '../ui/near';
 	import PendBack, { hasBack } from '../ui/PendBack.svelte';
 	import PendSay from '../ui/PendSay.svelte';
 
@@ -43,6 +45,8 @@
 	const picked = $derived(view === 'lista' && there.some((one) => one.value === only) ? only : '');
 	const items = $derived(picked ? pending.items.filter((one) => one.kind === picked) : pending.items);
 	let open = $state<string>();
+	/** Cuántas filas se pintan: las que se ven y unas pocas más, y las siguientes al ir bajando. */
+	let rows = $state(12);
 
 	// Puede haber propuestas de antes, o hechas desde otro sitio.
 	$effect(() => untrack(() => {
@@ -88,7 +92,7 @@
 			</div>
 		{/if}
 		<ul class="sheet">
-			{#each items as one (one.id)}
+			{#each items.slice(0, rows) as one (one.id)}
 				{@const on = open === one.id}
 				<li class={{ on }} out:slide={eased(240)}>
 					<div class="row">
@@ -97,9 +101,9 @@
 							<div>{#if one.hint}<small class="cut">{one.hint}</small>{/if}<strong>{one.ask}</strong></div>
 						</button>
 						{#if one.binary}
-							<button type="button" class="act no" title={noOf(one)} aria-label={noOf(one)} onclick={() => pending.answer(one, 'no')}><X size={19} strokeWidth={2.25} /></button>
-							<button type="button" class="act yes" title={yesOf(one)} aria-label={yesOf(one)} onclick={() => pending.answer(one, 'yes')}><Check size={19} strokeWidth={2.25} /></button>
-						{:else}<button type="button" class="act" title="Luego" aria-label="Luego" onclick={() => pending.later(one)}><Clock size={18} strokeWidth={2} /></button>{/if}
+							<Noted class="act no" label={noOf(one)} note={pending.notes(one).no} onclick={() => pending.answer(one, 'no')}><X size={19} strokeWidth={2.25} /></Noted>
+							<Noted class="act yes" label={yesOf(one)} note={pending.notes(one).yes} onclick={() => pending.answer(one, 'yes')}><Check size={19} strokeWidth={2.25} /></Noted>
+						{:else}<Noted class="act" label="Luego" note={pending.notes(one).later} onclick={() => pending.later(one)}><Clock size={18} strokeWidth={2} /></Noted>{/if}
 					</div>
 					{#if on}
 						<div class="whole" transition:slide={eased(220)}>
@@ -109,6 +113,7 @@
 					{/if}
 				</li>
 			{/each}
+			{#if rows < items.length}{#key rows}<li class="rest" aria-hidden="true" {@attach near(() => (rows += 12), 500)}></li>{/key}{/if}
 		</ul>
 	{/if}
 </div>
@@ -144,6 +149,9 @@
 
 			&.lista {
 				padding-bottom: var(--plus-foot);
+			}
+			@media (height < 44rem) {
+				padding-bottom: calc(var(--plus-foot) + 0.25rem);
 			}
 		}
 	}
@@ -205,10 +213,10 @@
 			gap: 0.375rem;
 		}
 	}
-	ul {
-		overflow: hidden;
+	.rest {
+		height: 1px;
 	}
-	li + li {
+	li + li:not(.rest) {
 		border-top: 1px solid var(--color-line);
 	}
 	.row {
@@ -258,35 +266,42 @@
 		line-clamp: unset;
 		font-weight: 600;
 	}
-	.act {
+	.row :global(.act) {
 		display: grid;
-		flex: none;
 		place-items: center;
 		width: 2.75rem;
 		height: 2.75rem;
 		border-radius: 50%;
 		background-color: color-mix(in oklab, var(--color-ink) 6%, transparent);
 		cursor: pointer;
-
-		&.no {
-			background-color: color-mix(in oklab, var(--color-problem) 13%, transparent);
-			color: var(--color-problem);
-		}
-		&.yes {
-			background-color: var(--accent);
-			color: light-dark(#fff, var(--color-page));
-		}
-		&:focus-visible {
-			outline: 2px solid var(--color-ink);
-			outline-offset: 2px;
-		}
+		transition: scale 140ms cubic-bezier(0.22, 1, 0.36, 1);
+	}
+	.row :global(.act:active) {
+		scale: 0.9;
+	}
+	.row :global(.act:focus-visible) {
+		outline: 2px solid var(--color-ink);
+		outline-offset: 2px;
+	}
+	.row :global(.act.no) {
+		background-color: color-mix(in oklab, var(--color-problem) 13%, transparent);
+		color: var(--color-problem);
+	}
+	.row :global(.act.yes) {
+		background-color: var(--accent);
+		color: light-dark(#fff, var(--color-page));
 	}
 	.say {
 		display: grid;
 		gap: 0.75rem;
-		padding: 0 1rem 1rem;
+		padding: 0 1rem 1rem 4.125rem;
 	}
+	.say :global(.more) {
+		justify-content: flex-start;
+	}
+	/* Debajo de la pregunta, a la altura de sus palabras. */
 	.whole :global(.back) {
-		padding-top: 0.25rem;
+		min-height: 0;
+		padding: 0 1rem 0.75rem 4.125rem;
 	}
 </style>

@@ -33,6 +33,8 @@
 	import TopBar from './ui/TopBar.svelte';
 	import Undo from './ui/Undo.svelte';
 	import { tint } from './ui/looks.svelte';
+	import PortraitMaker from './ui/PortraitMaker.svelte';
+	import { watchInk } from './ui/portraits.svelte';
 	import { shell } from './ui/shell.svelte';
 	import { followProblems } from './ui/shown';
 	import './styles/plus.css';
@@ -212,6 +214,7 @@
 	});
 
 	onMount(() => scrollbars.follow());
+	onMount(watchInk);
 	onMount(() => void (pending.tell = (what) => shell.tell(what)));
 	// Lo que cambie se guarda solo.
 	$effect(() => crm.save());
@@ -313,6 +316,7 @@
 	<PostForm />
 	<CampaignForm />
 	<NewBot bind:open={() => shell.making === 'bot', (to) => (shell.making = to ? 'bot' : undefined)} />
+	<PortraitMaker />
 	<CallMini />
 	<CallScreen />
 	<Settings />

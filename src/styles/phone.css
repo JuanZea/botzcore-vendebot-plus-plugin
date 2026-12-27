@@ -340,6 +340,17 @@
 			}
 		}
 	}
+	/* Con el mini PC encima, la cabecera no flota: va en su sitio. */
+	main .talking.watching {
+		> header {
+			position: static;
+			padding-bottom: 0.5rem;
+			background: var(--wall);
+		}
+		.wall .lines {
+			padding-top: 0.75rem;
+		}
+	}
 	/* En las demás plataformas la burbuja la redondea cada una. */
 	main .talking:is(:not([data-channel]), [data-channel='WhatsApp']) {
 		--bubble: 1.125rem;
