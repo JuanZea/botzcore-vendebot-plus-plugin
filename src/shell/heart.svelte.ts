@@ -1,3 +1,4 @@
+import type { DraftPlace } from '@botzcore/ui';
 import { alone, pendingIn, saidIn, trailOf, type Report, type Trail } from './asked';
 import { pause } from '../crm/pace';
 import { looksOwed, type AccountPasskey, type AccountSession } from '@botzcore/ui';
@@ -23,7 +24,7 @@ type Told =
 	| { tell: 'replied'; bot: string; session: string; why: string | null };
 
 type Where = object;
-type Which = 'browser' | 'computer';
+export type Which = 'browser' | 'computer';
 export type Channel = { send(message: string): void; close(): void };
 interface Engine {
 	readonly link: 'reaching' | 'open' | 'away';
@@ -51,7 +52,36 @@ interface Engine {
 	/** Lo que se ve en el navegador de un bot, en directo. No todas las versiones de botzcore lo dan. */
 	watchDesktop?(bot: string, preview: boolean, receive: (data: string | Blob | Uint8Array) => void | Promise<void>, closed: (why?: string) => void, which?: Which): Channel;
 	desktopCommand?(bot: string, action: 'status' | 'open' | 'browser', which?: Which): Promise<{ said: { assigned: boolean; running: boolean } } | { refused: string }>;
+	/** Lo hablado en cada conversación que se abrió, como lo lleva botzcore: la de siempre de un bot, su Home, va por el id del bot. */
+	readonly talks?: Record<string, Chat>;
+	readonly sessions?: Record<string, Place[]>;
+	/** Trae lo último de una conversación, y lo de antes de lo que ya se ve. */
+	recent?(bot: string, session?: string): Promise<string | undefined>;
+	earlier?(bot: string, session?: string): Promise<string | undefined>;
+	/** `after` es lo último que se veía al escribirlo: si el bot dijo algo más, botzcore no lo da por bueno. */
+	say?(bot: string, text: string, files?: Attached[], session?: string, after?: string): Promise<string | undefined>;
+	/** Lo que se está escribiendo en una conversación, que botzcore guarda; y los archivos que ya están enteros en esta página. */
+	drafted?(bot: string, session?: string): Promise<{ text: string; files: Attached[] }>;
+	draft?(bot: string, text: string | undefined, files: Attached[], session?: string): Promise<string | undefined>;
+	written?(bot: string, heard: (written: { text: string; files: Attached[] }) => void, session?: string): () => void;
+	drop?(bot: string, file: string): Promise<string | undefined>;
+	readonly wholes?: Record<string, string>;
+	bring?(bot: string, file: Attached, requested?: boolean): Promise<void>;
+	/** Lo que la persona diría ahora, lo más probable primero. */
+	foresee?(bot: string, session?: string): Promise<{ said: string[] } | { refused: string }>;
 }
+/** Un paso de lo que hizo un bot en un turno. */
+export type Step = { kind: string; ms: number; count: number; failed: boolean; summary?: string; status?: string; desktop?: { pc?: boolean } | null };
+/** Lo que hizo en un turno. */
+export type Deed = Report & { steps?: Step[]; elapsed?: number; proposals?: number; acknowledgement?: string };
+/** Algo dicho en una conversación de botzcore. `who`, si no lo dijo la persona de esta página: otra, o el aviso de su escritorio. */
+export type Word = { id: string; by: 'person' | 'bot'; who?: string; sender?: { name: string; reply_to?: string }; text: string; at: number; files?: Attached[] };
+export type Chat = { spoken: Word[]; replying?: string; older?: string; why?: string; activities?: Record<string, Deed>; report?: Deed; during?: { turn: string; question: string }; queued?: { id: string; text: string }[]; sending?: Word };
+export type Place = { id: string; name: string | null; created: number; focus?: string; parent?: string; responding?: boolean };
+/** Lo que un bot propone recordar, o ya recuerda. `replacement`, si cambia algo que recordaba. */
+export type Note = { key: string; revision: string; kind: 'core' | 'reference' | 'proposal' | 'profile'; text: string; details?: string; reason: string; at: number; replacement?: { key: string; revision: string; before: string } };
+/** Dijo algo más mientras se le contestaba: antes hay que verlo. */
+export class Moved extends Error {}
 type Installed = { id: string; own?: boolean; line?: boolean };
 interface Engines {
 	readonly own: Engine;
@@ -161,6 +191,8 @@ async function door<T>(path: string, method: string, body: unknown, otherwise: s
 /** Las conversaciones en que se le encarga lo de los clientes, y lo programado. */
 export const desk = 'Clientes';
 export const planned = 'Programadas';
+/** La conversación en que se le pide lo que tiene pendiente de la persona. */
+export const owing = 'Pendientes';
 export type Power = 'on' | 'off' | 'none' | { why: string };
 /** Por qué una máquina no da todavía navegador. */
 const settings: Record<string, string> = {
@@ -310,7 +342,7 @@ class Heart {
 	/** Si pregunta algo donde no hay nadie que le conteste (lo que hace con los clientes o a su hora), que siga con lo que sabe. */
 	#asks(talk?: Talk) {
 		const open = pendingIn(talk);
-		if (!open || (talk!.name !== desk && talk!.name !== planned) || this.#alone.has(open.id)) return;
+		if (!open || (talk!.name !== desk && talk!.name !== planned && talk!.name !== owing) || this.#alone.has(open.id)) return;
 		this.#alone.add(open.id);
 		void this.guide(talk!.bot, talk!.name, alone, open).catch(() => undefined);
 	}
@@ -564,17 +596,17 @@ class Heart {
 	 * La pantalla de un bot, en directo: lo que se ve (imágenes) y cómo está (texto), y por dónde decirle lo que hace la persona cuando la
 	 * toma. Solo hay una a la vez en cada página.
 	 */
-	screen(bot: string, receive: (data: string | Blob) => void | Promise<void>, closed: (why?: string) => void): Channel | undefined {
+	screen(bot: string, receive: (data: string | Blob) => void | Promise<void>, closed: (why?: string) => void, which: Which = 'browser'): Channel | undefined {
 		const engine = this.#seat(bot);
 		if (!engine?.watchDesktop || engine.link !== 'open') return;
-		return engine.watchDesktop(bot, false, (data) => (data instanceof Uint8Array ? undefined : receive(data)), closed, engine.both ? 'browser' : undefined);
+		return engine.watchDesktop(bot, false, (data) => (data instanceof Uint8Array ? undefined : receive(data)), closed, engine.both ? which : undefined);
 	}
 	/** Si está encendida, apagada o sin activar: así está hasta que la persona se la da al bot. Con `open`, se la da y la enciende. */
-	async power(bot: string, open = false): Promise<Power> {
+	async power(bot: string, open = false, which: Which = 'browser'): Promise<Power> {
 		const engine = this.#seat(bot);
 		if (!engine || engine.link !== 'open') return { why: 'La máquina en que contesta este bot está sin conexión: enciéndela, o elígele otra en botzcore.' };
 		if (engine.desktopSetup && engine.desktopSetup !== 'ready') return { why: settings[engine.desktopSetup] ?? 'Su navegador se está instalando en esa máquina. Espera unos minutos.' };
-		const answer = await engine.desktopCommand?.(bot, open ? 'open' : 'status', engine.both ? 'browser' : undefined).catch(() => undefined);
+		const answer = await engine.desktopCommand?.(bot, open ? 'open' : 'status', engine.both ? which : undefined).catch(() => undefined);
 		if (!answer) return { why: 'Esa máquina no da navegador a los bots. Actualiza botzcore en ella.' };
 		if ('refused' in answer) return { why: answer.refused === 'busy' ? 'El bot está con otra cosa: espera a que termine y vuelve a intentarlo.' : words(answer.refused) };
 		return answer.said.running ? 'on' : answer.said.assigned ? 'off' : 'none';
@@ -599,6 +631,106 @@ class Heart {
 	}
 	/** Si la máquina en que contesta sabe enseñar su pantalla. */
 	watches = (bot: string): boolean => typeof (this.#seat(bot) ?? this.engine)?.watchDesktop === 'function';
+
+	/** Si ese bot tiene dos sitios que ver: su navegador y su mini PC. */
+	both = (bot: string): boolean => !!this.#seat(bot)?.both;
+
+	// Lo que se habla con un bot en botzcore: su Home y sus demás conversaciones. No se copia nada: es la misma conversación, y lo que se
+	// diga aquí o allí se ve en los dos sitios.
+
+	/** Si la línea sabe darlas: las versiones de antes del 16 de diciembre de 2026 no las llevan. */
+	get chats(): boolean {
+		return this.engine?.link === 'open' && !!this.engine.recent && !!this.engine.say;
+	}
+	/** Si se puede hablar en su Home desde aquí. Con la línea caída se sigue viendo lo que se tenía. */
+	get speaksHome(): boolean {
+		return !!this.engine?.recent && !!this.engine.say;
+	}
+	/** Una conversación, si ya se trajo. Sin decir cuál, su Home. */
+	chat = (bot: string, session = bot): Chat | undefined => this.engine?.talks?.[session];
+	/** Las que tiene, sin su Home. */
+	placesOf = (bot: string): Place[] => (this.engine?.sessions?.[bot] ?? []).filter(({ id }) => id !== bot);
+	/** Trae lo último, y desde ahí se mantiene al día sola. */
+	async visit(bot: string, session = bot): Promise<void> {
+		const refused = await this.engine?.recent?.(bot, session === bot ? undefined : session);
+		if (refused) throw new Error(words(refused));
+	}
+	async before(bot: string, session = bot): Promise<void> {
+		await this.engine?.earlier?.(bot, session === bot ? undefined : session);
+	}
+	/**
+	 * Le dice algo. Si está contestando, entra en lo que está haciendo; si no se puede, espera su turno. Con `after`, solo vale si eso sigue
+	 * siendo lo último que se dijo.
+	 */
+	async say(bot: string, session: string, text: string, { files = [], after }: { files?: Attached[]; after?: string } = {}): Promise<void> {
+		const engine = this.engine;
+		if (!engine?.say || engine.link !== 'open') throw new Error(words('away'));
+		const talk = this.chat(bot, session);
+		const last = talk?.spoken.at(-1)?.id ?? '';
+		let refused: string | undefined;
+		if (talk?.replying !== undefined && !files.length && after === undefined) {
+			refused = talk.during ? await engine.ask({ ask: 'chat.follow', bot, session, turn: talk.during.turn, text }) : 'busy';
+			if (refused) refused = await engine.ask({ ask: 'chat.queue', bot, session, after: last, text });
+		} else refused = await engine.say(bot, text, files, session === bot ? undefined : session, after);
+		if (refused === 'stale') throw new Moved('Dijo algo más mientras le contestabas. Míralo antes.');
+		if (refused) throw new Error(words(refused));
+	}
+	/** Le contesta a lo que preguntó a mitad de lo que hace, que está esperando. */
+	async tellNow(bot: string, session: string, turn: string, question: string, text: string): Promise<void> {
+		const refused = await this.engine?.ask({ ask: 'chat.guide', bot, session, turn, question, text });
+		if (refused) throw refused === 'busy' || refused === 'stale' ? new Moved('Esa pregunta ya se respondió, o ya no la espera.') : new Error(words(refused));
+	}
+	/** Lo que la persona diría ahora, según botzcore. Nada, si no se sabe o se quitó en sus Ajustes. */
+	async foresee(bot: string, session = bot): Promise<string[]> {
+		const got = await this.engine?.foresee?.(bot, session === bot ? undefined : session).catch(() => undefined);
+		return got && 'said' in got ? got.said : [];
+	}
+	async begin(bot: string): Promise<string> {
+		this.#begun = undefined;
+		await this.#do({ ask: 'session.begin', bot });
+		return this.#begun!.id;
+	}
+	/** Dónde se guarda lo que se escribe en una conversación, con sus archivos: en botzcore, así que sigue ahí al volver, también allí. */
+	writing(bot: string, session: string): DraftPlace | undefined {
+		const at = this.engine;
+		if (at?.link !== 'open' || !at.drafted || !at.draft) return;
+		const engine = () => this.engine ?? at;
+		const its = session === bot ? undefined : session;
+		return {
+			key: session,
+			carrier: {
+				put: (file, held) => engine().put(bot, file, held).catch(() => Promise.reject(new Error('No se pudo adjuntar'))),
+				drop: async (id) => engine().drop?.(bot, id),
+				bring: async (file) => engine().bring?.(bot, file, true),
+				whole: (id) => engine().wholes?.[id],
+				drafted: () => engine().drafted!(bot, its),
+				draft: (text, files) => engine().draft!(bot, text, files, its),
+				written: (heard) => at.written?.(bot, heard, its) ?? (() => undefined)
+			}
+		};
+	}
+	/** De dónde se ve entero un archivo de lo dicho, si ya está aquí; y traerlo. */
+	whole = (id: string): string | undefined => this.engine?.wholes?.[id];
+	fetch = async (bot: string, file: Attached): Promise<void> => void (await this.engine?.bring?.(bot, file, true).catch(() => undefined));
+	quiet = async (bot: string, session: string): Promise<void> => void (await this.engine?.ask({ ask: 'chat.stop', bot, session }));
+	/** Lo que propone recordar. */
+	async notes(bot: string): Promise<Note[]> {
+		const got = await this.engine?.mind?.(bot, { kind: 'list' }).catch(() => undefined);
+		return got && 'said' in got ? ((got.said as { notes?: Note[] }).notes ?? []) : [];
+	}
+	/** Se la aprueba, tal como la propuso, o la descarta. */
+	async judge(bot: string, note: Note, good: boolean): Promise<void> {
+		const { key, revision, text, details, replacement } = note;
+		const change: { kind: string; [more: string]: unknown } = !good ? { kind: 'remove', key, revision } : replacement ? { kind: 'apply', key, revision, base: replacement.revision, text } : { kind: 'save', key, revision, mode: 'core', text, ...(details && { details }) };
+		let got = await this.engine?.mind?.(bot, change);
+		// Sin sitio entre lo que siempre tiene presente, queda entre lo que consulta cuando le hace falta.
+		if (got && 'refused' in got && got.refused === 'unfit' && change.kind === 'save') {
+			const aside: typeof change = { ...change, mode: 'reference' };
+			got = await this.engine?.mind?.(bot, aside);
+		}
+		if (!got) throw new Error(words('away'));
+		if ('refused' in got) throw got.refused === 'stale' ? new Moved('Esa propuesta cambió. Mírala otra vez.') : new Error(got.refused === 'unfit' ? 'La memoria de ese bot está llena: quítale algo en botzcore.' : words(got.refused));
+	}
 
 	// Los negocios: cada uno es un entorno de botzcore. Pasar a otro cambia de bots, de datos y de permisos, así que la página
 	// se hace de nuevo, aquí y en las demás pestañas de Vendebot.

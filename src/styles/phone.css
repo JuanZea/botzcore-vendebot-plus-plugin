@@ -197,28 +197,28 @@
 			position: relative;
 			background-color: transparent;
 		}
-		.list {
+		:where(.window) > .list {
 			width: 100%;
 			padding: var(--plus-top) 0 var(--plus-foot);
 			border-right: 0;
 			overflow-y: auto;
 			overscroll-behavior: contain;
 		}
-		.list header {
+		:where(.window) > .list header {
 			gap: 0.875rem;
 			padding: 0 1rem 0.5rem;
 		}
-		.list .kinds {
+		:where(.window) > .list .kinds {
 			gap: 0.5rem;
 			margin-inline: -1rem;
 			padding-inline: 1rem;
 		}
-		.list ul {
+		:where(.window) > .list ul {
 			flex: none;
 			padding: 0;
 			overflow: visible;
 		}
-		.list a {
+		:where(.window) > .list a {
 			gap: 0.875rem;
 			min-height: 4.75rem;
 			padding: 0 1rem;
@@ -229,25 +229,25 @@
 			}
 		}
 		/* Una raya entre chat y chat, desde donde empiezan los nombres. */
-		.list li + li .what {
+		:where(.window) > .list li + li .what {
 			box-shadow: 0 -1px 0 var(--color-line);
 		}
-		.list .what {
+		:where(.window) > .list .what {
 			align-content: center;
 			align-self: stretch;
 		}
-		.list .name {
+		:where(.window) > .list .name {
 			font-size: 1.0625rem;
 			font-weight: 600;
 		}
-		.list :is(.last, .now) {
+		:where(.window) > .list :is(.last, .now) {
 			font-size: 0.9375rem;
 			line-height: 1.375rem;
 		}
-		.list :is(time, .waits) {
+		:where(.window) > .list :is(time, .waits) {
 			font-size: 0.8125rem;
 		}
-		.list .from {
+		:where(.window) > .list .from {
 			border-color: var(--paper);
 		}
 		/* El chat, encima de la lista, que sigue donde estaba. */

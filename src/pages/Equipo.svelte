@@ -6,15 +6,26 @@
 	import { ago, Blank, Button, Segments, Select, ToolButton } from '@botzcore/ui';
 	import { eased } from '@botzcore/ui/look';
 	import ChevronLeft from '@lucide/svelte/icons/chevron-left';
+	import EllipsisVertical from '@lucide/svelte/icons/ellipsis-vertical';
 	import Maximize from '@lucide/svelte/icons/maximize-2';
-	import X from '@lucide/svelte/icons/x';
+	import PanelLeft from '@lucide/svelte/icons/panel-left';
+	import Minimize from '@lucide/svelte/icons/minimize-2';
+	import Monitor from '@lucide/svelte/icons/monitor';
 	import Phone from '@lucide/svelte/icons/phone';
+	import Settings from '@lucide/svelte/icons/settings-2';
+	import X from '@lucide/svelte/icons/x';
 	import Plus from '@lucide/svelte/icons/plus';
 	import { crm } from '../crm/crm.svelte';
+	import { plainOf } from '../crm/asking';
 	import { clock } from '../crm/gist';
 	import { moment } from '../crm/said';
 	import { call } from '../ui/call.svelte';
-	import Browser from '../ui/Browser.svelte';
+	import { heart } from '../shell/heart.svelte';
+	import { pending } from '../crm/pending.svelte';
+	import type { Bot } from '../crm/types';
+	import BotPc from '../ui/BotPc.svelte';
+	import HomeChat from '../ui/HomeChat.svelte';
+	import Options from '../ui/Options.svelte';
 	import Face from '../ui/Face.svelte';
 	import Faces from '../ui/Faces.svelte';
 	import InkRim from '../ui/InkRim.svelte';
@@ -31,24 +42,51 @@
 	const con = $derived(page.url.searchParams.get('con'));
 	const chosen = $derived(crm.rooms.find((one) => one.id === con));
 	const open = $derived(chosen ?? (both && con === null ? crm.rooms[0] : undefined));
-	/** El bot cuyo navegador se ve al lado del chat: uno de los que están en él. Donde no caben los dos, solo el navegador. */
-	const seen = $derived(crm.data.bots.find((one) => one.id === page.url.searchParams.get('ver') && open?.bots.includes(one.id)));
+	const beside = $derived(width >= 760);
+	const phone = $derived(shell.phone.current);
+	const asked = $derived(page.url.searchParams.get('ver'));
+	/** El bot con el que se habla, si no es un grupo. Su conversación es la de botzcore. */
+	const alone = $derived(open && !open.name ? crm.bot(open.id) : undefined);
+	/** Lo que Plus guarda aparte con él: lo de sus tareas programadas, las llamadas y lo que se le comentó de un cliente. */
+	const aside = 'plus';
+	const chat = $derived(page.url.searchParams.get('chat') ?? '');
+	const home = $derived(!!alone && chat !== aside && heart.speaksHome);
+	/** El bot cuyo mini PC se ve al lado del chat. Con uno solo se ve mientras no se cierre; en un grupo, el que se elija. */
+	const seen = $derived(phone ? undefined : alone ? (beside && (asked ? asked !== 'no' : shell.watching) ? alone : asked === alone.id ? alone : undefined) : crm.data.bots.find((one) => one.id === asked && open?.bots.includes(one.id)));
+	/** En el teléfono, encima del chat; y si se pide, entero. */
+	const above = $derived(phone && alone && asked && asked !== 'no' ? alone : undefined);
+	const whole = $derived(!!above && asked === 'entero');
 	/** Mientras se va, lo de antes: a lo que se desliza hacia fuera aún le preguntan por ello. */
 	let [wasOpen, wasSeen]: [typeof open, typeof seen] = [undefined, undefined];
 	const kept = $derived((wasOpen = open ?? wasOpen));
 	const screen = $derived((wasSeen = seen ?? wasSeen));
-	const beside = $derived(width >= 760);
 	/** El navegador se expande desde la derecha mientras la lista se va por la izquierda; donde no caben los dos, se desliza sobre el chat. */
 	const expand = (_: Element) => ({
 		...eased(420),
 		css: beside ? (t: number) => `width: calc(${t} * (100% - var(--chat)))` : (_: number, u: number) => `transform: translateX(${u * 100}%)`
 	});
-	const see = (id?: string) => goto(`/equipo?con=${open?.id}${id ? `&ver=${id}` : ''}`, { reset: false });
+	const to = (more: Record<string, string>) => `/equipo?${new URLSearchParams({ con: open?.id ?? '', ...(chat && { chat }), ...more })}`;
+	const see = (id?: string) => goto(to(id ? { ver: id } : {}), { reset: false });
+	/** Abre o cierra el mini PC, y se queda así para los demás bots. */
+	function watch(on: boolean) {
+		if (phone) return void goto(to(on ? { ver: 'si' } : {}), { reset: false });
+		shell.watching = on;
+		void goto(to(beside ? {} : on ? { ver: alone!.id } : {}), { reset: false });
+	}
+	const watched = $derived(!!seen || !!above);
 
 	// Alguno pudo quedarse esperando una respuesta desde la última vez: se ve ya en la lista.
 	$effect(() => untrack(() => crm.rooms.filter((one) => one.said.length).slice(0, 12).forEach((one) => crm.wake(one.id))));
 
 	let editing = $state(false);
+	/** Lo último de su Home, que es lo que se abre al tocarlo. */
+	const lately = (bot: string) => {
+		const talk = heart.chat(bot);
+		if (talk?.replying !== undefined) return 'Trabajando…';
+		const last = talk?.spoken.at(-1);
+		return last && `${last.by === 'person' && last.who !== 'botzcore:desktop' ? 'Tú: ' : ''}${plainOf(last.text).replace(/\s+/g, ' ').slice(0, 140)}`;
+	};
+	const busy = (bot: string) => heart.chat(bot)?.replying !== undefined;
 
 	let view = $state<'chats' | 'llamadas'>('chats');
 	const calls = $derived(crm.rooms.flatMap((room) => room.said.filter((one) => one.call).map((one) => ({ room, one }))).sort((a, b) => b.one.at - a.one.at).slice(0, 30));
@@ -57,6 +95,26 @@
 		void call.start(id);
 	}
 </script>
+
+{#snippet top()}
+	{@const bot = alone as Bot}
+	{@const room = kept!}
+	<header class="whose">
+		{#if phone || !both}<a class="tool" href={at(phone ? '/equipo' : '/equipo?con=')} aria-label="Volver al equipo" onclick={(event) => shell.back(event)}><ChevronLeft size={phone ? 24 : 18} strokeWidth={1.75} /></a>{/if}
+		<a class="person" href={at(`/bots?bot=${bot.id}`)} title="Ajustes de {bot.name}">
+			<Face who={bot.id} size={phone ? 36 : 40} live />
+			<span><strong class="cut">{bot.name}</strong>{#if busy(bot.id)}<span class="quiet" role="status">Trabajando…</span>{/if}</span>
+		</a>
+		<div class="tools">
+			<button type="button" class={['tool', { watching: call.room === bot.id }]} aria-label="Llamar a {bot.name}" title="Llamar" onclick={() => void call.start(bot.id)}><Phone size={17} strokeWidth={1.75} /></button>
+			<button type="button" class={['tool', { watching: watched }]} aria-pressed={watched} aria-label={watched ? 'Cerrar su mini PC' : 'Ver su mini PC'} title={watched ? 'Cerrar su mini PC' : 'Ver su mini PC'} onclick={() => watch(!watched)}><Monitor size={17} strokeWidth={1.75} /></button>
+			<Options label="Opciones de {bot.name}" groups={[[{ value: 'ajustes', label: `Ajustes de ${bot.name}`, icon: Settings }]]} onact={() => void goto(`/bots?bot=${bot.id}`)}>{#snippet trigger()}<EllipsisVertical size={17} strokeWidth={1.75} />{/snippet}</Options>
+		</div>
+	</header>
+{/snippet}
+{#snippet strip()}
+	<div class="strip"><BotPc bot={above!} small>{#snippet after()}<button type="button" class="tool" aria-label="Verlo entero" onclick={() => void goto(to({ ver: 'entero' }), { reset: false })}><Maximize size={18} strokeWidth={1.75} /></button><button type="button" class="tool" aria-label="Cerrar" onclick={() => watch(false)}><X size={18} strokeWidth={1.75} /></button>{/snippet}</BotPc></div>
+{/snippet}
 
 <div class="inbox" bind:clientWidth={width}>
 	{#if !crm.data.bots.length}
@@ -104,8 +162,8 @@
 								<span class="what">
 									<span class="top"><span class="name cut">{titleOf(room)}</span>{#if last}<time datetime={new Date(last.at).toISOString()}>{ago(last.at, Date.now()).replace('hace ', '')}</time>{/if}</span>
 									<span class="under">
-										<span class="last cut">{now ? `${crm.nameOf(now.bot)}: ${now.words}${now.mood === 'waiting' ? '' : '…'}` : last ? `${room.name || last.by === 'yo' ? `${crm.nameOf(last.by)}: ` : ''}${lineOf(last)}` : crm.bot(room.id)?.does || 'Sin mensajes'}</span>
-										{#if room.unread}<span class="many figures" title="Sin leer">{room.unread}</span>{/if}
+										<span class="last cut">{now ? `${crm.nameOf(now.bot)}: ${now.words}${now.mood === 'waiting' ? '' : '…'}` : !room.name && lately(room.id) ? lately(room.id) : last ? `${room.name || last.by === 'yo' ? `${crm.nameOf(last.by)}: ` : ''}${lineOf(last)}` : crm.bot(room.id)?.does || 'Sin mensajes'}</span>
+										{#if !room.name && pending.of(room.id)}<span class="many figures" title="Espera tu respuesta">{pending.of(room.id)}</span>{:else if room.unread}<span class="many figures" title="Sin leer">{room.unread}</span>{/if}
 									</span>
 								</span>
 							</a>
@@ -115,22 +173,34 @@
 				</ul>
 				{/if}
 			</div>
+			{#if seen && beside}
+				<nav class="rail" aria-label="Tus bots">
+					<button type="button" class="tool" aria-label="Ver la lista" title="Ver la lista" onclick={() => watch(false)}><PanelLeft size={18} strokeWidth={1.75} /></button>
+					{#each crm.rooms as room (room.id)}
+						<a href={at(`/equipo?con=${room.id}`)} class={{ current: open?.id === room.id, busy: !room.name && busy(room.id) }} aria-current={open?.id === room.id ? 'true' : undefined} title={titleOf(room)} aria-label={titleOf(room)}>
+							<Faces {room} size={34} />
+							{#if !room.name && pending.of(room.id)}<span class="many figures">{pending.of(room.id)}</span>{/if}
+						</a>
+					{/each}
+				</nav>
+			{/if}
 			{#if open}
-				<div class={['open', { narrow: seen && beside }]} inert={!!seen && !beside} transition:slide={shell.phone.current}>{#key kept!.id}<RoomView room={kept!} watching={!!seen} onedit={() => (editing = true)} />{/key}</div>
+				<div class={['open', { narrow: seen && beside }]} inert={!!seen && !beside} transition:slide={phone}>
+					{#key `${kept!.id} ${home}`}
+						{#if home && alone}<HomeChat bot={alone} session={chat || alone.id} head={top} pc={above ? strip : undefined} extra={kept!.said.length ? { id: aside, title: 'Vendebot Plus' } : undefined} />
+						{:else}<RoomView room={kept!} watching={watched} onedit={() => (editing = true)} />{/if}
+					{/key}
+				</div>
+				{#if above && whole}<div class="whole-pc"><BotPc bot={above}>{#snippet after()}<button type="button" class="tool" aria-label="Volver al chat" onclick={() => void goto(to({ ver: 'si' }), { reset: false })}><Minimize size={18} strokeWidth={1.75} /></button>{/snippet}</BotPc></div>{/if}
 				{#if seen}
 					<div class={['seen', { over: !beside }]} transition:expand><div class="whole">
-						<Browser bot={screen!} tabs>
-							{#snippet head()}
-								{#if !beside}<Button size="small" icon={ChevronLeft} label="Chat" onclick={() => see()} />{/if}
-								<Face who={screen!.id} size={28} live />
-								{#if kept!.bots.length > 1}
-									<Select value={screen!.id} options={crm.data.bots.filter((one) => kept!.bots.includes(one.id)).map((one) => ({ value: one.id, label: `Lo que ve ${one.name}` }))} label="De qué bot" onchange={see} />
-								{:else}<h2 class="part-title cut">Lo que ve {screen!.name}</h2>{/if}
-								<span class="gap"></span>
-								<a class="tool" href={at(`/bots/navegador?bot=${screen!.id}&en=${crm.screenOf(screen!.id)?.channel ?? ''}`)} aria-label="Abrirlo entero, con sus ajustes" title="Abrirlo entero, con sus ajustes"><Maximize size={16} strokeWidth={1.75} /></a>
-								{#if beside}<ToolButton label="Cerrar" icon={X} onclick={() => see()} />{/if}
+						<BotPc bot={screen!}>
+							{#snippet before()}
+								{#if !beside}<Button size="small" icon={ChevronLeft} label="Chat" onclick={() => (alone ? watch(false) : see())} />{/if}
+								{#if kept!.bots.length > 1}<Select value={screen!.id} options={crm.data.bots.filter((one) => kept!.bots.includes(one.id)).map((one) => ({ value: one.id, label: one.name }))} label="De qué bot" onchange={see} />{/if}
 							{/snippet}
-						</Browser>
+							{#snippet after()}{#if beside}<ToolButton label="Cerrar" icon={X} onclick={() => (alone ? watch(false) : see())} />{/if}{/snippet}
+						</BotPc>
 					</div></div>
 				{/if}
 			{:else if both}
@@ -173,11 +243,126 @@
 	}
 	/* El chat, estrecho a la izquierda, y el navegador con todo lo demás. */
 	.window {
-		--chat: clamp(20rem, 34%, 27rem);
+		--rail: 4.25rem;
+		--chat: calc(clamp(20rem, 36%, 30rem) + var(--rail));
 		position: relative;
 	}
 	:global(.inbox) .open.narrow {
 		container-type: inline-size;
+	}
+	/* Las caras de los bots, a mano para pasar de uno a otro sin soltar la pantalla. */
+	.rail {
+		display: flex;
+		flex: none;
+		flex-direction: column;
+		align-items: center;
+		gap: 0.375rem;
+		width: var(--rail);
+		padding-block: 0.75rem;
+		border-right: 1px solid var(--color-line);
+		overflow-y: auto;
+		scrollbar-width: none;
+
+		& > :global(.tool) {
+			flex: none;
+			margin-bottom: 0.25rem;
+		}
+		& a {
+			position: relative;
+			display: grid;
+			flex: none;
+			place-items: center;
+			width: 3rem;
+			height: 3rem;
+			border-radius: 0.875rem;
+
+			&:hover {
+				background-color: color-mix(in oklab, var(--color-ink) 5%, transparent);
+			}
+			&.current {
+				background-color: color-mix(in oklab, var(--accent) 20%, transparent);
+			}
+			&:focus-visible {
+				outline: 2px solid var(--color-ink);
+			}
+		}
+		& .many {
+			position: absolute;
+			top: 0;
+			right: 0;
+			min-width: 1.125rem;
+			padding-inline: 0.25rem;
+			border-radius: 999px;
+			background-color: var(--accent);
+			color: light-dark(#fff, var(--color-page));
+			font-size: 0.6875rem;
+			font-weight: 600;
+			line-height: 1.125rem;
+			text-align: center;
+		}
+	}
+	/* Quién es, arriba de su conversación. */
+	.whose {
+		display: flex;
+		flex: none;
+		align-items: center;
+		gap: 0.375rem;
+		height: 3.75rem;
+		padding-inline: 1rem 0.625rem;
+
+		& .person {
+			display: flex;
+			flex: 1;
+			align-items: center;
+			gap: 0.75rem;
+			min-width: 0;
+			border-radius: var(--round-md);
+
+			& > span:last-child {
+				display: grid;
+				min-width: 0;
+				line-height: 1.25rem;
+			}
+			& strong {
+				font-size: 0.9375rem;
+				font-weight: 600;
+			}
+			& .quiet {
+				font-size: 0.8125rem;
+			}
+		}
+		& .tools {
+			display: flex;
+			flex: none;
+			align-items: center;
+		}
+	}
+	@media (width < 48rem) {
+		.whose {
+			height: calc(env(safe-area-inset-top) + 3.75rem);
+			padding: env(safe-area-inset-top) 0.5rem 0;
+
+			& .person {
+				gap: 0.625rem;
+			}
+			& :global(.tool) {
+				width: 2.75rem;
+				height: 2.75rem;
+			}
+		}
+	}
+	/* En el teléfono, su mini PC encima del chat, y entero si se pide. */
+	.strip {
+		flex: none;
+		height: calc(min(100vw, 48rem) * 0.684 + 2.75rem);
+		border-block: 1px solid var(--color-line);
+	}
+	.whole-pc {
+		position: absolute;
+		inset: 0;
+		z-index: 6;
+		padding-top: env(safe-area-inset-top);
+		background-color: var(--color-page);
 	}
 	/* La lista se va entera por la izquierda, sin encogerse, y a la vez que llega el navegador. */
 	:global(.inbox) .list {
@@ -206,7 +391,7 @@
 		}
 	}
 	.whole {
-		width: calc(100cqi - clamp(20rem, 34cqi, 27rem));
+		width: calc(100cqi - clamp(20rem, 36cqi, 30rem) - 4.25rem);
 		height: 100%;
 		border-left: 1px solid var(--color-line);
 
@@ -219,8 +404,5 @@
 		:global(.inbox) .list {
 			transition: none;
 		}
-	}
-	.gap {
-		flex: 1;
 	}
 </style>

@@ -15,7 +15,7 @@
 	// La nota de voz, como en WhatsApp: con el campo vacío, el botón de enviar es un micrófono. Con el dedo se graba mientras se
 	// mantiene; al soltar se envía, hacia la izquierda se cancela y hacia arriba se bloquea, para seguir sin tener el dedo puesto. Con el
 	// ratón o el teclado, que no se mantienen con comodidad, se empieza ya bloqueada.
-	let { empty, hearer, onnote }: { /** Si no hay nada escrito ni adjunto. */ empty: boolean; hearer: Hearer; onnote: (media: Media) => void } = $props();
+	let { empty, hearer, onnote, onfile }: { /** Para quien la quiere tal cual, sin guardarla aquí. */ onfile?: (file: File) => void; /** Si no hay nada escrito ni adjunto. */ empty: boolean; hearer: Hearer; onnote?: (media: Media) => void } = $props();
 
 	const far = { cancel: 110, lock: 72 };
 	const note = new Note();
@@ -54,9 +54,10 @@
 		try {
 			const file = await taken;
 			if (!file) return shell.tell('No se grabó nada');
+			if (onfile) return onfile(file);
 			// Lo que no se sepa leer aquí se envía igual: solo se queda sin sus barras.
 			const drawn = await heard(file).catch(() => ({ seconds, waves: Array.from({ length: 40 }, () => 0.3) }));
-			onnote({ kind: 'audio', src: await keep(file), ...drawn });
+			onnote?.({ kind: 'audio', src: await keep(file), ...drawn });
 		} finally {
 			saving = false;
 		}

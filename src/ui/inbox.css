@@ -32,7 +32,7 @@
 			box-shadow: none;
 		}
 	}
-	.list {
+	:where(.window) > .list {
 		display: flex;
 		flex: none;
 		flex-direction: column;
@@ -223,7 +223,7 @@
 		}
 	}
 	@container (width < 44rem) {
-		.list {
+		:where(.window) > .list {
 			width: 100%;
 			border-right: 0;
 		}

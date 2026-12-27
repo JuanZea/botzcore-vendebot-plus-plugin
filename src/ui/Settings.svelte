@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { Tabs } from '@ark-ui/svelte';
-	import { AccountView, Button, Segments, SettingsDialog } from '@botzcore/ui';
+	import { AccountView, Button, Segments, SettingsDialog, ToggleRow } from '@botzcore/ui';
 	import { theme } from '@botzcore/ui/look';
 	import Check from '@lucide/svelte/icons/check';
 	import Download from '@lucide/svelte/icons/download';
@@ -120,10 +120,13 @@
 					<p class="quiet">Lo de {places.here.name} se guarda en tu motor de botzcore: lo ves igual en todos tus equipos. Las fotos y los audios de los chats se quedan en el equipo desde el que los enviaste.</p>
 				</div>
 				<div class="part">
+					<ToggleRow name="Chats con tus clientes" bind:checked={() => crm.chatting, (on) => (crm.data.chats = on)} aside={crm.chatting ? 'Plus lee y contesta los chats de las cuentas que conectes.' : 'Apagado: Plus no lee ni envía mensajes de clientes. Los que ya tenías se conservan.'} />
+				</div>
+				{#if crm.chatting}<div class="part">
 					<p class="label">Cada cuánto se leen los canales</p>
 					<div class="pace"><Select bind:value={() => String(crm.data.pace ?? 5), (to) => (crm.data.pace = Number(to))} options={paces.map((one) => ({ value: String(one), label: one === 60 ? 'Cada hora' : `Cada ${one} minutos` }))} label="Cada cuánto se leen los canales" /></div>
 					<p class="quiet">Cada lectura es trabajo de un bot y gasta de tu plan de IA. {work.here ? 'Tus bots trabajan mientras esta pestaña esté abierta.' : 'Tus bots están trabajando con el CRM abierto en otra pestaña o equipo.'}</p>
-				</div>
+				</div>{/if}
 				<div class="part">
 					<p class="label">Una copia</p>
 					<p class="quiet">Un archivo con tus contactos, chats, ventas y pedidos.</p>

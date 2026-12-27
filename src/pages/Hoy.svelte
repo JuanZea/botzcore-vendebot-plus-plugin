@@ -1,12 +1,11 @@
 <script lang="ts">
 	import { at } from '../shell/route.svelte';
 	import { ago } from '@botzcore/ui';
-	import { eased } from '@botzcore/ui/look';
-	import { fade, slide } from 'svelte/transition';
-	import { crm } from '../crm/crm.svelte';
+		import { crm } from '../crm/crm.svelte';
+	import { pending } from '../crm/pending.svelte';
 	import { brief, daysTo, due, hour, moment, plural, today, firstOf } from '../crm/said';
 	import { soldNow } from '../crm/results';
-	import { isOpen, outletOf, placeOf, stageName, totalOf, type Proposal as Asked } from '../crm/types';
+	import { isOpen, outletOf, placeOf } from '../crm/types';
 	import Agenda from '../ui/Agenda.svelte';
 	import ChannelMark from '../ui/ChannelMark.svelte';
 	import Empty from '../ui/Empty.svelte';
@@ -14,8 +13,9 @@
 	import Gist from '../ui/Gist.svelte';
 	import Face from '../ui/Face.svelte';
 	import Panel from '../ui/Panel.svelte';
-	import Proposal from '../ui/Proposal.svelte';
 	import '../ui/rows.css';
+	import Kanban from '@lucide/svelte/icons/square-kanban';
+	import TrendingUp from '@lucide/svelte/icons/trending-up';
 	import { shell } from '../ui/shell.svelte';
 	import Stack from '../ui/Stack.svelte';
 
@@ -26,15 +26,13 @@
 	const wide = $derived(width >= 832);
 	/** Cuántas caben en un recuadro sin que se haga más largo que los de su lado. */
 	const fits = 4;
-	/** Primero, lo de los clientes a los que menos paciencia les queda. */
 	const levelOf = (contact?: string) => crm.moodOf(contact)?.level ?? 0;
-	const waiting = $derived([...crm.data.proposals].sort((a, b) => levelOf(crm.aboutOf(b)?.id) - levelOf(crm.aboutOf(a)?.id) || b.at - a.at));
-	let picked = $state<string>();
-	/** La que está abierta: la que se eligió, o la primera. Al decidir una, se abre la siguiente. */
-	const shown = $derived((waiting.find((one) => one.id === picked) ?? waiting[0])?.id);
+	/** Lo que esperan los bots. Las tareas propias ya están aquí debajo. */
+	const asks = $derived(pending.items.filter((one) => one.kind !== 'tarea' && !one.offer));
+	const askers = $derived([...new Set(asks.flatMap((one) => one.bot ?? []))].slice(0, 3));
 
 	/** A quién hay que contestar. Los que tienen un mensaje por aprobar ya están entre lo que se decide. */
-	const talks = $derived(crm.talks.filter((one) => crm.waits(one) && !crm.draftFor(one.contact)).sort((a, b) => levelOf(b.contact) - levelOf(a.contact)));
+	const talks = $derived(!crm.chatting ? [] : crm.talks.filter((one) => crm.waits(one) && !crm.draftFor(one.contact)).sort((a, b) => levelOf(b.contact) - levelOf(a.contact)));
 	const open = $derived(crm.data.deals.filter(isOpen));
 	const sold = $derived(soldNow(crm.data));
 	const soon = $derived(crm.soon);
@@ -52,64 +50,49 @@
 		].sort((a, b) => a.at - b.at)
 	);
 	const lately = $derived(crm.lately(4));
-
-	const title = $derived(
-		soon.length ? `Tienes ${plural(soon.length, 'tarea', 'tareas')} para hoy`
-		: waiting.length ? `${plural(waiting.length, 'cosa espera', 'cosas esperan')} tu visto bueno`
-		: talks.length ? `${plural(talks.length, 'cliente te espera', 'clientes te esperan')}`
-		: 'Todo al día'
-	);
-	const whatOf = (one: Asked) => (one.does === 'consulta' ? `Preguntar en ${crm.contact(one.group)?.name ?? 'un grupo'}` : one.does === 'mensaje' ? `Mensaje para ${firstOf(crm.aboutOf(one)?.name ?? 'un cliente')}` : one.does === 'mover' ? `Pasar a ${stageName(one.to)}` : one.does === 'pedido' ? `${crm.sayOf(one).fresh}${totalOf(one.items) ? ` por ${brief(totalOf(one.items))}` : ''}` : one.does === 'catalogo' ? `Cambiar ${crm.product(one.product)?.name ?? crm.trade.catalog.title.toLowerCase()}` : one.does === 'negocio' ? `Cambiar «${crm.data.business?.facts.find((fact) => fact.id === one.fact)?.title ?? 'la información'}»` : one.does === 'publicar' ? `Publicar en ${outletOf(one.post.outlet).label}` : one.does === 'anuncios' ? `${one.change.on === false ? 'Pausar' : one.change.on ? 'Encender' : 'Cambiar el gasto de'} un anuncio` : one.does === 'tomar' ? `Llevar el chat con ${crm.aboutOf(one)?.name ?? 'un cliente'}` : one.task);
-	const whose = (one: Asked) => (one.does === 'consulta' ? (crm.aboutOf(one) ? `por ${firstOf(crm.aboutOf(one)!.name)}` : 'para el negocio') : one.does === 'catalogo' ? `en ${crm.trade.catalog.title.toLowerCase()}` : one.does === 'negocio' ? 'en la información' : one.does === 'publicar' ? moment(one.post.at).toLowerCase() : one.does === 'anuncios' ? `en ${crm.ad(one.ad)?.site ?? 'tus cuentas'}` : `para ${placeOf(crm.aboutOf(one))}`);
 </script>
 
-{#snippet feeling(contact?: string)}
-	{@const mood = crm.moodOf(contact)}
-	{#if mood}<span class="feeling"><span class="quiet figures">{mood.level} %</span><Face who="cliente" of={contact} name={crm.contact(contact)?.name ?? ''} size={30} {mood} /></span>{/if}
+{#snippet theirs()}
+	{#if doing.length}<Panel name="Lo hacen tus bots" many={doing.length} none="Tus bots no tienen nada programado para hoy." more={{ href: '/bots/programadas', label: 'Programar' }}>
+		<ul class="rows">
+			{#each doing.slice(0, fits) as one (one.id)}
+				<li>
+					<a href={at(one.href)}>
+						<Face who={one.who} size={28} />
+						<span class="task">{one.text}</span>
+						<time class="quiet figures" datetime={new Date(one.at).toISOString()}>{hour(one.at)}</time>
+					</a>
+				</li>
+			{/each}
+		</ul>
+	</Panel>{/if}
+	{#if lately.length}<Panel name="Lo último" many={lately.length} silent none="Aquí verás lo que vaya pasando.">
+		<div class="lately"><Events events={lately} named /></div>
+	</Panel>{/if}
 {/snippet}
 
-{#if !crm.data.deals.length && !crm.orders.length && !crm.talks.length && !crm.data.tasks.length}<Empty />{:else}
+{#if !asks.length && !crm.data.deals.length && !crm.orders.length && !crm.talks.length && !crm.data.tasks.length}<Empty />{:else}
 <div class="scroll" bind:clientWidth={width}>
 	<div class="column">
 		<header class="top">
-			<h1 class="page-title">{title}</h1>
-			<p class="quiet">{today()}. {#if open.length}{plural(open.length, 'venta abierta', 'ventas abiertas')} por <span class="figures">{brief(open.reduce((sum, one) => sum + one.amount, 0))}</span>.{:else if deliver.length}{plural(deliver.length, crm.trade.order.one, crm.trade.order.many)} para hoy.{/if}{#if sold}{' '}<a class="lead-to" href={at(`/resultados`)}>Este mes has vendido <span class="figures">{brief(sold)}</span></a>.{/if}</p>
+			<div><h1 class="page-title">Hoy</h1><p class="quiet">{today()}</p></div>
+			{#if sold}<a class="sum" href={at('/resultados')} title="Vendido este mes"><TrendingUp size={17} strokeWidth={2} /><span class="figures">{brief(sold)}</span></a>{/if}
+			{#if open.length}<a class="sum" href={at('/embudo')} title={plural(open.length, 'venta abierta', 'ventas abiertas')}><Kanban size={17} strokeWidth={2} /><span class="figures">{brief(open.reduce((sum, one) => sum + one.amount, 0))}</span></a>{/if}
 		</header>
+
+		{#if asks.length}
+			<a class="asks sheet" href={at(`/pendientes`)}>
+				<span class="faces">{#each askers as id (id)}<Face who={id} size={36} />{/each}</span>
+				<strong class="what">{plural(asks.length, 'pendiente', 'pendientes')}</strong>
+				<span class="solve">Resolver</span>
+			</a>
+		{/if}
 
 		<Agenda />
 
-		{#if waiting.length}
-			<h2 class="part-title apart">Esperan tu visto bueno <span class="quiet figures">{waiting.length}</span></h2>
-			<section class={['decide', { wide: wide && waiting.length > 1 }]} aria-label="Esperan tu visto bueno">
-				<ul class={['waiting', { sheet: wide && waiting.length > 1 }]}>
-					{#each waiting as proposal (proposal.id)}
-						{@const on = proposal.id === shown}
-						<li out:slide={eased(260)}>
-							{#if on && !(wide && waiting.length > 1)}
-								<div in:slide={eased(260)}><Proposal {proposal} /></div>
-							{:else}
-								<button type="button" class={['folded', { on, sheet: !wide }]} aria-pressed={wide ? on : undefined} aria-expanded={wide ? undefined : false} onclick={() => (picked = proposal.id)}>
-									<Face who={proposal.bot} size={34} />
-									<span class="what">
-										<strong class="cut">{whatOf(proposal)}</strong>
-										<span class="quiet cut">{crm.nameOf(proposal.bot)}, {whose(proposal)}</span>
-									</span>
-									{@render feeling(crm.aboutOf(proposal)?.id)}
-									<time class="quiet" datetime={new Date(proposal.at).toISOString()}>{ago(proposal.at, Date.now()).replace('hace ', '')}</time>
-								</button>
-							{/if}
-						</li>
-					{/each}
-				</ul>
-				{#if wide && waiting.length > 1}
-					{@const now = waiting.find((one) => one.id === shown)}
-					{#if now}{#key now.id}<div class="chosen" in:fade={{ duration: 180 }}><Proposal proposal={now} whole /></div>{/key}{/if}
-				{/if}
-			</section>
-		{/if}
-
+		<!-- Solo lo que tiene algo: un recuadro para decir que no hay nada también se lee. -->
 		<div class="halves">
-			<Panel name="Contesta tú" many={talks.length} none="Nadie espera tu respuesta." more={{ href: '/conversaciones', label: 'Ver chats' }}>
+			{#if talks.length}<Panel name="Contesta tú" many={talks.length} none="Nadie espera tu respuesta." more={{ href: '/conversaciones', label: 'Ver chats' }}>
 				<ul class="rows">
 					{#each talks.slice(0, fits) as talk (talk.contact)}
 						{@const who = crm.contact(talk.contact)}
@@ -125,8 +108,8 @@
 						{/if}
 					{/each}
 				</ul>
-			</Panel>
-			<Panel name={crm.trade.order.today} many={deliver.length} none={undated ? `${crm.trade.order.todayNone} Tienes ${plural(undated, crm.trade.order.one, crm.trade.order.many)} sin fecha.` : crm.trade.order.todayNone} more={{ href: '/pedidos', label: `Ver ${crm.trade.order.many}` }}>
+			</Panel>{/if}
+			{#if deliver.length || undated}<Panel name={crm.trade.order.today} many={deliver.length} none={undated ? `${crm.trade.order.todayNone} Tienes ${plural(undated, crm.trade.order.one, crm.trade.order.many)} sin fecha.` : crm.trade.order.todayNone} more={{ href: '/pedidos', label: `Ver ${crm.trade.order.many}` }}>
 				<ul class="rows">
 					{#each deliver.slice(0, fits) as one (one.id)}
 						<li>
@@ -138,40 +121,16 @@
 						</li>
 					{/each}
 				</ul>
-			</Panel>
-		</div>
-
-		<div class="halves">
-			<Panel name="Hoy lo hacen tus bots" many={doing.length} none="Tus bots no tienen nada programado para hoy." more={{ href: '/bots/programadas', label: 'Programar' }}>
-				<ul class="rows">
-					{#each doing.slice(0, fits) as one (one.id)}
-						<li>
-							<a href={at(one.href)}>
-								<Face who={one.who} size={28} />
-								<span class="task">{one.text}</span>
-								<time class="quiet figures" datetime={new Date(one.at).toISOString()}>{hour(one.at)}</time>
-							</a>
-						</li>
-					{/each}
-				</ul>
-			</Panel>
-			<Panel name="Lo último" many={lately.length} silent none="Aquí verás lo que vaya pasando.">
-				<div class="lately"><Events events={lately} named /></div>
-			</Panel>
+			</Panel>{/if}
+			{@render theirs()}
 		</div>
 	</div>
 </div>
 {/if}
 
 <style>
-	.feeling {
-		display: flex;
-		flex: none;
-		align-items: center;
-		gap: 0.5rem;
-		font-size: 0.75rem;
-	}
 	.scroll {
+		container: hoy / inline-size;
 		height: 100%;
 		overflow-y: auto;
 		overscroll-behavior: contain;
@@ -184,61 +143,74 @@
 		padding: 1.5rem 1.5rem 4rem;
 	}
 	.top {
-		margin-bottom: 0.5rem;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.5rem;
+		margin-bottom: 0.25rem;
+
+		& > div {
+			flex: 1;
+		}
 
 		& p {
 			margin-top: 0.25rem;
 		}
 	}
-	.waiting:not(.sheet) {
-		display: grid;
-		gap: 0.625rem;
-	}
-	/* Las dos mitades miden lo mismo, haya las que haya y se elija la que se elija. */
-	.decide.wide {
-		display: grid;
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-		gap: 1rem;
-		height: 23.5rem;
+	.halves {
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
 
-		& .waiting {
-			min-height: 0;
-			padding: 0.375rem;
-			overflow-y: auto;
-			overscroll-behavior: contain;
-			scrollbar-width: none;
-		}
-		& .chosen {
-			min-height: 0;
+		&:empty {
+			display: none;
 		}
 	}
-	.apart {
-		margin: 0.75rem 0 -0.375rem;
-	}
-	.folded {
+	.sum {
 		display: flex;
 		align-items: center;
-		gap: 0.75rem;
-		width: 100%;
-		min-height: 3.5rem;
-		padding: 0.5rem 0.75rem;
-		border-radius: var(--round-md);
-		text-align: left;
-		cursor: pointer;
-		transition: background-color 180ms var(--ease-fluid);
+		gap: 0.4375rem;
+		height: 2.25rem;
+		padding-inline: 0.875rem;
+		border-radius: 999px;
+		background-color: color-mix(in oklab, var(--color-ink) 6%, transparent);
+		font-size: 0.9375rem;
+		font-weight: 600;
 
-		&:hover {
-			background-color: color-mix(in oklab, var(--color-ink) 4%, transparent);
+		&:focus-visible {
+			outline: 2px solid var(--color-ink);
+			outline-offset: 2px;
 		}
-		&.on {
-			background-color: color-mix(in oklab, var(--color-ink) 8%, transparent);
+	}
+	.asks {
+		display: flex;
+		align-items: center;
+		gap: 0.875rem;
+		padding: 0.875rem 1rem;
+		background: linear-gradient(color-mix(in oklab, var(--accent) 14%, transparent), color-mix(in oklab, var(--accent) 14%, transparent)), var(--surface, var(--color-card));
+		cursor: pointer;
+
+		& .faces {
+			display: flex;
+			flex: none;
+
+			& > :global(* + *) {
+				margin-left: -0.625rem;
+			}
 		}
-		&.sheet {
-			border-radius: var(--radius);
+		& strong {
+			font-size: 1rem;
+		}
+		& .solve {
+			flex: none;
+			padding: 0.4375rem 1rem;
+			border-radius: 999px;
+			background-color: var(--accent);
+			color: light-dark(#fff, var(--color-page));
+			font-size: 0.875rem;
+			font-weight: 600;
 		}
 		&:focus-visible {
 			outline: 2px solid var(--color-ink);
-			outline-offset: -2px;
+			outline-offset: 2px;
 		}
 	}
 	.what {
@@ -264,12 +236,6 @@
 		}
 		strong {
 			font-size: 1rem;
-		}
-		.folded {
-			min-height: 4rem;
-		}
-		.folded .feeling .figures {
-			display: none;
 		}
 	}
 </style>

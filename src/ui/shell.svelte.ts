@@ -46,6 +46,16 @@ class Shell {
 		localStorage.setItem(kept, open ? 'abierto' : 'cerrado');
 	}
 
+	#watching = $state(localStorage.getItem('vendebot-plus:pc') !== 'cerrado');
+	/** Si al hablar con un bot se ve al lado su mini PC. */
+	get watching() {
+		return this.#watching;
+	}
+	set watching(on: boolean) {
+		this.#watching = on;
+		localStorage.setItem('vendebot-plus:pc', on ? 'abierto' : 'cerrado');
+	}
+
 	searching = $state(false);
 	/** La configuración: la sección en que está abierta. */
 	settings = $state<'cuenta' | 'aspecto' | 'datos' | 'app'>();

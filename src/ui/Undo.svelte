@@ -6,6 +6,8 @@
 	import { page } from '$app/state';
 	import { shell } from './shell.svelte';
 	import { crm } from '../crm/crm.svelte';
+	import { grace, pending } from '../crm/pending.svelte';
+	import Face from './Face.svelte';
 
 	// Lo último que se hizo, un momento, con cómo deshacerlo. No se va mientras se apunta o se llega a ello.
 	let held = $state(false);
@@ -17,10 +19,17 @@
 </script>
 
 <div class={['place', { above: ['/conversaciones', '/equipo'].includes(page.url.pathname) }]} role="status">
-	{#if shell.told && !crm.last}
+	{#if pending.going}
+		{#key pending.going}
+			<div class="floating undo going" style:--grace="{grace}ms" in:fly={{ y: 12, ...eased(220) }}>
+				{#if pending.going.pend.bot}<Face who={pending.going.pend.bot} size={24} />{/if}<span class="cut">{pending.going.said}</span>
+				<Button size="small" label="Deshacer" onclick={() => pending.undo()} />
+			</div>
+		{/key}
+	{:else if shell.told && !crm.last}
 		<div class={['floating undo', { only: !shell.telling }]} transition:fly={{ y: 12, ...eased(220) }}><span>{shell.told}</span>{#if shell.telling}<Button size="small" label={shell.telling.label} href={at(shell.telling.href)} onclick={() => (shell.told = '')} />{/if}</div>
 	{/if}
-	{#if crm.last}
+	{#if crm.last && !pending.going}
 		<!-- svelte-ignore a11y_no_static_element_interactions -->
 		<div class="floating undo" transition:fly={{ y: 12, ...eased(220) }} onpointerenter={() => (held = true)} onpointerleave={() => (held = false)} onfocusin={() => (held = true)} onfocusout={() => (held = false)}>
 			<span>{crm.last.said}</span>
@@ -30,6 +39,26 @@
 </div>
 
 <style>
+	/* Lo que queda para que el bot se entere. */
+	.going {
+		position: relative;
+		overflow: hidden;
+
+		&::after {
+			content: '';
+			position: absolute;
+			inset: auto 0 0;
+			height: 0.1875rem;
+			background-color: var(--accent);
+			transform-origin: left;
+			animation: spent var(--grace) linear forwards;
+		}
+	}
+	@keyframes spent {
+		to {
+			transform: scaleX(0);
+		}
+	}
 	.place {
 		position: fixed;
 		inset: auto 0 max(1rem, env(safe-area-inset-bottom));

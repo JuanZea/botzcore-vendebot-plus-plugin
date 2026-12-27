@@ -18,8 +18,8 @@
 		</Blank>
 	{:else}
 		<Blank title="{places.here.name} empieza aquí">
-			Añade lo que ofreces y {manned ? 'conecta un canal' : 'crea un bot'}. Después verás aquí tus tareas, {crm.trade.order.many} y chats de cada día.
-			{#snippet actions()}<Button look="primary" icon={Plus} label={crm.trade.catalog.fresh} onclick={() => (shell.product = '')} />{#if manned}<Button look="bordered" label="Conectar un canal" onclick={() => void goto('/bots/navegador')} />{:else}<Button look="bordered" label="Crear un bot" onclick={() => (shell.making = 'bot')} />{/if}{/snippet}
+			Añade lo que ofreces y {manned ? 'habla con tus bots' : 'crea un bot'}. Después verás aquí tus tareas, tus {crm.trade.order.many} y lo que te pregunten.
+			{#snippet actions()}<Button look="primary" icon={Plus} label={crm.trade.catalog.fresh} onclick={() => (shell.product = '')} />{#if manned}<Button look="bordered" label="Ver a tus bots" onclick={() => void goto('/equipo')} />{:else}<Button look="bordered" label="Crear un bot" onclick={() => (shell.making = 'bot')} />{/if}{/snippet}
 		</Blank>
 	{/if}
 </div>

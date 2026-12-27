@@ -2,7 +2,7 @@
 	import { Button } from '@botzcore/ui';
 	import Power from '@lucide/svelte/icons/power';
 	import { onDestroy, untrack } from 'svelte';
-	import { heart, type Channel } from '../shell/heart.svelte';
+	import { heart, type Channel, type Which } from '../shell/heart.svelte';
 	import type { Bot } from '../crm/types';
 	import { desktopClipboard } from './screen/desktopClipboard';
 	import { desktopInput } from './screen/desktopInput';
@@ -10,7 +10,7 @@
 
 	// La pantalla de un bot, en directo. Se mira, y cuando la persona la toma (`take`), lo que haga con el ratón y el teclado pasa a ella
 	// y el bot espera. Lo que se dicen es lo de botzcore (app/src/ui/chat/Desktop.svelte).
-	let { bot, working = false, control = $bindable('view') }: { bot: Bot; /** Si se le acaba de encargar algo que hace en ella: se está encendiendo sola. */ working?: boolean; control?: 'view' | 'pending' | 'mine' } = $props();
+	let { bot, which = 'browser', working = false, control = $bindable('view') }: { bot: Bot; /** Cuál de sus dos sitios, donde los tiene. */ which?: Which; /** Si se le acaba de encargar algo que hace en ella: se está encendiendo sola. */ working?: boolean; control?: 'view' | 'pending' | 'mine' } = $props();
 
 	type Screen = { width: number; height: number; online: boolean; busy: boolean; manual: boolean; paused: boolean; native?: boolean; keys?: boolean; fine?: boolean; clipboard?: boolean; tab?: string; url?: string; copied?: string; escape?: boolean };
 	/** Cómo de grande se dibuja lo que abre: el de un computador, que es para el que están hechas estas páginas. */
@@ -30,7 +30,7 @@
 		const id = bot.id;
 		if (open) power = 'opening';
 		trouble = '';
-		const got = await heart.power(id, open);
+		const got = await heart.power(id, open, which);
 		if (id !== bot.id) return;
 		if (typeof got === 'string') power = got;
 		else {
@@ -42,6 +42,7 @@
 	const whose = $derived(bot.id);
 	const way = $derived(heart.wayTo(bot.id));
 	const native = $derived(!!screen?.native);
+	const thing = $derived(which === 'computer' && heart.both(bot.id) ? 'mini PC' : 'navegador');
 	$effect(() => {
 		void whose;
 		void way;
@@ -90,7 +91,8 @@
 				if (over) return;
 				lost();
 				power = 'off';
-			}
+			},
+			which
 		);
 		channel = line;
 		return () => {
@@ -147,7 +149,7 @@
 		if (power === 'off' && trouble) await ask();
 		if (power === 'none') {
 			lost();
-			return refused?.(`Activa primero el navegador de ${bot.name}`);
+			return refused?.(`Activa primero el ${thing} de ${bot.name}`);
 		}
 		if (power === 'off' && !trouble) await ask(true);
 		for (let tries = 0; tries < 60 && power === 'on' && !ready(); tries++) await new Promise((done) => setTimeout(done, 250));
@@ -179,10 +181,10 @@
 		<div class="none">
 			{#if !heart.watches(bot.id)}<p class="quiet">Esta versión de botzcore no deja ver la pantalla de un bot. Actualiza botzcore en tu equipo.</p>
 			{:else if blank}<p class="quiet">El navegador de {bot.name} está encendido, sin ninguna página abierta.</p>
-			{:else if working && !trouble && (power === 'none' || power === 'off')}<p class="quiet" role="status">Encendiendo el navegador de {bot.name}…</p>
+			{:else if working && !trouble && (power === 'none' || power === 'off')}<p class="quiet" role="status">Encendiendo el {thing} de {bot.name}…</p>
 			{:else if power === 'none'}
-				<p class="quiet">{trouble || `${bot.name} todavía no tiene activado su navegador.`} {lending(bot.name)}</p>
-				<Button size="small" look="bordered" icon={Power} label={trouble ? 'Volver a intentarlo' : 'Activar su navegador'} onclick={() => void ask(!trouble)} />
+				<p class="quiet">{trouble || `${bot.name} todavía no tiene activado su ${thing}.`} {thing === 'navegador' ? lending(bot.name) : 'Al activarlo tendrá su propio computador, aparte del tuyo.'}</p>
+				<Button size="small" look="bordered" icon={Power} label={trouble ? 'Volver a intentarlo' : `Activar su ${thing}`} onclick={() => void ask(!trouble)} />
 			{:else if power === 'off'}
 				<p class="quiet">{trouble || `La pantalla de ${bot.name} está apagada. Se enciende sola cuando tiene algo que hacer.`}</p>
 				<Button size="small" look="bordered" icon={Power} label={trouble ? 'Volver a intentarlo' : 'Encenderla'} onclick={() => void ask(!trouble)} />

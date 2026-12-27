@@ -724,7 +724,12 @@ class Crm {
 	/** Si algo se está mirando ahora, o va a mirarse. */
 	looking = (bot: string, channel: Web | AdSite) => !!this.data.chores?.some((one) => one.bot === bot && (((one.does === 'revisar' || one.does === 'listar') && one.channel === channel) || (one.does === 'leer' && one.site === channel)));
 	/** Si un bot lee un canal: con la sesión abierta, sin pausas, y sabiendo qué chats puede abrir. */
+	/** Si Plus lleva también los chats con los clientes. Sin haberlo dicho, solo donde ya se leía alguna cuenta. */
+	get chatting(): boolean {
+		return this.data.chats ?? this.data.bots.some((bot) => bot.links?.some((link) => link.inside && !!link.reads));
+	}
 	reads = (id: string, channel: Web): boolean => {
+		if (!this.chatting) return false;
 		const bot = this.data.bots.find((one) => one.id === id);
 		const link = bot?.links?.find((one) => one.channel === channel);
 		return !!link?.inside && !!link.reads && !bot!.paused && (link.reads.what !== 'elegidos' || !!link.reads.chats.length);

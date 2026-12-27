@@ -1,5 +1,6 @@
 <script lang="ts">
 	import CircleCheck from '@lucide/svelte/icons/circle-check';
+	import Waiting from '@lucide/svelte/icons/layers';
 	import Kanban from '@lucide/svelte/icons/square-kanban';
 	import Messages from '@lucide/svelte/icons/messages-square';
 	import Team from '@lucide/svelte/icons/bot-message-square';
@@ -7,6 +8,7 @@
 	import { page } from '$app/state';
 	import { at as way } from '../shell/route.svelte';
 	import { crm } from '../crm/crm.svelte';
+	import { pending } from '../crm/pending.svelte';
 	import { places } from '../crm/places.svelte';
 	import Face from './Face.svelte';
 	import { lens } from './lens';
@@ -15,10 +17,11 @@
 	// En el teléfono, las secciones al alcance del pulgar: una barra que flota abajo, con lo de cada día. Lo demás (contactos,
 	// bots, ajustes) está en la última, la del negocio.
 	const tabs = $derived([
-		{ href: '/', name: 'Hoy', icon: CircleCheck, many: crm.soon.length + crm.data.proposals.length },
-		crm.trade.funnel ? { href: '/embudo', name: 'Embudo', icon: Kanban, many: 0 } : { href: '/pedidos', name: crm.trade.order.title, icon: signOf[crm.trade.value], many: 0 },
+		{ href: '/', name: 'Hoy', icon: CircleCheck, many: 0 },
+		// Con los chats de los clientes aquí, el embudo se va a la pantalla del negocio.
+		crm.chatting ? { href: '/conversaciones', name: 'Chats', icon: Messages, many: crm.data.talks.filter((one) => one.unread || one.marked || crm.waits(one)).length } : crm.trade.funnel ? { href: '/embudo', name: 'Embudo', icon: Kanban, many: 0 } : { href: '/pedidos', name: crm.trade.order.title, icon: signOf[crm.trade.value], many: 0 },
 		{ href: '/equipo', name: 'Equipo', icon: Team, many: crm.rooms.filter((one) => one.unread).length },
-		{ href: '/conversaciones', name: 'Chats', icon: Messages, many: crm.data.talks.filter((one) => one.unread || one.marked || crm.waits(one)).length },
+		{ href: '/pendientes', name: 'Pendientes', icon: Waiting, many: pending.many },
 		{ href: '/negocio', name: 'Negocio', icon: undefined, many: 0 }
 	]);
 	const at = $derived(Math.max(0, tabs.some((one) => one.href === page.url.pathname) ? tabs.findIndex((one) => one.href === page.url.pathname) : ['/contactos', '/bots', '/pedidos', '/marketing', '/negocio', '/resultados'].some((one) => page.url.pathname.startsWith(one)) ? 4 : tabs.findIndex((one) => one.href === page.url.pathname)));

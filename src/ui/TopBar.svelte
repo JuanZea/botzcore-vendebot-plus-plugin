@@ -30,7 +30,7 @@
 	const near = $derived(({ '/marketing': ['campana', 'publicacion'], '/marketing/publicaciones': ['publicacion', 'campana'], '/negocio/catalogo': ['producto'], '/pedidos': ['pedido'], '/embudo': ['venta'], '/bots': ['bot', 'tarea'], '/bots/programadas': ['tarea'], '/equipo': ['grupo', 'bot'] } as Record<string, string[]>)[path] ?? ['chat']);
 	const makes = $derived.by<Option[][]>(() => {
 		const all: Option[] = [
-			{ value: 'chat', label: 'Nuevo chat', icon: MessagePlus },
+			...(crm.chatting ? [{ value: 'chat', label: 'Nuevo chat', icon: MessagePlus }] : []),
 			{ value: 'venta', label: 'Nueva venta', icon: Handshake },
 			{ value: 'pedido', label: crm.trade.order.fresh, icon: signOf[crm.trade.value] },
 			{ value: 'producto', label: crm.trade.catalog.fresh, icon: Package },

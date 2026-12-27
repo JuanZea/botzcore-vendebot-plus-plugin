@@ -125,7 +125,7 @@
 			</ul>
 			{#if tasks.length > fits && !whole.includes(id)}<button type="button" class="lead-to rest" onclick={() => whole.push(id)}>Ver {tasks.length - fits} más</button>{/if}
 		</div>
-	{:else}<p class="quiet empty">No te queda ninguna tarea.</p>{/each}
+	{/each}
 	{#if did.length}
 		<details>
 			<summary>Hechas hoy <span class="figures">{did.length}</span></summary>

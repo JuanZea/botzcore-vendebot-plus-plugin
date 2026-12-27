@@ -1,0 +1,396 @@
+import { untrack } from 'svelte';
+import { SvelteMap, SvelteSet } from 'svelte/reactivity';
+import { heart, Moved, owing, type Chat, type Note } from '../shell/heart.svelte';
+import { factsIn, hintOf, plainOf, questionIn, tight, type Fact } from './asking';
+import { crm } from './crm.svelte';
+import { answersOf, listed, listingOf, nameOf, recentOf } from './listing';
+import { brief, daysTo, due, firstOf, moment, money } from './said';
+import { outletOf, stageName, totalOf, type Proposal, type Task } from './types';
+
+// Lo que espera a la persona, venga de donde venga, en una sola fila: lo que preguntan los bots en sus conversaciones de botzcore, lo que
+// piden hacer aquí, lo que proponen recordar y las tareas propias. Lo que se resuelve sale de la fila al momento. A un bot no se le dice
+// hasta pasados unos segundos, por si fue sin querer: detrás de su respuesta puede haber un cliente.
+
+export type Side = 'yes' | 'no';
+export type Pend = {
+	id: string;
+	kind: 'pregunta' | 'visto' | 'memoria' | 'tarea';
+	bot?: string;
+	at: number;
+	/** Qué se decide, y lo de antes para entenderlo. */
+	ask: string;
+	lead: string;
+	/** La frase que la explica, si sola no se entiende. */
+	hint?: string;
+	/** Lo que se va a decir o a cambiar, si se decide sobre un texto. */
+	quote?: string;
+	/** Lo suelto que hace falta para decidir. */
+	facts: Fact[];
+	/** Si basta un gesto. Si no, hay que elegir o escribir. */
+	binary: boolean;
+	/** Lo que pasa con cada gesto; en una pregunta, lo que se le dice al bot. */
+	yes: string;
+	no: string;
+	options: string[];
+	/** Un ofrecimiento: si no se quiere, no se le contesta. */
+	offer: boolean;
+	/** El bot está parado hasta que se le conteste. */
+	stopped: boolean;
+	/** Corre prisa, según el bot. */
+	urgent?: boolean;
+	/** Dónde lo preguntó, y tras qué mensaje. */
+	place?: { due: string } | { session: string; after: string } | { session: string; turn: string; question: string } | { room: string };
+	proposal?: Proposal;
+	note?: Note;
+	task?: Task;
+};
+type Going = { pend: Pend; said: string; until: number; send: () => Promise<void> };
+
+/** Cuánto se espera antes de decírselo a un bot, y desde cuándo una pregunta ya no cuenta. */
+export const grace = 5000;
+const stale = 7 * 86_400_000;
+/** Las que Plus usa para lo suyo no son conversaciones de la persona. */
+const own = /^(Clientes|Programadas|Pendientes|Equipo\b.*|Grupo\b.*|Vendebot Plus\b.*)$/;
+
+/** Lo ya leído de cada mensaje: mientras un bot escribe se vuelve a mirar todo con cada palabra, y esos no cambian. */
+const read = new Map<string, ReturnType<typeof questionIn>>();
+function asking(id: string, text: string) {
+	if (!read.has(id)) {
+		if (read.size > 300) read.clear();
+		read.set(id, questionIn(text));
+	}
+	return read.get(id);
+}
+/** Lo que se ve de una pregunta por delante. El dato que ya está en la frase no se repite. */
+function face(got: NonNullable<ReturnType<typeof questionIn>>): Pick<Pend, 'ask' | 'hint' | 'facts'> {
+	const hint = hintOf(got.lead, got.ask);
+	return { ask: tight(got.ask), hint, facts: factsIn(got.lead, `${hint} ${got.ask}`) };
+}
+/** Lo que pide un bot hacer aquí, en dos o tres palabras, y lo que hay que ver antes de decir que sí. */
+function gist(one: Proposal): Pick<Pend, 'ask' | 'quote' | 'facts'> {
+	const who = firstOf(crm.aboutOf(one)?.name ?? 'un cliente');
+	const day = (at?: number): Fact[] => (at ? [{ kind: 'dia', text: due(at) }] : []);
+	switch (one.does) {
+		case 'mensaje':
+			return { ask: `Mensaje para ${who}`, quote: one.draft, facts: [] };
+		case 'consulta':
+			return { ask: `Preguntar en ${crm.contact(one.group)?.name ?? 'un grupo'}`, quote: one.draft, facts: [] };
+		case 'tomar':
+			return { ask: `Dejarle el chat de ${who}`, facts: [] };
+		case 'mover':
+			return { ask: `${who}, a ${stageName(one.to)}`, facts: [] };
+		case 'pedido':
+			return { ask: `${crm.sayOf(one).fresh} de ${who}`, quote: one.items.map((it) => `${it.many} × ${it.name}`).join('\n'), facts: [...(totalOf(one.items) ? [{ kind: 'dinero' as const, text: brief(totalOf(one.items)) }] : []), ...day(one.due)] };
+		case 'catalogo': {
+			const { price, stock, photos } = one.change;
+			const name = crm.product(one.product)?.name ?? 'un producto';
+			return { ask: price !== undefined ? `${name}, a ${money(price)}` : stock !== undefined ? `${name}: quedan ${stock}` : photos ? `Fotos nuevas de ${name}` : `Cambiar ${name}`, facts: [] };
+		}
+		case 'negocio':
+			return { ask: crm.data.business?.facts.find((it) => it.id === one.fact)?.title ?? 'Información', quote: one.text, facts: [] };
+		case 'publicar':
+			return { ask: `Publicar en ${outletOf(one.post.outlet).label}`, quote: one.post.text, facts: [{ kind: 'dia', text: moment(one.post.at) }] };
+		case 'anuncios': {
+			const name = crm.ad(one.ad)?.name ?? 'un anuncio';
+			return { ask: one.change.on === false ? `Pausar «${name}»` : one.change.on ? `Encender «${name}»` : `«${name}», a ${money(one.change.daily ?? 0)} al día`, facts: [] };
+		}
+		default:
+			return { ask: one.task, facts: day(one.due) };
+	}
+}
+const tomorrow = () => new Date(new Date().setDate(new Date().getDate() + 1)).setHours(17, 0, 0, 0);
+
+class Pending {
+	/** Lo resuelto que aún no se fue solo de donde estaba. */
+	readonly #gone = new SvelteSet<string>();
+	/** Lo que propone recordar cada bot. */
+	readonly #notes = new SvelteMap<string, Note[]>();
+	/** Lo que la persona diría, según botzcore, tras cada mensaje. */
+	readonly #hints = new SvelteMap<string, string[]>();
+	readonly #asking = new Set<string>();
+	/** Lo último que se contestó, mientras se puede deshacer. */
+	going = $state.raw<Going>();
+	#timer?: ReturnType<typeof setTimeout>;
+	/** Cómo se avisa de algo: lo dice App. */
+	tell: (what: string) => void = () => {};
+
+	/** Las conversaciones de la persona con un bot: su Home, y las que tiene abiertas en botzcore. */
+	placesOf = (bot: string): string[] => [bot, ...heart.placesOf(bot).filter((one) => one.focus && !own.test(one.name ?? '')).slice(-3).map(({ id }) => id)];
+
+	/** En cuáles está contestando alguno ahora. En un texto: cambia al empezar y al acabar, y no con cada palabra que escribe. */
+	readonly #working: string = $derived(heart.bots.flatMap(({ id }) => this.placesOf(id).filter((session) => heart.chat(id, session)?.replying !== undefined)).join(' '));
+
+	#questions(bot: string): Pend[] {
+		const out: Pend[] = [];
+		for (const session of this.placesOf(bot)) {
+			const chat = heart.chat(bot, session);
+			const one = chat && this.#asked(bot, session, chat);
+			if (one) out.push(one);
+		}
+		return out;
+	}
+	#asked(bot: string, session: string, chat: Chat): Pend | undefined {
+		const base = { kind: 'pregunta' as const, bot };
+		const working = this.#working.includes(session);
+		const now = working ? chat.report?.dialogue : undefined;
+		const open = now && !now.closed ? now.entries.find((one) => one.prompt && one.answer === null) : undefined;
+		if (open) {
+			const got = asking(open.id, open.prompt!);
+			return { ...base, id: `q:${open.id}`, at: Date.now(), ...(got ? face(got) : { ask: plainOf(open.prompt!), facts: [] }), lead: got?.lead ?? '', binary: got?.kind === 'sino', yes: got?.yes ?? '', no: got?.no ?? '', options: got?.options ?? [], offer: false, stopped: true, place: { session, turn: now!.turn, question: open.id } };
+		}
+		const last = chat.spoken.at(-1);
+		// Con la lista hecha después de ese mensaje, lo que pregunta ya está en ella.
+		if (session === bot && last && crm.data.duesAt?.[bot]?.after === last.id) return;
+		if (working || chat.sending || last?.by !== 'bot' || Date.now() - last.at > stale) return;
+		const got = asking(last.id, last.text);
+		if (!got) return;
+		return { ...base, id: `m:${last.id}`, at: last.at, ...face(got), lead: got.lead, binary: got.kind === 'sino', yes: got.yes, no: got.no, options: got.options, offer: got.offer, stopped: false, place: { session, after: last.id } };
+	}
+
+	readonly all: Pend[] = $derived.by(() => {
+		if (!crm.ready) return [];
+		void crm.now;
+		const out: Pend[] = [];
+		for (const { id } of crm.data.bots) {
+			if (heart.chats) out.push(...this.#questions(id));
+			for (const due of crm.data.dues ?? [])
+				if (due.bot === id) out.push({ id: `d:${due.id}`, kind: 'pregunta', bot: id, at: due.at, ask: due.ask, hint: due.hint, lead: '', facts: [], binary: !due.options.length, yes: 'Sí, adelante.', no: 'No, por ahora no.', options: due.options, offer: false, stopped: false, urgent: due.urgent, place: { due: due.id } });
+			for (const note of this.#notes.get(id) ?? [])
+				out.push({ id: `r:${note.key}:${note.revision}`, kind: 'memoria', bot: id, at: note.at, facts: [], ask: plainOf(note.text), lead: note.replacement ? `Cambia lo que recordaba: ${plainOf(note.replacement.before)}` : plainOf(note.reason), binary: true, yes: 'Que lo recuerde', no: 'Descartar', options: [], offer: false, stopped: false, note });
+		}
+		for (const room of crm.rooms) {
+			const asked = crm.askedIn(room.id);
+			const line = asked && room.said.find((one) => one.id === asked.id);
+			if (!asked || !line) continue;
+			const got = questionIn(line.text);
+			out.push({ id: `s:${asked.id}`, kind: 'pregunta', bot: asked.bot, at: line.at, ...(got ? face(got) : { ask: plainOf(line.text), facts: [] }), lead: got?.lead ?? '', binary: got?.kind === 'sino', yes: got?.yes ?? '', no: got?.no ?? '', options: line.choices?.options.map((one) => one.label) ?? got?.options ?? [], offer: false, stopped: true, place: { room: room.id } });
+		}
+		for (const proposal of crm.data.proposals) out.push({ id: `v:${proposal.id}`, kind: 'visto', bot: proposal.bot, at: proposal.at, ...gist(proposal), lead: proposal.said, binary: true, yes: 'Aprobar', no: 'Descartar', options: [], offer: false, stopped: false, proposal });
+		for (const task of crm.data.tasks) if (!task.done && daysTo(task.due) <= 0) out.push({ id: `t:${task.id}`, kind: 'tarea', at: task.due, facts: daysTo(task.due) < 0 ? [{ kind: 'dia', text: due(task.due) }] : [], ask: task.text, lead: '', binary: true, yes: 'Hecha', no: 'Mañana', options: [], offer: false, stopped: false, task });
+		return out;
+	});
+	/** Por dónde empezar: quien está parado, lo que preguntan, lo que piden hacer, lo de hoy, lo que quieren recordar y lo que ofrecen. */
+	#rank = (one: Pend) => (one.stopped || one.urgent ? 0 : one.offer ? 5 : { pregunta: 1, visto: 2, tarea: 3, memoria: 4 }[one.kind]);
+	readonly items: Pend[] = $derived.by(() => {
+		const later = new Map((crm.data.aside ?? []).map((one) => [one.id, one.until]));
+		const waits = (id: string) => later.has(id) && (!later.get(id) || later.get(id)! > crm.now);
+		return this.all.filter((one) => !this.#gone.has(one.id) && !waits(one.id)).sort((a, b) => this.#rank(a) - this.#rank(b) || (a.kind === 'tarea' ? a.at - b.at : b.at - a.at));
+	});
+	/** Lo que de verdad espera: un ofrecimiento no cuenta. */
+	readonly many: number = $derived(this.items.filter((one) => !one.offer).length);
+	/** Lo que pregunta un bot en una conversación, si algo. */
+	in = (bot: string, session: string): Pend | undefined => this.items.find((one) => one.bot === bot && one.place && 'session' in one.place && one.place.session === session);
+	of = (bot: string): number => this.items.filter((one) => one.bot === bot && !one.offer).length;
+
+	/** Lo que se dice a un lado y a otro, siempre lo mismo o lo que propuso el bot, para no decir nada que no se haya leído; y lo demás que cabría contestar. */
+	words(one: Pend): { yes: string; no: string; more: string[] } {
+		if (one.kind !== 'pregunta') return { yes: one.yes, no: one.no, more: [] };
+		const hints = one.place && 'after' in one.place && !one.options.length ? (this.#hints.get(one.place.after) ?? []) : [];
+		return { yes: one.yes, no: one.no, more: [...one.options.filter((it) => !one.binary || (it !== one.yes && it !== one.no)), ...hints] };
+	}
+	/** Lo más probable que se diga, para ofrecerlo en el campo. */
+	likely(one: Pend): string {
+		const hints = one.place && 'after' in one.place ? this.#hints.get(one.place.after) : undefined;
+		return hints?.[0] ?? (one.binary && !one.offer ? one.yes : '');
+	}
+	/** Pide a botzcore qué se diría aquí. Una vez por mensaje: gasta un poco de la cuenta del bot. */
+	hint(one?: Pend) {
+		const place = one?.place;
+		if (!one?.bot || !place || !('after' in place) || one.options.length || this.#hints.has(place.after)) return;
+		this.#hints.set(place.after, []);
+		void heart.foresee(one.bot, place.session).then((said) => said.length && this.#hints.set(place.after, said));
+	}
+
+	/** Lo resuelve con un gesto, o con lo que se elija o escriba. */
+	answer(one: Pend, how: Side | string) {
+		const side: Side | undefined = how === 'yes' || how === 'no' ? how : undefined;
+		if (one.proposal) return side === 'yes' ? crm.approve(one.proposal.id) : crm.dismiss(one.proposal.id);
+		if (one.task) return side === 'yes' ? this.#go(one, 'Hecha', () => crm.finish(one.task!.id, true)) : crm.delay(one.task.id, tomorrow());
+		if (side === 'no' && one.offer) return this.drop(one);
+		const { yes, no } = this.words(one);
+		const text = side ? (side === 'yes' ? yes : no) : how.trim();
+		if (!text) return;
+		if (one.note) return this.#go(one, side === 'yes' ? 'Lo recordará' : 'Descartado', () => heart.judge(one.bot!, one.note!, side === 'yes').then(() => this.recall(one.bot!)));
+		const place = one.place!;
+		this.#go(one, text, async () => {
+			if ('due' in place) return this.#collect(one, place.due, text);
+			if ('room' in place) return crm.ask(place.room, text);
+			if ('question' in place) return heart.tellNow(one.bot!, place.session, place.turn, place.question, text);
+			return heart.say(one.bot!, place.session, text, { after: place.after });
+		});
+	}
+	#go(pend: Pend, said: string, send: () => Promise<void> | void) {
+		this.flush();
+		this.#gone.add(pend.id);
+		this.going = { pend, said, until: Date.now() + grace, send: async () => send() };
+		this.#timer = setTimeout(this.flush, grace);
+	}
+	/**
+	 * Lo contestado de la lista, a la espera de lo siguiente: varias respuestas seguidas le llegan en un solo mensaje, y no lo interrumpen una
+	 * por una.
+	 */
+	readonly #basket = new Map<string, { pend: Pend; due: string; text: string }[]>();
+	#handing?: ReturnType<typeof setTimeout>;
+	#collect(pend: Pend, due: string, text: string) {
+		this.#basket.set(pend.bot!, [...(this.#basket.get(pend.bot!) ?? []), { pend, due, text }]);
+		clearTimeout(this.#handing);
+		// Si no queda ninguna más suya, no hay a qué esperar.
+		if (this.#leaving || !this.items.some((one) => one.bot === pend.bot && one.place && 'due' in one.place)) return this.#hand();
+		this.#handing = setTimeout(() => void this.#hand(), 12_000);
+	}
+	#leaving = false;
+	async #hand(): Promise<void> {
+		clearTimeout(this.#handing);
+		const all = [...this.#basket];
+		this.#basket.clear();
+		await Promise.all(
+			all.map(async ([bot, its]) => {
+				try {
+					await heart.say(bot, bot, answersOf(its.map(({ pend, text }) => ({ ask: pend.ask, text }))));
+					const done = new Set(its.map((one) => one.due));
+					crm.data.dues = (crm.data.dues ?? []).filter((one) => !done.has(one.id));
+				} catch (wrong) {
+					this.tell(wrong instanceof Error ? wrong.message : 'No se pudo decir. Inténtalo otra vez.');
+				}
+				for (const { pend } of its) this.#gone.delete(pend.id);
+			})
+		);
+	}
+
+	/** Los bots que están haciendo su lista. */
+	readonly listing = new SvelteSet<string>();
+	/** Le pide a un bot todo lo que tiene pendiente de la persona, en una conversación aparte. */
+	async gather(bot: string): Promise<void> {
+		if (this.listing.has(bot)) return;
+		this.listing.add(bot);
+		try {
+			if (!heart.chat(bot)) await heart.visit(bot);
+			const said = (heart.chat(bot)?.spoken ?? []).filter((one) => one.who !== 'botzcore:desktop');
+			const after = heart.chat(bot)?.spoken.at(-1)?.id ?? '';
+			const got = listed(await heart.turn(bot, owing, listingOf(recentOf(said)), { most: 8 * 60_000 }));
+			if (!got) throw new Error(`${crm.nameOf(bot)} no supo hacer la lista. Inténtalo otra vez.`);
+			this.#note(bot, got, Date.now(), after);
+		} catch (wrong) {
+			this.tell(wrong instanceof Error ? wrong.message : 'No se pudo traer la lista.');
+		} finally {
+			this.listing.delete(bot);
+		}
+	}
+	#note(bot: string, got: NonNullable<ReturnType<typeof listed>>, at: number, after: string) {
+		crm.data.dues = [...(crm.data.dues ?? []).filter((one) => one.bot !== bot), ...got.map((one) => ({ id: nameOf(bot, one.ask), bot, at, ...one }))];
+		crm.data.duesAt = { ...crm.data.duesAt, [bot]: { at, after } };
+	}
+	/** La lista que se quedó hecha con la página cerrada, o que se pidió desde otro equipo. */
+	async #left(bot: string): Promise<void> {
+		if (!heart.talkOf(bot, owing) || this.listing.has(bot)) return;
+		const last = (await heart.spokenIn(bot, owing).catch(() => undefined))?.at(-1);
+		if (last?.by !== 'bot' || last.at <= (crm.data.duesAt?.[bot]?.at ?? 0) || Date.now() - last.at > stale) return;
+		const got = listed(last.text);
+		const before = (heart.chat(bot)?.spoken ?? []).findLast((one) => one.at <= last.at);
+		if (got) this.#note(bot, got, last.at, before?.id ?? '');
+	}
+	/** A quien ya se le pidió una vez se le vuelve a pedir solo, si desde entonces dijo algo más. No más de una vez por hora: cada lista es trabajo suyo. */
+	refresh() {
+		for (const { id, paused } of crm.data.bots) {
+			const was = crm.data.duesAt?.[id];
+			const last = heart.chat(id)?.spoken.at(-1);
+			if (!was || paused || !last || last.by !== 'bot' || last.id === was.after || heart.chat(id)?.replying !== undefined || Date.now() - was.at < 3_600_000) continue;
+			void this.gather(id);
+		}
+	}
+	/** Lo dice ya, sin esperar más: al resolver otra cosa o al irse de la página. */
+	flush = () => {
+		const now = this.going;
+		if (!now) return;
+		clearTimeout(this.#timer);
+		this.going = undefined;
+		void now.send().catch((wrong) => {
+			this.#gone.delete(now.pend.id);
+			this.tell(wrong instanceof Moved || wrong instanceof Error ? wrong.message : 'No se pudo decir. Inténtalo otra vez.');
+		});
+	};
+	undo() {
+		if (!this.going) return;
+		clearTimeout(this.#timer);
+		this.#gone.delete(this.going.pend.id);
+		this.going = undefined;
+	}
+	/** La deja para dentro de unas horas. */
+	later(one: Pend, until = Date.now() + 3 * 3_600_000) {
+		this.#put(one.id, until);
+	}
+	/** La quita sin contestar. */
+	drop(one: Pend) {
+		this.#put(one.id, 0);
+	}
+	#put(id: string, until: number) {
+		const now = Date.now();
+		crm.data.aside = [...(crm.data.aside ?? []).filter((one) => one.id !== id && (!one.until || one.until > now)).slice(-200), { id, until }];
+	}
+	back(id: string) {
+		crm.data.aside = (crm.data.aside ?? []).filter((one) => one.id !== id);
+	}
+
+	/** Lo que proponen recordar: se pregunta al empezar y cuando alguno propone algo más. */
+	async recall(bot: string): Promise<void> {
+		const notes = await heart.notes(bot);
+		this.#notes.set(bot, notes.filter((one) => one.kind === 'proposal'));
+	}
+	/** Trae el Home de cada bot, y lo mantiene mientras se esté aquí. */
+	begin(): () => void {
+		const wait = new Set<ReturnType<typeof setTimeout>>();
+		const seen = new Map<string, string>();
+		const stop = $effect.root(() => {
+			let again = $state(0);
+			$effect(() => {
+				void again;
+				if (!crm.ready || !heart.chats) return;
+				const missing = heart.bots.flatMap(({ id }) => this.placesOf(id).filter((session) => !heart.chat(id, session)).map((session) => ({ bot: id, session })));
+				untrack(() => {
+					for (const { bot, session } of missing) {
+						if (this.#asking.has(session)) continue;
+						this.#asking.add(session);
+						void heart
+							.visit(bot, session)
+							.catch(() => {
+								const timer = setTimeout(() => (wait.delete(timer), again++), 15_000);
+								wait.add(timer);
+							})
+							.finally(() => this.#asking.delete(session));
+					}
+				});
+			});
+			$effect(() => {
+				if (!crm.ready || !heart.chats) return;
+				// Cambia cuando un turno trae propuestas nuevas.
+				const marks = heart.bots.map(({ id }) => [id, String(Object.values(heart.chat(id)?.activities ?? {}).reduce((sum, one) => sum + (one.proposals ?? 0), 0))] as const);
+				untrack(() => {
+					for (const [id, mark] of marks) {
+						if (seen.get(id) === mark) continue;
+						if (!seen.has(id)) void this.#left(id);
+						seen.set(id, mark);
+						void this.recall(id);
+					}
+				});
+			});
+		});
+		// Al irse no se deja nada a medio decir.
+		const away = () => {
+			this.#leaving = true;
+			this.flush();
+			void this.#hand();
+			this.#leaving = false;
+		};
+		const leave = () => document.visibilityState === 'hidden' && away();
+		document.addEventListener('visibilitychange', leave);
+		addEventListener('pagehide', away);
+		return () => {
+			stop();
+			for (const timer of wait) clearTimeout(timer);
+			document.removeEventListener('visibilitychange', leave);
+			removeEventListener('pagehide', away);
+			away();
+		};
+	}
+}
+export const pending = new Pending();

@@ -11,7 +11,7 @@
 	import { shell } from './shell.svelte';
 
 	// Lo que un bot quiere hacer, dicho como un mensaje suyo: por qué, qué hará exactamente y el visto bueno.
-	let { proposal, inside = false, whole = false }: { proposal: Proposal; /** Ocupa todo el alto que se le da. */ whole?: boolean; /** Dentro de la ficha de la venta, que ya dice de cuál es. */ inside?: boolean } = $props();
+	let { proposal, inside = false, whole = false, bare = false }: { proposal: Proposal; /** Solo lo que quiere hacer: quién lo pide y qué se le contesta ya se dicen alrededor. */ bare?: boolean; /** Ocupa todo el alto que se le da. */ whole?: boolean; /** Dentro de la ficha de la venta, que ya dice de cuál es. */ inside?: boolean } = $props();
 	const deal = $derived(crm.deal(proposal.deal));
 	const contact = $derived(crm.aboutOf(proposal));
 	const name = $derived(crm.nameOf(proposal.bot));
@@ -36,16 +36,16 @@
 	});
 </script>
 
-<article class={{ inside, whole }} aria-label="Propuesta de {name}">
-	<div class={['said offer', { sheet: !inside }]}>
-		<header>
+<article class={{ inside, whole, bare }} aria-label="Propuesta de {name}">
+	<div class={['said offer', { sheet: !inside && !bare }]}>
+		{#if !bare}<header>
 			<Face who={proposal.bot} size={26} still={inside} />
 			<strong>{name}</strong>
 			{#if !inside && contact}
 				<button type="button" class="lead-to cut" onclick={() => shell.show(deal ? { venta: deal.id } : { contacto: contact.id })}>{placeOf(contact)}</button>
 			{/if}
 			<time class="quiet" datetime={new Date(proposal.at).toISOString()}>{ago(proposal.at, Date.now())}</time>
-		</header>
+		</header>{/if}
 		<p>{proposal.said}</p>
 		{#if proposal.does === 'tomar'}<p class="quiet">{name} pide llevar el chat con {firstOf(contact?.name ?? 'este cliente')}. Si se lo dejas, {contact && crm.freely(proposal.bot, contact.channel) ? 'le contestará sin preguntarte' : 'te preparará las respuestas'}.</p>
 		{:else if outside}<p class="quiet">{name} no lleva este chat: necesita tu permiso para escribir en él.</p>{/if}
@@ -105,11 +105,11 @@
 			<p class="change"><strong>{proposal.task}</strong><span class="quiet">{due(proposal.due)}</span></p>
 		{/if}
 
-		<div class="ends">
+		{#if !bare}<div class="ends">
 			<Button size="small" label="Descartar" onclick={() => crm.dismiss(proposal.id)} />
 			{#if outside && proposal.does === 'mensaje'}<Button size="small" look="bordered" label="Enviar y dejarle el chat" disabled={!proposal.draft.trim()} onclick={() => crm.approve(proposal.id, true)} />{/if}
 			<Button size="small" look="primary" label={approves[proposal.does]} disabled={((proposal.does === 'mensaje' || proposal.does === 'consulta') && !proposal.draft.trim()) || (proposal.does === 'publicar' && !proposal.post.text.trim())} onclick={() => crm.approve(proposal.id)} />
-		</div>
+		</div>{/if}
 	</div>
 </article>
 

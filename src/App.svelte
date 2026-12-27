@@ -49,6 +49,8 @@
 	import Navegador from './pages/Navegador.svelte';
 	import Negocio from './pages/Negocio.svelte';
 	import Pedidos from './pages/Pedidos.svelte';
+	import Pendientes from './pages/Pendientes.svelte';
+	import { pending } from './crm/pending.svelte';
 	import Programadas from './pages/Programadas.svelte';
 	import Publicaciones from './pages/Publicaciones.svelte';
 	import Resultados from './pages/Resultados.svelte';
@@ -74,6 +76,7 @@
 		'/conversaciones': [Conversaciones, 'Conversaciones'],
 		'/equipo': [Equipo, 'Equipo'],
 		'/pedidos': [Pedidos, 'Pedidos'],
+		'/pendientes': [Pendientes, 'Pendientes'],
 		'/resultados': [Resultados, 'Resultados'],
 		'/bots': [Bots, 'Bots'],
 		'/bots/navegador': [Navegador, 'Navegador'],
@@ -130,8 +133,8 @@
 			faces.begin(kit.kept);
 			const start = () => {
 				stop?.();
-				const [rest, leave] = [work.begin(kept, place), agenda.begin()];
-				stop = () => (rest(), leave());
+				const [rest, leave, off] = [work.begin(kept, place), agenda.begin(), pending.begin()];
+				stop = () => (rest(), leave(), off());
 			};
 			start();
 			[shell.pause, shell.resume] = [() => (stop?.(), (stop = undefined)), start];
@@ -209,6 +212,7 @@
 	});
 
 	onMount(() => scrollbars.follow());
+	onMount(() => void (pending.tell = (what) => shell.tell(what)));
 	// Lo que cambie se guarda solo.
 	$effect(() => crm.save());
 	// Lo que falte por guardar, al irse o al pasar a otra app: en el teléfono puede no haber después.

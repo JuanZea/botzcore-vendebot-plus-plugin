@@ -13,23 +13,25 @@
 	import Store from '@lucide/svelte/icons/store';
 	import Users from '@lucide/svelte/icons/users';
 	import Plus from '@lucide/svelte/icons/plus';
+	import Waiting from '@lucide/svelte/icons/layers';
 	import Target from '@lucide/svelte/icons/mouse-pointer-click';
 	import TrendingUp from '@lucide/svelte/icons/trending-up';
 	import { page } from '$app/state';
 	import { Me, ToolButton } from '@botzcore/ui';
 	import { mine } from '../crm/account.svelte';
 	import { crm } from '../crm/crm.svelte';
+	import { pending } from '../crm/pending.svelte';
 	import { isOpen } from '../crm/types';
 	import { shell } from './shell.svelte';
 
 	// El lateral, hecho como el de los bots de botzcore: abierto, cada sección con su nombre; cerrado, donde hay sitio,
 	// solo sus iconos.
 	const areas = $derived([
-		{ name: '', ways: [{ href: '/', name: 'Hoy', icon: CircleCheck, many: crm.soon.length + crm.data.proposals.length }, { href: '/resultados', name: 'Resultados', icon: TrendingUp, many: 0 }] },
+		{ name: '', ways: [{ href: '/', name: 'Hoy', icon: CircleCheck, many: 0 }, { href: '/pendientes', name: 'Pendientes', icon: Waiting, many: pending.many }, { href: '/equipo', name: 'Equipo', icon: Team, many: crm.rooms.filter((one) => one.unread).length }, { href: '/resultados', name: 'Resultados', icon: TrendingUp, many: 0 }] },
 		{
 			name: 'Ventas',
 			ways: [
-				{ href: '/conversaciones', name: 'Conversaciones', icon: Messages, many: crm.data.talks.filter((one) => one.unread || one.marked || crm.waits(one)).length },
+				...(crm.chatting ? [{ href: '/conversaciones', name: 'Conversaciones', icon: Messages, many: crm.data.talks.filter((one) => one.unread || one.marked || crm.waits(one)).length }] : []),
 				...(crm.trade.funnel || crm.data.deals.length ? [{ href: '/embudo', name: 'Embudo', icon: Kanban, many: crm.data.deals.filter(isOpen).length }] : []),
 				{ href: '/pedidos', name: crm.trade.order.title, icon: signOf[crm.trade.value], many: crm.orders.filter(crm.going).length },
 				{ href: '/contactos', name: 'Contactos', icon: Users, many: crm.people.length }
@@ -47,7 +49,6 @@
 			name: 'Negocio',
 			ways: [
 				{ href: '/negocio/catalogo', name: crm.trade.catalog.title, icon: Store, many: crm.data.products?.length ?? 0 },
-				{ href: '/equipo', name: 'Equipo', icon: Team, many: crm.rooms.filter((one) => one.unread).length },
 				{ href: '/bots', name: 'Bots', icon: Bot, many: crm.data.bots.length },
 				{ href: '/bots/programadas', name: 'Programadas', icon: CalendarClock, many: crm.planned.length }
 			]

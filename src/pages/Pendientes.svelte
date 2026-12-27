@@ -1,0 +1,292 @@
+<script lang="ts">
+	import { Button, ToolButton } from '@botzcore/ui';
+	import { eased } from '@botzcore/ui/look';
+	import Bot from '@lucide/svelte/icons/bot';
+	import Brain from '@lucide/svelte/icons/brain';
+	import Gather from '@lucide/svelte/icons/list-restart';
+	import Check from '@lucide/svelte/icons/check';
+	import Clock from '@lucide/svelte/icons/clock-3';
+	import Cards from '@lucide/svelte/icons/gallery-vertical-end';
+	import List from '@lucide/svelte/icons/list';
+	import Question from '@lucide/svelte/icons/message-circle-question-mark';
+	import Stamp from '@lucide/svelte/icons/stamp';
+	import Task from '@lucide/svelte/icons/circle-check';
+	import X from '@lucide/svelte/icons/x';
+	import { untrack } from 'svelte';
+	import { slide } from 'svelte/transition';
+	import { crm } from '../crm/crm.svelte';
+	import { pending, type Pend } from '../crm/pending.svelte';
+	import { heart } from '../shell/heart.svelte';
+	import { at } from '../shell/route.svelte';
+	import Deck from '../ui/Deck.svelte';
+	import Face from '../ui/Face.svelte';
+	import type { Option } from '../ui/option';
+	import Options from '../ui/Options.svelte';
+	import PendBack, { hasBack } from '../ui/PendBack.svelte';
+	import PendSay from '../ui/PendSay.svelte';
+
+	// Todo lo que espera a la persona, de todos sus bots, en un solo sitio. En tarjetas se resuelve de una en una, con un gesto; en lista se
+	// ve todo a la vez y se elige por dónde empezar.
+	const kept = 'vendebot-plus:pendientes';
+	let view = $state<'tarjetas' | 'lista'>(localStorage.getItem(kept) === 'lista' ? 'lista' : 'tarjetas');
+	$effect(() => localStorage.setItem(kept, view));
+
+	const kinds = [
+		{ value: 'pregunta', label: 'Preguntas', icon: Question },
+		{ value: 'visto', label: 'Por aprobar', icon: Stamp },
+		{ value: 'tarea', label: 'Tareas', icon: Task },
+		{ value: 'memoria', label: 'Recuerdos', icon: Brain }
+	] as const;
+	let only = $state<string>('');
+	const there = $derived(kinds.map((one) => ({ ...one, many: pending.items.filter((it) => it.kind === one.value).length })).filter((one) => one.many));
+	/** El elegido, si aún tiene algo: al acabar con él se vuelve a verlos todos. En tarjetas van todos seguidos. */
+	const picked = $derived(view === 'lista' && there.some((one) => one.value === only) ? only : '');
+	const items = $derived(picked ? pending.items.filter((one) => one.kind === picked) : pending.items);
+	let open = $state<string>();
+
+	// Puede haber propuestas de antes, o hechas desde otro sitio.
+	$effect(() => untrack(() => {
+		if (!heart.chats) return;
+		for (const one of crm.data.bots) void pending.recall(one.id);
+		pending.refresh();
+	}));
+	$effect(() => {
+		const one = items.find((it) => it.id === open);
+		untrack(() => pending.hint(one));
+	});
+	/** A quién se le puede pedir todo lo que tiene pendiente. */
+	const asked = $derived.by<Option[]>(() => {
+		const ready = crm.data.bots.filter((one) => !one.paused && !pending.listing.has(one.id));
+		return [...ready.map((one) => ({ value: one.id, label: `Todo lo de ${one.name}`, icon: Bot })), ...(ready.length > 1 ? [{ value: 'todos', label: 'Todo lo de todos', icon: Cards }] : [])];
+	});
+	const yesOf = (one: Pend) => (one.kind === 'pregunta' ? 'Sí' : one.yes);
+	const noOf = (one: Pend) => (one.kind === 'pregunta' ? 'No' : one.no);
+</script>
+
+<div class={['page', view]}>
+	<header>
+		<h1 class="page-title">Pendientes{#if pending.many}<span class="figures">{pending.many}</span>{/if}</h1>
+		<span class="busy" role="status">{#if pending.listing.size}{#each [...pending.listing] as id (id)}<Face who={id} size={28} still={false} />{/each}Repasando…{/if}</span>
+		{#if heart.speaksHome && asked.length}
+			<Options label="Traer todos los pendientes" groups={[asked]} onact={(id) => (id === 'todos' ? crm.data.bots.filter((one) => !one.paused).forEach((one) => void pending.gather(one.id)) : void pending.gather(id))}>{#snippet trigger()}<Gather size={19} strokeWidth={2} />{/snippet}</Options>
+		{/if}
+		{#if pending.items.length}<ToolButton label={view === 'lista' ? 'Ver en tarjetas' : 'Ver en lista'} icon={view === 'lista' ? Cards : List} onclick={() => (view = view === 'lista' ? 'tarjetas' : 'lista')} />{/if}
+	</header>
+
+	{#if !items.length}
+		<div class="none">
+			<div class="faces">{#each crm.data.bots.slice(0, 5) as bot (bot.id)}<Face who={bot.id} size={56} />{/each}</div>
+			<p class="part-title">Todo resuelto</p>
+			{#if !crm.data.bots.length}<Button look="bordered" label="Crear un bot" href={at('/bots')} />{/if}
+		</div>
+	{:else if view === 'tarjetas'}
+		<Deck {items} />
+	{:else}
+		{#if there.length > 1}
+			<div class="kinds" role="group" aria-label="Qué se ve">
+				{#each there as { value, label, icon: Icon, many } (value)}<button type="button" aria-pressed={picked === value} aria-label="{label}: {many}" title={label} onclick={() => (only = picked === value ? '' : value)}><Icon size={17} strokeWidth={2} /><span class="figures">{many}</span></button>{/each}
+			</div>
+		{/if}
+		<ul class="sheet">
+			{#each items as one (one.id)}
+				{@const on = open === one.id}
+				<li class={{ on }} out:slide={eased(240)}>
+					<div class="row">
+						<button type="button" class="what" aria-expanded={on} onclick={() => (open = on ? undefined : one.id)}>
+							<span title={one.bot ? crm.nameOf(one.bot) : 'Tú'}><Face who={one.bot ?? 'yo'} size={36} /></span>
+							<div>{#if one.hint}<small class="cut">{one.hint}</small>{/if}<strong>{one.ask}</strong></div>
+						</button>
+						{#if one.binary}
+							<button type="button" class="act no" title={noOf(one)} aria-label={noOf(one)} onclick={() => pending.answer(one, 'no')}><X size={19} strokeWidth={2.25} /></button>
+							<button type="button" class="act yes" title={yesOf(one)} aria-label={yesOf(one)} onclick={() => pending.answer(one, 'yes')}><Check size={19} strokeWidth={2.25} /></button>
+						{:else}<button type="button" class="act" title="Luego" aria-label="Luego" onclick={() => pending.later(one)}><Clock size={18} strokeWidth={2} /></button>{/if}
+					</div>
+					{#if on}
+						<div class="whole" transition:slide={eased(220)}>
+							{#if hasBack(one)}<PendBack {one} />{/if}
+							{#if one.kind === 'pregunta'}<div class="say"><PendSay {one} onsay={(text) => pending.answer(one, text)} /></div>{/if}
+						</div>
+					{/if}
+				</li>
+			{/each}
+		</ul>
+	{/if}
+</div>
+
+<style>
+	.page {
+		display: flex;
+		flex-direction: column;
+		gap: 1rem;
+		height: 100%;
+		padding: 1.5rem 1.25rem 2rem;
+		overflow-y: auto;
+
+		&.tarjetas {
+			overflow: hidden;
+		}
+		& > * {
+			flex: none;
+			width: min(100%, 42rem);
+			margin-inline: auto;
+		}
+		& > :global(.deck) {
+			flex: 1 1 0;
+			width: min(100%, 26rem);
+			min-height: 0;
+		}
+	}
+	@media (width < 48rem) {
+		.page {
+			gap: 0.75rem;
+			/* Entre los botones y la barra cabe el aviso de deshacer, sin tapar nada. */
+			padding: var(--plus-top) 1rem calc(var(--plus-foot) + 3.75rem);
+
+			&.lista {
+				padding-bottom: var(--plus-foot);
+			}
+		}
+	}
+	header {
+		display: flex;
+		align-items: center;
+		gap: 0.375rem;
+	}
+	h1 {
+		flex: 1;
+	}
+	.busy {
+		display: flex;
+		align-items: center;
+		gap: 0.375rem;
+		color: var(--color-muted);
+		font-size: 0.875rem;
+	}
+	h1 span {
+		margin-left: 0.625rem;
+		color: var(--color-muted);
+		font-weight: 500;
+	}
+	.kinds {
+		display: flex;
+		gap: 0.5rem;
+
+		& button {
+			display: flex;
+			align-items: center;
+			gap: 0.4375rem;
+			height: 2.25rem;
+			padding-inline: 0.875rem;
+			border-radius: 999px;
+			background-color: color-mix(in oklab, var(--color-ink) 6%, transparent);
+			font-size: 0.875rem;
+			font-weight: 500;
+			cursor: pointer;
+
+			&[aria-pressed='true'] {
+				background-color: color-mix(in oklab, var(--accent) 24%, transparent);
+			}
+			&:focus-visible {
+				outline: 2px solid var(--color-ink);
+				outline-offset: 2px;
+			}
+		}
+	}
+	.none {
+		display: grid;
+		flex: 1;
+		align-content: center;
+		justify-items: center;
+		gap: 1rem;
+		padding-bottom: 3rem;
+
+		& .faces {
+			display: flex;
+			gap: 0.375rem;
+		}
+	}
+	ul {
+		overflow: hidden;
+	}
+	li + li {
+		border-top: 1px solid var(--color-line);
+	}
+	.row {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		padding-right: 0.75rem;
+	}
+	.what {
+		display: flex;
+		flex: 1;
+		align-items: center;
+		gap: 0.875rem;
+		min-width: 0;
+		min-height: 4.25rem;
+		padding: 0.625rem 0 0.625rem 1rem;
+		text-align: left;
+		cursor: pointer;
+		outline-offset: -2px;
+
+		& > span {
+			flex: none;
+		}
+		& > div {
+			min-width: 0;
+		}
+		& small {
+			display: block;
+			color: var(--color-muted);
+			font-size: 0.8125rem;
+			line-height: 1.125rem;
+		}
+		& strong {
+			display: -webkit-box;
+			overflow: hidden;
+			-webkit-box-orient: vertical;
+			-webkit-line-clamp: 2;
+			line-clamp: 2;
+			font-size: 0.9375rem;
+			font-weight: 500;
+			line-height: 1.3125rem;
+			overflow-wrap: anywhere;
+		}
+	}
+	.on .what strong {
+		-webkit-line-clamp: unset;
+		line-clamp: unset;
+		font-weight: 600;
+	}
+	.act {
+		display: grid;
+		flex: none;
+		place-items: center;
+		width: 2.75rem;
+		height: 2.75rem;
+		border-radius: 50%;
+		background-color: color-mix(in oklab, var(--color-ink) 6%, transparent);
+		cursor: pointer;
+
+		&.no {
+			background-color: color-mix(in oklab, var(--color-problem) 13%, transparent);
+			color: var(--color-problem);
+		}
+		&.yes {
+			background-color: var(--accent);
+			color: light-dark(#fff, var(--color-page));
+		}
+		&:focus-visible {
+			outline: 2px solid var(--color-ink);
+			outline-offset: 2px;
+		}
+	}
+	.say {
+		display: grid;
+		gap: 0.75rem;
+		padding: 0 1rem 1rem;
+	}
+	.whole :global(.back) {
+		padding-top: 0.25rem;
+	}
+</style>

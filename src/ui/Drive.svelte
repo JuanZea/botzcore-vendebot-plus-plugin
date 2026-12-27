@@ -4,6 +4,7 @@
 	import { onDestroy } from 'svelte';
 	import { crm } from '../crm/crm.svelte';
 	import type { Bot } from '../crm/types';
+	import type { Which } from '../shell/heart.svelte';
 	import Live from './Live.svelte';
 	import { shell } from './shell.svelte';
 	import Veil from './Veil.svelte';
@@ -11,10 +12,9 @@
 	// La pantalla de un bot con lo que se hace con ella: ver en qué está, tomarla y devolverla; y si falta entrar con la cuenta en la página
 	// que lleva, hacerlo ahí mismo.
 	type Site = { name: string; url: string; /** Cómo se entra. */ enter: string; /** Si ya se entró. */ inside: boolean; seen?: number; trouble?: string; looking: boolean; /** Mira si ya se entró. */ check: () => void };
-	let { bot, site }: { bot: Bot; site: Site } = $props();
+	let { bot, site, which = 'browser', glance = false, control = $bindable('view') }: { bot: Bot; control?: 'view' | 'pending' | 'mine'; /** Solo se mira, sin nada alrededor. */ glance?: boolean; site: Site; /** Cuál de sus dos sitios, donde los tiene. */ which?: Which } = $props();
 
 	let live = $state<ReturnType<typeof Live>>();
-	let control = $state<'view' | 'pending' | 'mine'>('view');
 	const mine = $derived(control === 'mine');
 	const doing = $derived(crm.doingOf(bot.id));
 	/** Lo que está haciendo en esta pantalla. Mientras tanto no se le toca. */
@@ -39,6 +39,8 @@
 			shell.tell(why || `No se pudo tomar la pantalla de ${bot.name}. Inténtalo otra vez`);
 		});
 	}
+	/** La toma o la devuelve, para quien pone el botón en otro sitio. */
+	export const grab = () => (mine ? live?.release() : take());
 	// Al devolverla, por el botón, con Escape o al irse, el bot sigue.
 	let had = false;
 	$effect(() => {
@@ -56,13 +58,13 @@
 	}
 </script>
 
-<div class="status">
+{#if !glance}<div class="status">
 	<span class={['dot', { working: doing && !mine, mine }]}></span>
 	<p role="status">{status}</p>
 	{#if mine}<Button size="small" look={site.inside ? 'primary' : 'bordered'} label="Devolver" onclick={() => live?.release()} />
 	{:else if working}
-	{:else}<Button size="small" look="bordered" icon={MousePointer} label="Tomar el control" disabled={control === 'pending'} onclick={() => take(live?.isBlank() ? site.url : undefined)} />{/if}
-</div>
+	{:else}<Button size="small" look="bordered" icon={MousePointer} label="Tomar el control" disabled={control === 'pending'} onclick={() => take(live?.isBlank() ? site.url || undefined : undefined)} />{/if}
+</div>{/if}
 {#if !site.inside}
 	<div class="login">
 		<div>
@@ -75,8 +77,8 @@
 		</div>
 	</div>
 {/if}
-<div class="screen">
-	<Live bind:this={live} bind:control {bot} working={site.looking || !!doing} />
+<div class={['screen', { glance }]}>
+	<Live bind:this={live} bind:control {bot} {which} working={site.looking || !!doing} />
 	{#if working && !mine}{#key working.since}<Veil {bot} now={working} />{/key}{/if}
 </div>
 
@@ -102,6 +104,9 @@
 		flex: 1;
 		flex-direction: column;
 		min-height: 13rem;
+	}
+	.screen.glance {
+		min-height: 0;
 	}
 	.dot {
 		flex: none;
