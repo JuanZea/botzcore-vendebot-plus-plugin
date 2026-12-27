@@ -34,6 +34,7 @@ export const plainOf = (text: string) =>
 	text
 		.replace(/```[\s\S]*?```/g, ' ')
 		.replace(/<!--[\s\S]*?-->/g, ' ')
+		.replace(/<\/?br\s*\/?>/gi, '\n')
 		.replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
 		.replace(/^\s{0,3}(?:#{1,6}|>|[-*+]|\d+[.)])\s+/gm, '')
 		.replace(/(\*\*|__|~~|`)/g, '')

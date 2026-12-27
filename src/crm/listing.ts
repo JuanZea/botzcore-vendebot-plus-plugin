@@ -24,10 +24,13 @@ export const listingOf = (recent: string): string =>
 		'[Plus · Pendientes] Haz la lista completa de lo que está pendiente de mí: todo lo que esperas que te conteste, confirme, elija o apruebe, aunque ya me lo hayas preguntado antes.',
 		'Para no dejarte nada, repasa lo último de tu Home, que va al final, y busca en tu historial y en tus recuerdos lo que quedó sin respuesta.',
 		'Es solo para hacer la lista. No le escribas a nadie, no uses el escritorio y no cambies nada.',
-		'- Uno por decisión: si es sobre tres clientes, son tres pendientes.\n- No pongas lo que ya te contesté, lo que puedes resolver tú ni lo que solo me ofreces.\n- «pregunta»: como me la harías, corta (menos de 90 letras), que se entienda sola y con el nombre de quien se trate. Que se conteste con Sí o No siempre que se pueda.\n- «contexto»: una frase corta con lo que necesito saber para decidir: qué, cuánto, cuándo.\n- «opciones»: solo si no es de Sí o No, de dos a cuatro respuestas cortas.\n- «urgente»: true si es para hoy o si hay un cliente esperando.\n- Primero, lo más urgente.',
+		'- Uno por decisión: si es sobre tres clientes, son tres pendientes.\n- No pongas lo que ya te contesté, lo que puedes resolver tú ni lo que solo me ofreces.\n- Tampoco lo que propones guardar en tu memoria: eso ya lo veo aparte.\n- «pregunta»: como me la harías, corta (menos de 90 letras), que se entienda sola y con el nombre de quien se trate. Que se conteste con Sí o No siempre que se pueda.\n- «contexto»: una frase corta con lo que necesito saber para decidir: qué, cuánto, cuándo.\n- «opciones»: solo si no es de Sí o No, de dos a cuatro respuestas cortas.\n- «urgente»: true si es para hoy o si hay un cliente esperando.\n- Primero, lo más urgente.',
 		'Contesta solo con este bloque, y con la lista vacía si no hay nada:\n```crm\n{"pendientes":[{"pregunta":"¿Agendo a Ana para el lunes?","contexto":"Base 1,40, $180.000 con domicilio.","opciones":[],"urgente":true}]}\n```',
 		recent && `Lo último de tu Home:\n\n${recent}`
 	].filter(Boolean).join('\n\n');
+
+/** Si pide permiso para recordar algo. Sus propuestas de memoria ya son tarjetas, y se aprueban de verdad en ellas. */
+export const remembers = (ask: string): boolean => /^¿\s*(?:me\s+)?(?:apruebas|autorizas|confirmas|dejas|puedo)\b.{0,24}\b(?:guarde|guardar|recuerde|recordar)\b/i.test(ask);
 
 const words = (value: unknown, most: number) => (typeof value === 'string' ? plainOf(value).replace(/\s+/g, ' ').slice(0, most).trim() : '');
 

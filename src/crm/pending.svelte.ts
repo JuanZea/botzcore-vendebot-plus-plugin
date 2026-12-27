@@ -3,7 +3,7 @@ import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import { heart, Moved, owing, type Chat, type Note } from '../shell/heart.svelte';
 import { factsIn, hintOf, plainOf, questionIn, tight, type Fact } from './asking';
 import { crm } from './crm.svelte';
-import { answersOf, listed, listingOf, nameOf, recentOf } from './listing';
+import { answersOf, listed, listingOf, nameOf, recentOf, remembers } from './listing';
 import { brief, daysTo, due, firstOf, moment, money } from './said';
 import { outletOf, stageName, totalOf, type Proposal, type Task } from './types';
 
@@ -154,7 +154,7 @@ class Pending {
 		for (const { id } of crm.data.bots) {
 			if (heart.chats) out.push(...this.#questions(id));
 			for (const due of crm.data.dues ?? [])
-				if (due.bot === id) out.push({ id: `d:${due.id}`, kind: 'pregunta', bot: id, at: due.at, ask: due.ask, hint: due.hint, lead: '', facts: [], binary: !due.options.length, yes: 'Sí, adelante.', no: 'No, por ahora no.', options: due.options, offer: false, stopped: false, urgent: due.urgent, place: { due: due.id } });
+				if (due.bot === id && !(remembers(due.ask) && this.#notes.get(id)?.length)) out.push({ id: `d:${due.id}`, kind: 'pregunta', bot: id, at: due.at, ask: due.ask, hint: due.hint, lead: '', facts: [], binary: !due.options.length, yes: 'Sí, adelante.', no: 'No, por ahora no.', options: due.options, offer: false, stopped: false, urgent: due.urgent, place: { due: due.id } });
 			for (const note of this.#notes.get(id) ?? [])
 				out.push({ id: `r:${note.key}:${note.revision}`, kind: 'memoria', bot: id, at: note.at, facts: [], ask: plainOf(note.text), lead: note.replacement ? `Cambia lo que recordaba: ${plainOf(note.replacement.before)}` : plainOf(note.reason), binary: true, yes: 'Que lo recuerde', no: 'Descartar', options: [], offer: false, stopped: false, note });
 		}

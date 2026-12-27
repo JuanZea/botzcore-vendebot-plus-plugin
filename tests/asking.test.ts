@@ -71,3 +71,7 @@ test('una pregunta corta lleva delante lo que la explica', () => {
 	expect(hintOf('Algo de antes.', '¿Confirmo y agendo a Eva y a Karo, y a Mara cuando apruebe el resumen?')).toBe('');
 	expect(hintOf('', '¿Sigo?')).toBe('');
 });
+
+test('un salto de línea escrito a mano no se lee', () => {
+	expect(plainOf('Otro precio</br>\nescríbemelo<br/>aquí')).toBe('Otro precio\n\nescríbemelo\naquí');
+});
