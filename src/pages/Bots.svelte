@@ -31,6 +31,9 @@
 	);
 	const rooms = $derived(crm.rooms.filter((one) => one.name));
 	const chosen = $derived(crm.data.bots.find((one) => one.id === page.url.searchParams.get('bot')));
+
+	/** A quién se le acerca el dedo o el ratón: se le ve moverse a ese y a los que trabajan. Moverlos a todos siempre gasta la batería. */
+	let near = $state<string>();
 </script>
 
 <div class="scroll">
@@ -48,7 +51,7 @@
 				{#each bots as { bot, talks, deals, asks, next } (bot.id)}
 					<li class="sheet">
 						<a class="bot" href={at(`/bots?bot=${bot.id}`)}>
-							<span class={['face', { away: bot.paused }]}><Avatar avatar={bot.look} seed={seedOf(bot.id)} size={64} mood={crm.doingOf(bot.id)?.mood ?? 'idle'} quiet still={bot.paused} /></span>
+							<span class={['face', { away: bot.paused }]} role="presentation" onpointerenter={() => (near = bot.id)} onpointerleave={() => near === bot.id && (near = undefined)}><Avatar avatar={bot.look} seed={seedOf(bot.id)} size={64} mood={crm.doingOf(bot.id)?.mood ?? 'idle'} quiet still={bot.paused || (near !== bot.id && !crm.doingOf(bot.id))} /></span>
 							<span class="who">
 								<strong class="cut">{bot.name}</strong>
 								<span class="quiet cut">{bot.does || 'Sin tarea todavía'}</span>

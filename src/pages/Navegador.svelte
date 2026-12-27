@@ -67,7 +67,7 @@
 		<aside>
 			<header>
 				<a class="tool" href={at(`/bots`)} aria-label="Volver a los bots" title="Volver a los bots"><ChevronLeft size={18} strokeWidth={1.75} /></a>
-				<Avatar avatar={bot.look} seed={seedOf(bot.id)} size={32} mood={crm.doingOf(bot.id)?.mood ?? 'idle'} quiet still={bot.paused} />
+				<Avatar avatar={bot.look} seed={seedOf(bot.id)} size={32} mood={crm.doingOf(bot.id)?.mood ?? 'idle'} quiet still={bot.paused || !crm.doingOf(bot.id)} />
 				<h1 class="part-title cut">Canales de {bot.name}</h1>
 				<a class="tool talk" href={at(`/equipo?con=${bot.id}&ver=${bot.id}`)} aria-label="Hablar con {bot.name} al lado" title="Hablar con {bot.name} al lado"><Team size={17} strokeWidth={1.75} /></a>
 			</header>

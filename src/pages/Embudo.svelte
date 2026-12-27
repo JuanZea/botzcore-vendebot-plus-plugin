@@ -33,6 +33,17 @@
 		if (chip) chips?.scrollTo({ left: chip.offsetLeft - (chips.clientWidth - chip.offsetWidth) / 2, behavior: 'smooth' });
 	});
 
+	/** En el teléfono solo se ve una etapa: se pintan esa y las de al lado, y lo ya pintado se queda. */
+	let drawn = $state<Record<number, true>>({ 0: true });
+	$effect(() => {
+		const now = at;
+		const wait = setTimeout(() => {
+			for (const one of [now - 1, now, now + 1]) drawn[one] = true;
+		}, 120);
+		return () => clearTimeout(wait);
+	});
+	const draws = (index: number) => !shell.phone.current || index === at || !!drawn[index];
+
 	/** Cuántas se pintan de cada etapa: las demás, al ir llegando a ellas. */
 	let shown = $state<Record<string, number>>({});
 
@@ -62,7 +73,7 @@
 	{/if}
 
 	<div class="board" bind:this={board} onscroll={({ currentTarget: it }) => (at = Math.round(it.scrollLeft / it.clientWidth))}>
-		{#each lanes as lane (lane.value)}
+		{#each lanes as lane, index (lane.value)}
 			<section
 				class:over={over === lane.value}
 				aria-label="{lane.label}: {lane.deals.length}"
@@ -72,14 +83,14 @@
 			>
 				<h2><span class="cut">{lane.label}</span><span class="count figures">{lane.deals.length}</span><span class="sum figures">{lane.sum ? brief(lane.sum) : ''}</span></h2>
 				<div class="cards">
-					{#each lane.deals.slice(0, shown[lane.value] ?? 20) as deal (deal.id)}
+					{#each (draws(index) ? lane.deals.slice(0, shown[lane.value] ?? 20) : []) as deal (deal.id)}
 						<div animate:flip={eased(280)}>
 							<DealCard {deal} lifted={carried === deal.id} onlift={() => (carried = deal.id)} ondrop={() => (carried = over = undefined)} />
 						</div>
 					{:else}
-						<p class="empty">{whose === 'todas' && !shell.phone.current ? 'Arrastra aquí una venta.' : 'Ninguna en esta etapa.'}</p>
+						{#if !lane.deals.length}<p class="empty">{whose === 'todas' && !shell.phone.current ? 'Arrastra aquí una venta.' : 'Ninguna en esta etapa.'}</p>{/if}
 					{/each}
-					{#if lane.deals.length > (shown[lane.value] ?? 20)}{#key shown[lane.value]}<div {@attach near(() => (shown[lane.value] = (shown[lane.value] ?? 20) + 20))}></div>{/key}{/if}
+					{#if draws(index) && lane.deals.length > (shown[lane.value] ?? 20)}{#key shown[lane.value]}<div {@attach near(() => (shown[lane.value] = (shown[lane.value] ?? 20) + 20))}></div>{/key}{/if}
 				</div>
 			</section>
 		{/each}

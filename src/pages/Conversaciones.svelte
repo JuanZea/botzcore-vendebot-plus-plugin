@@ -62,6 +62,11 @@
 	let width = $state(0);
 	const both = $derived(width >= 704);
 	const con = $derived(page.url.searchParams.get('con'));
+	/** Si se entró directo a un chat en el teléfono: la lista queda tapada, y basta con el principio hasta que se vuelva a ella. */
+	let direct = $state(!!shell.phone.current && page.url.searchParams.has('con'));
+	$effect(() => {
+		if (!con || !shell.phone.current) direct = false;
+	});
 	const chosen = $derived(crm.contact(con));
 	const sin = $derived(page.url.searchParams.get('sin'));
 	const met = (one: (typeof crm.unopened)[number]) => void goto(`/conversaciones?con=${crm.startWith(one)}`, { reset: false });
@@ -107,7 +112,7 @@
 				<Options label="Opciones del chat" groups={over ? optionsOf(over, over === open) : []} onact={(value) => over && act(value, over, over === open)}>
 					{#snippet area(props)}
 						<ul {...props} oncontextmenucapture={point} onpointerdowncapture={point}>
-							{#each rows.slice(0, shown) as row ('talk' in row ? row.talk.contact : row.one.id)}
+							{#each rows.slice(0, direct ? 10 : shown) as row ('talk' in row ? row.talk.contact : row.one.id)}
 								{#if 'one' in row}
 									{@const one = row.one}
 									<li>
@@ -151,7 +156,7 @@
 							{:else}
 								<li><Blank small title={asked.trim() ? `Nada con «${asked.trim()}»` : kind.none}>{asked.trim() ? 'Busca por nombre, empresa o algo que se haya dicho.' : which === 'favoritas' ? 'Añádelos desde las opciones de cada chat.' : which === 'grupos' ? 'Abre un grupo en la lista para traerlo.' : 'Tus bots llevan el resto.'}</Blank></li>
 							{/each}
-							{#if shown < rows.length}{#key shown}<li {@attach near(() => (shown += 40))}></li>{/key}{/if}
+							{#if !direct && shown < rows.length}{#key shown}<li {@attach near(() => (shown += 40))}></li>{/key}{/if}
 						</ul>
 					{/snippet}
 				</Options>

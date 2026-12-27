@@ -1,3 +1,4 @@
+import { calm } from './calm';
 import { pause } from './pace';
 import { lookOf, mentionsIn } from '@botzcore/ui';
 import { untrack } from 'svelte';
@@ -92,6 +93,7 @@ class Crm {
 			// Lo que quedó a medias no se entiende: vale lo guardado.
 		}
 		this.data = renewed(data);
+		this.#prime(data);
 		for (const [goes, stays] of twins(this.data)) this.#join(goes, stays);
 		this.ready = true;
 	}
@@ -101,6 +103,14 @@ class Crm {
 	 * cambió algo de ella, y así guardar cuesta lo mismo con diez mensajes que con diez mil.
 	 */
 	#written = new WeakMap<object, { of: string; as: string }>();
+	/** Lo recién traído se escribe antes de volverlo reactivo, que cuesta diez veces menos que después. `raw`, lo mismo que `data`, tal como llegó. */
+	#prime(raw: Data) {
+		for (const kind of ['talks', 'rooms'] as const)
+			raw[kind]?.forEach((one, at) => {
+				const { said, ...its } = one;
+				this.#written.set(this.data[kind]![at]!, { of: `${JSON.stringify(its)}${said.length}${said.at(-1)?.id}`, as: JSON.stringify(one) });
+			});
+	}
 	#write(): string {
 		const { talks, rooms, ...rest } = this.data;
 		const each = (all: { said: { id: string }[] }[]) =>
@@ -124,12 +134,16 @@ class Crm {
 	/** Si es este equipo el que hace lo que se encarga. */
 	sender = false;
 	#due = false;
+	/** Si ya se está pendiente de cualquier cambio. */
+	#awake = $state(false);
 	#timer: ReturnType<typeof setTimeout> | undefined;
 	#busy = false;
 	/** Guarda cuando pare de cambiar un momento, y no en mitad de una animación. */
 	save() {
 		if (!this.ready) return;
-		void this.#write();
+		// Leerlo todo, para enterarse de lo que cambie, espera a que la página esté pintada. Lo que cambie antes se ve al leerlo.
+		if (this.#awake) void this.#write();
+		else calm(() => (this.#awake = true));
 		this.#due = true;
 		if (this.#timer) return;
 		this.#timer = setTimeout(() => {
