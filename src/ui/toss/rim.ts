@@ -28,31 +28,43 @@ export function rim(width: number, height: number, round: number, circle: boolea
 
 // Superimpose depth, never opacity. Even a saturated edge leaves the
 // icon, label and counter inside a dry channel.
-export function thickness(sample: Sample, beads: Bead[], now: number, circle: boolean) {
-	let wet = 0;
+export function thickness(path: Sample[], beads: Bead[], now: number, circle: boolean, levels: Float64Array) {
+	levels.fill(0);
 	for (const drop of beads) {
+		// Every sample on the perimeter sees the same age, radius and
+		// slide. Compute those just once per deposit, even on long tabs.
 		const age = Math.max(0, now - drop.born);
 		const spread = 1 - (1 - clamp(age / 220, 0, 1)) ** 3;
 		const dry = 1 - smooth((age / drop.life - .64) / .36);
+		if (!dry || !spread) continue;
 		const run = smooth((age - 90) / 1250);
-		const dx = sample.x - drop.x;
-		const dy = sample.y - drop.y - run * (circle ? 2 : 4) * Math.abs(sample.nx);
+		const shift = run * (circle ? 2 : 4);
 		const radius = drop.spread * (.44 + .56 * spread) * (.5 + .5 * dry);
-		const distance = (dx * dx + dy * dy) / (radius * radius);
-		if (distance >= 1) continue;
-		const wave = Math.cos((dx + dy) * .49 + drop.phase);
-		const lip = .58 + .32 * wave + .1 * Math.cos(dx - dy);
-		wet += drop.depth * (1 - distance) ** 1.45 * spread * dry * lip * (1 + run * .3 * wave);
+		const radius2 = radius * radius, depth = drop.depth * spread * dry;
+		for (let i = 0; i < path.length; i++) {
+			const sample = path[i];
+			const dx = sample.x - drop.x;
+			if (Math.abs(dx) >= radius) continue;
+			const dy = sample.y - drop.y - shift * Math.abs(sample.nx);
+			const distance = (dx * dx + dy * dy) / radius2;
+			if (distance >= 1) continue;
+			const wave = Math.cos((dx + dy) * .49 + drop.phase);
+			const lip = .58 + .32 * wave + .1 * Math.cos(dx - dy);
+			levels[i] += depth * (1 - distance) ** 1.45 * lip * (1 + run * .3 * wave);
+		}
 	}
-	const limit = circle ? 5.3 : 5.7 + Math.abs(sample.nx) * 1.7;
-	return limit * Math.tanh(wet / limit);
+	for (let i = 0; i < levels.length; i++) {
+		if (!levels[i]) continue;
+		const limit = circle ? 5.3 : 5.7 + Math.abs(path[i].nx) * 1.7;
+		levels[i] = limit * Math.tanh(levels[i] / limit);
+	}
 }
 
 export function wetRim(control: HTMLElement, circle: boolean, tint: string) {
 	const width = control.clientWidth, height = control.clientHeight;
 	const round = parseFloat(getComputedStyle(control).borderTopLeftRadius) || 0;
 	const path = rim(width, height, round, circle);
-	const levels = new Float32Array(path.length);
+	const levels = new Float64Array(path.length);
 	const canvas = document.createElement('canvas');
 	canvas.dataset.botStain = '';
 	canvas.setAttribute('aria-hidden', 'true');
@@ -74,22 +86,31 @@ export function wetRim(control: HTMLElement, circle: boolean, tint: string) {
 		for (let i = beads.length - 1; i >= 0; i--) {
 			const bead = beads[i], age = now - bead.born;
 			if (age >= bead.life) beads.splice(i, 1);
-			else next = Math.min(next, age < 1340 ? now : bead.born + .64 * bead.life);
+			else if (age < 220) next = now;
+			else {
+				const dry = bead.born + .64 * bead.life;
+				next = Math.min(next, age >= 1340 && now < dry ? dry : now + 1000 / 30);
+			}
 		}
 		if (!ctx || !control.isConnected || !beads.length) { clear(); return Infinity; }
 		ctx.clearRect(0, 0, width, height);
+		thickness(path, beads, now, circle, levels);
 		ctx.fillStyle = tint;
 		ctx.beginPath();
-		for (let i = 0; i < path.length; i++) {
-			const p = path[i];
-			levels[i] = thickness(p, beads, now, circle);
-			ctx.lineTo(p.x, p.y);
+		// Keep one dry point at each end so the lip tapers to the rim.
+		for (let i = 0; i < path.length;) {
+			if (!levels[i]) { i++; continue; }
+			const start = Math.max(0, i - 1);
+			while (i < path.length && levels[i]) i++;
+			const end = Math.min(path.length - 1, i);
+			ctx.moveTo(path[start].x, path[start].y);
+			for (let j = start + 1; j <= end; j++) ctx.lineTo(path[j].x, path[j].y);
+			for (let j = end; j >= start; j--) {
+				const p = path[j];
+				ctx.lineTo(p.x + p.nx * levels[j], p.y + p.ny * levels[j]);
+			}
+			ctx.closePath();
 		}
-		for (let i = path.length - 1; i >= 0; i--) {
-			const p = path[i];
-			ctx.lineTo(p.x + p.nx * levels[i], p.y + p.ny * levels[i]);
-		}
-		ctx.closePath();
 		ctx.fill();
 		ctx.fillStyle = 'rgba(255,255,255,.52)';
 		for (let i = 1; i < path.length - 1; i++) {

@@ -35,6 +35,7 @@
 	import { tint } from './ui/looks.svelte';
 	import PortraitMaker from './ui/PortraitMaker.svelte';
 	import { watchInk } from './ui/portraits.svelte';
+	import { glide } from './ui/glide.svelte';
 	import { shell } from './ui/shell.svelte';
 	import { followProblems } from './ui/shown';
 	import './styles/plus.css';
@@ -275,6 +276,13 @@
 			shell.searching = !shell.searching;
 		}
 	}
+
+	// Al abrir y cerrar el lateral la página se coloca una vez y se desliza; la pintura de los bots va por su cuenta.
+	let ground = $state<HTMLElement>();
+	glide(
+		() => shell.dock,
+		() => (shell.phone.current ? [] : [...(ground?.children ?? [])].filter((one) => one.tagName !== 'CANVAS'))
+	);
 </script>
 
 <svelte:window onpointerdowncapture={rememberPress} onclickcapture={rememberPress} onsubmitcapture={followProblems} {onkeydown} />
@@ -302,7 +310,7 @@
 {#if inside}
 	{#if heart.standing !== 'open' || crm.unsaved}<p class="cut-off floating" role="status">{crm.unsaved || 'Sin conexión con botzcore. Tus bots siguen cuando vuelva.'}</p>{/if}
 	{#if !shell.phone.current}<Dock />{:else if !shell.deep}<TopBar /><TabBar />{/if}
-	<main class:docked={shell.dock} class:aside><Page /></main>
+	<main bind:this={ground} class:docked={shell.dock} class:aside><Page /></main>
 	<Side />
 	<Finder />
 	<DealForm />
@@ -351,7 +359,6 @@
 		z-index: 2;
 		height: 100dvh;
 		padding-top: var(--under);
-		transition: padding 320ms var(--ease-fluid);
 	}
 	@media (width >= 64rem) {
 		main {

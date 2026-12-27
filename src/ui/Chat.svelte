@@ -54,6 +54,7 @@
 	import Gist from './Gist.svelte';
 	import MediaView from './MediaView.svelte';
 	import { act, copy, selected, menuHere, optionsOf, written } from './talking';
+	import { paper } from './paper';
 
 	// Lo que se habla con un contacto, como se ve y se usa en WhatsApp: lo suyo a un lado y lo que se le contestó al otro, lo
 	// dijera un bot o la persona. Lo que se escribe aquí es para el cliente, no para el bot.
@@ -386,7 +387,7 @@
 		{/if}
 	</header>
 
-	<div class="wall">
+	<div class="wall" {@attach paper}>
 		<Options label={over ? 'Opciones del mensaje' : 'Opciones del chat'} reacts={over && canReact ? { with: canReact, now: over.reactions?.find((one) => one.by !== 'cliente')?.emoji } : undefined} groups={over ? (reacting ? [] : messageOptions) : optionsOf(contact, true)} onact={(value) => (over ? onmessage(value, over) : onact(value))}>
 			{#snippet area(props)}
 				<div {...props} class="thread" bind:this={thread} oncontextmenucapture={point} onpointerdowncapture={point} onscroll={() => (far = !!thread && thread.scrollHeight - thread.scrollTop - thread.clientHeight > 160)}>

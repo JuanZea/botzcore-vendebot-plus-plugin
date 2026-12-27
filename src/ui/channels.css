@@ -144,18 +144,18 @@
 	--ours: light-dark(#e4e4e7, #3a3a3f);
 }
 
-[data-channel='Messenger'] .wall::before {
-	mask-image: url('./dibujos-messenger.svg');
+[data-channel='Messenger'] .wall {
+	--drawing: url('./dibujos-messenger.svg');
 }
-[data-channel='Instagram'] .wall::before {
-	mask-image: url('./dibujos-instagram.svg');
+[data-channel='Instagram'] .wall {
+	--drawing: url('./dibujos-instagram.svg');
 }
-[data-channel='Marketplace'] .wall::before {
-	mask-image: url('./dibujos-marketplace.svg');
+[data-channel='Marketplace'] .wall {
+	--drawing: url('./dibujos-marketplace.svg');
 }
-[data-channel='Correo'] .wall::before {
-	mask-image: url('./dibujos-correo.svg');
+[data-channel='Correo'] .wall {
+	--drawing: url('./dibujos-correo.svg');
 }
-[data-channel='Llamada'] .wall::before {
-	mask-image: url('./dibujos-llamada.svg');
+[data-channel='Llamada'] .wall {
+	--drawing: url('./dibujos-llamada.svg');
 }

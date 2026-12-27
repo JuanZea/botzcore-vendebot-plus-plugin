@@ -1,12 +1,18 @@
+import { against, intercept, roll, under, type Obstacle, type Strike } from './obstacles.ts';
+
 // Coordinates are the centre of the miniature, in CSS pixels. The input is
 // a one-way platform: it catches a fall but lets a jump through from below.
 export type Point = { x: number; y: number };
 export type Ledge = { left: number; right: number; height: number; round?: number };
-export type Stage = {
+export type Stage = Obstacle & {
 	left: number; right: number; top: number; bottom: number;
 	boxLeft: number; boxRight: number; perch: number;
 	start: number; end: number;
 	tab?: Ledge;
+	radius?: number;
+	boxHeight?: number;
+	// Local coordinates along an edge, depth in CSS pixels.
+	ink?: (surface: Surface, along: number, raised: boolean, panel?: Strike) => number;
 };
 
 export const clamp = (n: number, low: number, high: number) => Math.min(high, Math.max(low, n));
@@ -27,18 +33,54 @@ function glide(value: number, low: number, high: number) {
 	return edge + (value - edge) * t * t * (3 - 2 * t);
 }
 
+function keepClear(point: Point, stage: Stage, held = false) {
+	const { radius, blocks, left, right, bottom } = stage;
+	if (!blocks || !radius) return;
+	let moved = false;
+	for (const block of blocks) {
+		const hit = against(point.x, point.y, radius, block);
+		if (!hit) continue;
+		moved = true;
+		// A dock that reaches the floor has no route underneath it.
+		// Pushing further into it must not change the height of the hand.
+		if (block.bottom + radius > bottom) {
+			const dy = Math.max(0, point.y - block.bottom + block.round);
+			const gap = Math.sqrt(Math.max(0, (radius + block.round) ** 2 - dy ** 2)) - block.round;
+			point.x = clamp(block.left < left ? block.right + gap : block.left - gap, left, right);
+			continue;
+		}
+		const { x, y } = held ? roll(point.x, point.y, radius, stage.top, block)
+			: { x: hit.x + hit.nx * radius, y: hit.y + hit.ny * radius };
+		if (x < left || x > right) point.y = clamp(under(point.x, radius, block), stage.top, bottom);
+		else {
+			point.x = x;
+			point.y = y;
+		}
+	}
+	// A side panel can leave a gap narrower than the body beside the
+	// tabs. Projecting off the panel may push it back inside a lip. The
+	// lower envelope of all lips is clear without iterative separation.
+	if (moved) for (const block of blocks) {
+		const lip = under(point.x, radius, block);
+		if (lip > point.y && lip <= bottom) point.y = lip;
+	}
+}
+
 export function heldAt(sample: Point, stage: Stage & { radius: number }) {
-	const x = glide(sample.x, stage.left, stage.right);
-	const y = glide(sample.y, stage.top, stage.bottom);
-	if (x < stage.boxLeft || x > stage.boxRight) return { x, y };
+	const point = { x: glide(sample.x, stage.left, stage.right), y: glide(sample.y, stage.top, stage.bottom) };
+	keepClear(point, stage, true);
+	const { x, y } = point;
+	const outside = Math.max(0, stage.boxLeft - x, x - stage.boxRight);
+	if (outside >= stage.radius) return point;
 	let ledge = stage.perch;
 	if (stage.tab) {
 		const t = clamp((x - stage.tab.left + stage.radius) / stage.radius, 0, 1);
-		ledge -= stage.tab.height * t * t * (3 - 2 * t);
+		ledge = Math.max(stage.top, ledge - stage.tab.height * t * t * (3 - 2 * t));
 	}
 	const distance = Math.min(Math.abs(y - ledge), Math.abs(y - stage.perch));
 	const t = clamp((distance - 5) / 15, 0, 1);
-	return { x, y: ledge + (y - ledge) * t * t * (3 - 2 * t) };
+	const support = 1 - outside / stage.radius;
+	return { x, y: y + (ledge - y) * (1 - t * t * (3 - 2 * t)) * support * support * (3 - 2 * support) };
 }
 
 // A resting avatar needs support under both sides of its base. Ease it
@@ -51,11 +93,23 @@ export function restingX(x: number, { start, end, tab }: Stage) {
 	return clamp(x, start, end);
 }
 
-export type Contact = { surface: Surface; along: number; at: number };
+export type Contact = { surface: Surface; along: number; at: number; obstacle?: Strike };
+
+export function face({ nx, ny }: Strike): Surface {
+	if (Math.abs(nx) > Math.abs(ny)) return nx > 0 ? 'left' : 'right';
+	return ny > 0 ? 'ceiling' : 'perch';
+}
 
 /** The physical edge under the centre of a held or sliding avatar. */
 export function contact({ x, y }: Point, stage: Stage & { radius: number }): Contact | undefined {
 	const { left, right, top, bottom, radius } = stage;
+	if (stage.blocks) for (const block of stage.blocks) {
+		const obstacle = against(x, y, radius + 1, block);
+		if (!obstacle) continue;
+		const surface = face(obstacle);
+		const side = surface === 'left' || surface === 'right';
+		return { surface, along: side ? y : x, at: side ? obstacle.x : obstacle.y, obstacle };
+	}
 	if (y <= top + 1) return { surface: 'ceiling', along: x, at: top - radius };
 	if (y >= bottom - 1) return { surface: 'floor', along: x, at: bottom + radius };
 	if (x <= left + 1) return { surface: 'left', along: y, at: left - radius };
@@ -257,7 +311,13 @@ export class Shaking {
 }
 
 export type Surface = 'left' | 'right' | 'ceiling' | 'floor' | 'perch';
-export type Impact = Point & { surface: Surface; force: number; slide: number; shoulder?: boolean };
+export type Impact = Point & { surface: Surface; force: number; slide: number; shoulder?: boolean; wet?: number; obstacle?: Strike };
+
+function wetness(stage: Stage, x: number, y: number, surface: Surface) {
+	if (!stage.ink) return 0;
+	const along = surface === 'left' || surface === 'right' ? y : surface === 'perch' ? x - stage.boxLeft : x;
+	return clamp(stage.ink(surface, along, surface === 'perch' && y < stage.perch) / 12, 0, 1);
+}
 
 // Common multiple of 30, 60, 90 and 120 Hz. The display only decides when
 // to show a pose, not how much momentum a collision takes away.
@@ -294,6 +354,9 @@ export class Flight {
 	private fromPerch = false;
 	private launch = { x: 0, y: 0, duration: 0 };
 	private gripping?: 'left' | 'right' | 'ceiling';
+	private gripTime = 0;
+	private pressX = 0;
+	private pressY = 0;
 
 	private readonly onImpact?: (hit: Impact) => void;
 
@@ -307,11 +370,12 @@ export class Flight {
 
 	// Only a gentle release from the hand sticks. A deliberate pull away
 	// or a hard throw still goes through the ordinary collision solver.
-	grip(surface?: Surface) {
+	grip(surface?: Surface, wet = 0) {
 		if (surface !== 'left' && surface !== 'right' && surface !== 'ceiling') return;
 		const into = surface === 'ceiling' ? -this.vy : surface === 'left' ? -this.vx : this.vx;
 		if (into < -55 || into > 640 || Math.hypot(this.vx, this.vy) > 950) return;
 		this.gripping = surface;
+		this.gripTime = (surface === 'ceiling' ? .42 : .62) + .21 * wet;
 		if (surface === 'ceiling') this.vy = 0;
 		else this.vx = 0;
 	}
@@ -373,12 +437,27 @@ export class Flight {
 				brace = time < .075 && Math.abs(vx) > 750;
 			} else brace = time < .075 && Math.abs(vy + gravity * time) > 750;
 		}
+		// A nearby control can interrupt the longer arc towards a wall.
+		if (this.phase === 'fall' && stage.radius && (stage.blocks?.length || stage.button)) {
+			const dt = .075;
+			const hit = intercept(this.x, this.y, this.vx * dt, (this.vy + gravity * dt / 2) * dt, stage.radius, stage);
+			if (hit) {
+				x = hit.x;
+				y = hit.y;
+				brace = -(this.vx * hit.nx + this.vy * hit.ny) > 750;
+			}
+		}
 		const distance = Math.hypot(x - this.x, y - this.y);
 		if (distance > 0) return { x: (x - this.x) / distance, y: (y - this.y) / distance, brace };
 	}
 
 	private pending = 0;
+	private blocks?: Stage['blocks'];
 	advance(seconds: number, stage: Stage) {
+		if (this.blocks !== stage.blocks) {
+			this.blocks = stage.blocks;
+			keepClear(this, stage);
+		}
 		this.pending += seconds;
 		const ticks = Math.floor(this.pending / tick + 1e-9);
 		this.pending -= ticks * tick;
@@ -399,17 +478,55 @@ export class Flight {
 
 	// Only the speed into a surface compresses the body. A grazing hit
 	// keeps its sideways momentum, a direct one gives a stronger rebound.
-	private impact(speed: number, softness: number, surface: Surface) {
+	private impact(speed: number, softness: number, surface: Surface, stage: Stage) {
 		const side = surface === 'left' || surface === 'right';
 		const force = clamp(speed / 2200, 0, 1);
+		const wet = wetness(stage, this.x, this.y, surface);
+		// Compress at the contact patch for a few milliseconds. The wet
+		// film resists separation, but a fast snap breaks free immediately.
+		const press = (.014 + .014 * wet) * clamp(speed / 650, 0, 1) * clamp((4600 - speed) / 2200, 0, 1);
+		if (side) this.pressX = press;
+		else this.pressY = press;
 		// Its top keeps turning briefly into a wall even as the centre rebounds.
 		if (side) this.spin += Math.sign(this.vx) * 145 * force;
-		this.squash = (side ? -1 : 1) * (.035 + .23 * force);
+		this.squash = (side ? -1 : 1) * (.035 + .23 * force) * (1 - .14 * wet);
 		this.recoil = 0;
 		if (speed >= 200) this.onImpact?.({
-			surface, force, x: this.x, y: this.y, slide: side ? this.vy : this.vx
+			surface, force, wet, x: this.x, y: this.y, slide: side ? this.vy : this.vx
 		});
-		return speed * this.retention(softness + .33 * force);
+		const rebound = speed * this.retention(softness + .33 * force) * (1 - wet * (.32 - .15 * force));
+		// Only transfer shear when there is a real normal impulse.
+		if (side) this.vy *= 1 - .12 * wet * force;
+		else this.vx *= 1 - .12 * wet * force;
+		return rebound;
+	}
+
+	private deflect(hit: Strike, radius: number, stage: Stage) {
+		const { nx, ny, target } = hit;
+		const normal = -(this.vx * nx + this.vy * ny);
+		// The button yields to a slow approach and slides out of the way.
+		if (normal <= 0 || (target === 'button' && normal < 320)) return;
+		const slide = this.vx * ny - this.vy * nx;
+		const force = Math.min(1, normal / 2200);
+		const surface = face(hit);
+		const depth = hit.block && stage.ink ? stage.ink(surface, surface === 'ceiling' ? hit.x : hit.y, false, hit) : 0;
+		const wet = Math.min(1, depth / 12);
+		this.x = hit.x + nx * radius;
+		this.y = hit.y + ny * radius;
+		const bounce = normal * this.retention((target === 'button' ? .56 : .42) + .29 * force) * (1 - .22 * wet);
+		// Reflect only the normal component, including on a rounded corner.
+		const glide = slide * (.97 - .13 * wet * force);
+		this.vx = nx * bounce + ny * glide;
+		this.vy = ny * bounce - nx * glide;
+		// Straight wet faces hold the normal for a beat. The tangent
+		// stays free, including the motion away from a rounded corner.
+		if (wet && !ny) this.pressX = .022 * wet * force;
+		if (wet && !nx) this.pressY = .022 * wet * force;
+		this.squash = (ny * ny - nx * nx) * (.04 + .21 * force);
+		this.spin -= nx * 145 * force;
+		this.recoil = 0;
+		this.gripping = undefined;
+		if (normal >= 200) this.onImpact?.({ surface, x: this.x, y: this.y, force, slide, wet, obstacle: hit });
 	}
 
 	private settle(onBox: boolean, stage: Stage) {
@@ -432,7 +549,7 @@ export class Flight {
 		let pressure = 0;
 		if (this.gripping) {
 			const above = this.gripping === 'ceiling';
-			const t = this.elapsed / (above ? .42 : .62);
+			const t = this.elapsed / this.gripTime;
 			if (t >= 1) this.gripping = undefined;
 			else {
 				pressure = (above ? .14 : -.12) * (1 - t * t);
@@ -487,8 +604,17 @@ export class Flight {
 			this.y = clamp(y + (perch - y) * t - 4 * arc * t * (1 - t), top, bottom);
 			this.vx = (target - x) / duration;
 			this.vy = (perch - y + 4 * arc * (2 * t - 1)) / duration;
+			// Slide out from beneath a low panel before rising back to the
+			// composer. Limit only the arc, never the live destination.
+			if (stage.blocks && stage.radius && t < 1) for (const block of stage.blocks) {
+				const lip = under(this.x, stage.radius, block);
+				if (lip > this.y && lip <= bottom) {
+					this.y = lip;
+					this.vy = 0;
+				}
+			}
 			if (t === 1) {
-				this.impact(this.vy, 0, 'perch');
+				this.impact(this.vy, 0, 'perch', stage);
 				this.settle(true, stage);
 			}
 			return;
@@ -497,31 +623,57 @@ export class Flight {
 		const before = this.y, from = this.x;
 		if (!this.gripping) this.vy += gravity * dt;
 		this.vx *= Math.exp(-drag * dt);
-		this.x += this.vx * dt;
-		this.y += this.vy * dt;
+		this.x += this.vx * Math.max(0, dt - this.pressX);
+		this.y += this.vy * Math.max(0, dt - this.pressY);
+		this.pressX = Math.max(0, this.pressX - dt);
+		this.pressY = Math.max(0, this.pressY - dt);
+		const r = stage.radius;
+		if (r) {
+			const hit = intercept(from, before, this.x - from, this.y - before, r, stage);
+			if (hit) this.deflect(hit, r, stage);
+			// The composer has two exposed sides. Coming up from below
+			// still goes through the one-way platform as before.
+			const topEdge = stage.perch + r - 1;
+			if (stage.boxHeight && this.y >= topEdge && this.y <= topEdge + stage.boxHeight) {
+				if (from + r <= stage.boxLeft && this.x + r > stage.boxLeft)
+					this.deflect({ target: 'box', x: stage.boxLeft, y: this.y, nx: -1, ny: 0 }, r, stage);
+				else if (from - r >= stage.boxRight && this.x - r < stage.boxRight)
+					this.deflect({ target: 'box', x: stage.boxRight, y: this.y, nx: 1, ny: 0 }, r, stage);
+			}
+		}
 		if (this.x < left || this.x > right) {
 			this.x = clamp(this.x, left, right);
-			this.vx = -Math.sign(this.vx) * this.impact(Math.abs(this.vx), .52, this.vx < 0 ? 'left' : 'right');
+			keepClear(this, stage);
+			this.vx = -Math.sign(this.vx) * this.impact(Math.abs(this.vx), .52, this.vx < 0 ? 'left' : 'right', stage);
 		}
 		if (this.y < top) {
 			this.y = top;
-			this.vy = this.impact(-this.vy, .43, 'ceiling');
+			this.vy = this.impact(-this.vy, .43, 'ceiling', stage);
 		}
-		// A low skid meets the tab's shoulder instead of passing under it.
-		if (tab && this.vx > 0 && from < tab.left && this.x >= tab.left - 12 &&
-			before <= stage.perch && before > perchAt(tab.left, stage)) {
-			const force = clamp(this.vx / 2200, 0, 1);
-			this.x = Math.max(left, Math.min(from, tab.left - 12));
-			if (this.vx >= 120) this.onImpact?.({ surface: 'perch', x: tab.left, y: before, force, slide: this.vy, shoulder: true });
-			this.vx *= -.52;
-			this.squash = -.05 - .15 * force;
+		// A low skid meets the tab's shoulder from either side. The inset
+		// accounts for the smaller width of the visible skin at its foot.
+		if (tab && before <= stage.perch && before > perchAt(tab.left, stage)) {
+			const west = this.vx > 0;
+			const at = west ? tab.left : tab.right;
+			const nx = west ? -1 : 1;
+			const foot = Math.min(12, r ?? 12);
+			if ((from - at) * nx > 0 && (this.x - at) * nx <= foot && this.vx) {
+				const speed = Math.abs(this.vx);
+				const force = clamp(speed / 2200, 0, 1);
+				this.x = clamp(at + nx * foot, left, right);
+				if (speed >= 120) this.onImpact?.({ surface: 'perch', x: at, y: before, force, slide: this.vy, shoulder: true });
+				this.vx *= -.52;
+				this.squash = -.05 - .15 * force;
+			}
 		}
 		const perch = perchAt(this.x, stage);
 		const onBox = before <= perch && this.y >= perch && this.x >= stage.boxLeft && this.x <= stage.boxRight;
 		if (this.vy < 0 || (!onBox && this.y < bottom)) return;
 		this.gripping = undefined;
 		this.y = onBox ? perch : bottom;
-		const rebound = this.vy > 200 ? this.impact(this.vy, onBox ? .26 : .35, onBox ? 'perch' : 'floor') : 0;
+		if (!onBox) keepClear(this, stage);
+		const surface = onBox ? 'perch' : 'floor';
+		const rebound = this.vy > 200 ? this.impact(this.vy, onBox ? .26 : .35, surface, stage) : 0;
 		if (rebound >= 95) {
 			this.vy = -rebound;
 			this.vx *= this.retention(onBox ? .79 : .86);
@@ -529,7 +681,7 @@ export class Flight {
 		}
 		// Let a low, fast throw skid to a stop or slide off the edge.
 		this.vy = 0;
-		const friction = (onBox ? 2900 : 2200) * dt;
+		const friction = (onBox ? 2900 : 2200) * (1 + .48 * wetness(stage, this.x, this.y, surface)) * dt;
 		this.vx = Math.sign(this.vx) * Math.max(0, Math.abs(this.vx) - friction);
 		if (!this.vx) this.settle(onBox, stage);
 	}

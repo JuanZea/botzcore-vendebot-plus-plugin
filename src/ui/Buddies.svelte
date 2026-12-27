@@ -12,6 +12,7 @@
 	import { watchPace } from './pace';
 	import { Crowd } from './toss/crowd';
 	import { steady } from './toss/steady';
+	import { InkPlay } from './toss/inkPlay';
 	import { toss } from './toss/toss';
 
 	// Los bots de la conversación, sentados sobre el campo donde se les escribe, como en botzcore: miran lo que se escribe, se
@@ -36,6 +37,15 @@
 			}
 		});
 
+	/** Sentados, y el mismo objeto mientras no cambien de aspecto: uno nuevo cada vez que llega algo haría dibujar la cara otra vez, también en pleno vuelo. */
+	const looks = new Map<string, { of: string; look: Bot['look'] & { perched: true } }>();
+	const lookOf = (bot: Bot) => {
+		const of = JSON.stringify(bot.look);
+		let kept = looks.get(bot.id);
+		if (kept?.of !== of) looks.set(bot.id, (kept = { of, look: { ...bot.look, perched: true } }));
+		return kept!.look;
+	};
+
 	/** Los de esta conversación, para que choquen entre ellos. */
 	const crowd = new Crowd();
 	let aloft = 0;
@@ -43,13 +53,14 @@
 	const lifted = new Set<Element>();
 	type Transport = NonNullable<ComponentProps<typeof Companion>['transport']>;
 	const thrown =
-		(bot: Bot): Transport =>
+		(bot: Bot, inkPlay: InkPlay): Transport =>
 		(seat, hooks) =>
 			{
 				let loosen: (() => void) | undefined;
 				return toss(seat, {
 				...hooks,
 				crowd,
+				inkPlay,
 				onflight(flying) {
 					loosen?.();
 					loosen = flying ? steady(seat) : undefined;
@@ -73,11 +84,13 @@
 <div class="buddies">
 	{#each bots as bot, index (bot.id)}
 		{@const key = `${room.id}:${bot.id}`}
+		{@const inkPlay = new InkPlay()}
 		<Companion
 			presence={shared.get(bot.id) ?? presence}
-			look={{ ...bot.look, perched: true }}
+			look={lookOf(bot)}
 			seed={seedOf(bot.id)}
-			transport={thrown(bot)}
+			transport={thrown(bot, inkPlay)}
+			{inkPlay}
 			bind:at={() => seats.get(key) ?? index * step, (at) => seats.set(key, at)}
 		/>
 	{/each}

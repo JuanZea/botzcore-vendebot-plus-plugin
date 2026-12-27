@@ -1,15 +1,19 @@
 import { clamp, contact, heldAt, perchAt, type Contact, eachFrame, Flight, launch, position, Shaking, velocity, type Aim, type Impact, type Point, type Sample, type Stage, type Surface } from './flight.ts';
 import { Jelly, rubbing } from './jelly.ts';
 import { InkSounds, type InkSound } from './inkSound.ts';
+import type { InkPlay } from './inkPlay.ts';
 import { bumper } from './bump.ts';
 import { splashes } from './splashes.ts';
+import { scenery } from './stage.ts';
+import { leading, normal, Rally } from './rebound.ts';
 import type { Crowd, Someone } from './crowd.ts';
-import { glance, view } from './steady.ts';
+import { glance } from './steady.ts';
 
 // Es el de botzcore (app/src/ui/bots/toss.ts y los suyos). Lo añadido aquí para el CRM es lo de `crowd`: que choquen entre ellos.
 
 type Hooks = {
 	inkSound?: InkSound;
+	inkPlay?: InkPlay;
 	disabled?: () => boolean;
 	figure: () => HTMLElement | undefined;
 	anticipate?: (x: number, y: number, brace: boolean) => void;
@@ -25,21 +29,16 @@ type Hooks = {
 // status text, shortcuts and the input exactly where they were.
 export function toss(seat: HTMLElement, hooks: Hooks, edge?: () => HTMLElement | undefined, returnHome = false) {
 	const row = seat.parentElement!;
+	// CRM: lo que se desliza entero al abrir o cerrar algo a los lados (glide.svelte.ts).
+	const slid = [row.closest('.open'), row.closest('main > *')];
 	const sounds = hooks.inkSound && new InkSounds(hooks.inkSound);
-	// What is over all of it: the bar across the top of the page, where there is one. It goes no higher than its
-	// foot, and what it leaves up there it leaves on that.
-	let bar: Element | null | undefined;
-	let ceiling: number | undefined;
-	const roof = () => {
-		if (ceiling !== undefined) return ceiling;
-		if (bar === undefined || (bar && !bar.isConnected)) bar = document.querySelector('header');
-		const box = bar?.getBoundingClientRect();
-		return ceiling = box && box.top <= 1 && box.width >= view.wide * 0.6 && box.bottom < view.tall / 3 ? Math.max(0, box.bottom) : 0;
-	};
+	const sizes = new ResizeObserver(invalidate);
+	const scene = scenery(row, sizes, edge);
 	const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 	let hand: { id: number; from: Point; offset: Point; samples: Sample[] } | undefined;
 	let figure: HTMLElement | undefined;
 	let flight: Flight | undefined;
+	let rally: Rally | undefined;
 	let frame = 0;
 	let last = 0;
 	let dragged = false;
@@ -50,9 +49,10 @@ export function toss(seat: HTMLElement, hooks: Hooks, edge?: () => HTMLElement |
 	let facing: Aim | undefined;
 	function anticipate(next?: Aim) {
 		if (!hooks.anticipate || (!next && !facing)) return;
-		if (next && flight?.tilt) {
+		const tilt = flight?.tilt ?? body.tilt;
+		if (next && tilt) {
 			// The eyes are children of the rotated body. Aim in its local axes.
-			const radians = flight.tilt * Math.PI / 180;
+			const radians = tilt * Math.PI / 180;
 			const c = Math.cos(radians), s = Math.sin(radians);
 			const { x, y } = next;
 			next.x = c * x + s * y;
@@ -63,11 +63,17 @@ export function toss(seat: HTMLElement, hooks: Hooks, edge?: () => HTMLElement |
 		hooks.anticipate(next?.x ?? 0, next?.y ?? 0, next?.brace ?? false);
 	}
 	// What stands on the line it sits on gives way to it, wherever it is.
-	const bump = bumper(row, () => figure ?? hooks.figure(), hooks.tint, edge);
-	const marks = splashes(row, roof, () => {
-		const tab = edge?.();
-		return tab && tabOf(tab);
-	}, bump);
+	let tint = '';
+	const bump = bumper(row, () => figure ?? hooks.figure(), () => tint || hooks.tint(), reduced, edge);
+	const marks = splashes(row, scene, bump, {
+		bead: (now, radius, speed) => sounds?.bead(now, radius, speed),
+		peel(now, nx, ny, wet) {
+			if (!hand || reduced.matches) return;
+			body.peel(nx, ny, wet);
+			sounds?.peel(now, wet);
+			show.ask();
+		}
+	});
 	// While it is held: where, what tells a shake from a carry, and when it next lets a bead fall.
 	let held: Point | undefined;
 	let shaking: Shaking | undefined;
@@ -143,6 +149,7 @@ export function toss(seat: HTMLElement, hooks: Hooks, edge?: () => HTMLElement |
 			lastHit = -Infinity;
 			say('launch', Math.min(1, Math.hypot(speed.x, speed.y) / 2200));
 			flight = new Flight(point, { x: 0, y: 0 }, impact);
+			rally = new Rally();
 			flight.strike(speed);
 			last = performance.now();
 			frame = requestAnimationFrame(animate);
@@ -172,54 +179,54 @@ export function toss(seat: HTMLElement, hooks: Hooks, edge?: () => HTMLElement |
 		there.other.shove({ x: there.side * (170 + nudges * 90), y: -430 });
 	}
 
-	// The composer can move while a draft grows. Read its position each frame,
-	// but only remeasure the seat and header when the layout changes.
-	let layout: { half: number; margin: number; x: number; y: number; width: number } | undefined;
+	let bounds: ReturnType<typeof measure> | undefined;
+	let following = 0;
 	function invalidate() {
-		layout = ceiling = fresh = undefined;
-		seen.drop();
-		if (!flight && !held) bump.wake();
-		if (held) { bounds = undefined; show.ask(); }
-	}
-	const seen = glance(row);
-	function measure() {
-		const box = seen.get();
-		if (!layout || layout.width !== box.width) {
-			const anchor = seat.getBoundingClientRect();
-			layout = {
-				half: seat.offsetWidth / 2, margin: parseFloat(getComputedStyle(seat).marginLeft),
-				x: anchor.left + anchor.width / 2 - box.left, y: anchor.bottom - box.bottom, width: box.width
-			};
+		scene.invalidate();
+		bounds = undefined;
+		// Opening a panel lays out the column once and then translates it
+		// with WAAPI. Follow that transform only while something is moving.
+		if (!following && (hand || flight || marks.active()) && slid.some(one => one?.getAnimations().some(a => a.playState === 'running'))) {
+			following = requestAnimationFrame(() => {
+				following = 0;
+				invalidate();
+			});
 		}
-		const { half, margin } = layout;
+		marks.reflow();
+		if (!flight && !held) bump.wake();
+		if (held) show.ask();
+	}
+	function measure() {
+		const box = scene.place();
+		const anchor = seat.getBoundingClientRect();
+		const half = seat.offsetWidth / 2;
+		const margin = parseFloat(getComputedStyle(seat).marginLeft);
 		const foot = box.bottom + 1;
-		const raised = edge?.();
-		const tab = raised && tabOf(raised);
-		const left = view.seen.left + half;
-		const head = view.seen.top + half;
-		const right = left + Math.max(0, view.seen.width - 2 * half);
-		const bottom = head + Math.max(0, view.seen.height - 2 * half);
+		const tab = scene.ledge();
+		const view = window.visualViewport;
+		const left = (view?.offsetLeft ?? 0) + half;
+		const head = (view?.offsetTop ?? 0) + half;
+		const right = left + Math.max(0, (view?.width ?? innerWidth) - 2 * half);
+		const bottom = head + Math.max(0, (view?.height ?? innerHeight) - 2 * half);
 		// Under the bar across the top, and never so low that there is no room left over its seat.
-		const top = Math.min(head + roof(), Math.max(head, foot - 5 * half));
+		const top = Math.min(head + scene.roof(), Math.max(head, foot - 5 * half));
 		const inset = Math.min(margin + half, box.width / 2);
 		return {
 			left, right, top, bottom, radius: half,
+			blocks: scene.blocks(), button: bump.button(), boxHeight: scene.shelf().height,
 			boxLeft: box.left, boxRight: box.right,
 			start: box.left + inset, end: returnHome ? box.left + inset : box.right - inset,
+			ink: marks.depth,
 			tab, perch: clamp(foot - half, top, bottom),
-			originX: box.left + layout.x, originY: box.bottom + layout.y - half
+			originX: anchor.left + anchor.width / 2, originY: anchor.bottom - half
 		};
 	}
 
-	// A hand moves more often than the page is drawn. Each move is felt as it comes, for what it does to it; but
-	// where everything is on the page is read once a frame, and it is shown where the hand last had it once a frame.
-	let fresh: ReturnType<typeof measure> | undefined;
+	// Feel every input sample and paint only the latest pose.
 	const show = eachFrame(() => {
 		if (!figure || !held || !hand) return;
 		const now = performance.now();
-		const stage = fresh ?? bounds ?? measure();
-		bounds = stage;
-		fresh = undefined;
+		const stage = bounds ??= measure();
 		const dt = Math.min(.05, (now - last) / 1000);
 		last = now;
 		const pointer = hand.samples[hand.samples.length - 1];
@@ -228,29 +235,59 @@ export function toss(seat: HTMLElement, hooks: Hooks, edge?: () => HTMLElement |
 			if (shaking && now - pointer.time < 50) meet(held, shaking.speed);
 			const v = now - pointer.time < 35 ? shaking?.speed : undefined;
 			const touch = contact(held, stage);
-			const rub = touch && rubbing(touch.surface, pointer, held, v ?? { x: 0, y: 0 }, stage.perch);
+			const wet = touch ? marks.wetness(touch, stage) : 0;
+			const rub = touch && rubbing(touch.surface, pointer, held, v ?? { x: 0, y: 0 }, stage.perch, touch.obstacle, wet);
 			body.advance(dt, v?.x ?? 0, v?.y ?? 0, true, rub?.pressure, rub);
+			// Glance back at a strand as it thins. A sustained squeeze
+			// gets one soft squint without triggering another expression.
+			const strand = marks.tether();
+			if (strand) anticipate({ x: -strand.nx, y: -strand.ny, brace: false });
+			else if (touch && rub && !v && wet > .18 && rub.load > .73) {
+				const { nx, ny } = normal(touch);
+				anticipate({ x: -nx, y: -ny, brace: true });
+			} else anticipate(leading(v, touch));
 			figure.style.setProperty('--skin-light', rub ? '.08' : '1');
 			if (body.moving || v) show.ask();
 		}
 		draw(held, stage);
 	});
 
+	function friction(touch: Contact, point: Point, stage: Stage, distance: number) {
+		if (!hand || !shaking || !sounds) return;
+		const sample = hand.samples[hand.samples.length - 1];
+		const wet = marks.wetness(touch, stage);
+		const rub = rubbing(touch.surface, sample, point, shaking.speed, stage.perch, touch.obstacle, wet);
+		sounds.rub(sample.time, touch.surface, Math.sign(rub.tangent) * distance, Math.abs(rub.tangent), rub.load, wet);
+	}
+
 	function trace(point: Point, stage: ReturnType<typeof measure>) {
 		if (reduced.matches) return;
 		const touch = contact(point, stage);
+		if (touch) marks.detach();
+		else if (previous) marks.lift(previous, stage, tint);
 		if (!touch && Number.isFinite(lastX)) marks.skim(lastX, lastY, point, stage);
 		lastX = point.x;
 		lastY = point.y;
+		if (touch?.obstacle) {
+			if (hand) {
+				const last = previous?.obstacle, hit = touch.obstacle;
+				if (last?.block && (last.block.parent ?? last.block) === (hit.block?.parent ?? hit.block)) {
+					const distance = Math.hypot(hit.x - last.x, hit.y - last.y);
+					if (distance < 2) return;
+					friction(touch, point, stage, distance);
+				}
+				marks.dab(hit, 3.4, tint, last, point.y <= stage.top + 3);
+			}
+			previous = touch;
+			return;
+		}
+		if (previous?.obstacle) previous = undefined;
 		if (hand && touch && touch.surface !== previous?.surface)
 			marks.press(touch.surface, touch.along, touch.at, tint);
 		if (touch && touch.surface === previous?.surface && Math.abs(previous.at - touch.at) < 1) {
-			if (Math.abs(touch.along - previous.along) < 1.2) return;
-			if (hand && shaking && sounds) {
-				const sample = hand.samples[hand.samples.length - 1];
-				const rub = rubbing(touch.surface, sample, point, shaking.speed, stage.perch);
-				sounds.rub(sample.time, touch.surface, touch.along - previous.along, Math.abs(rub.tangent), rub.load);
-			}
+			const distance = Math.abs(touch.along - previous.along);
+			if (distance < 1.2) return;
+			friction(touch, point, stage, distance);
 			marks.trail(touch.surface, previous.along, touch.along, touch.at, tint, stage.tab);
 		}
 		if (touch && (touch.surface === 'floor' || touch.surface === 'ceiling') &&
@@ -264,16 +301,27 @@ export function toss(seat: HTMLElement, hooks: Hooks, edge?: () => HTMLElement |
 		if (!figure) return;
 		const over = point.y <= perchAt(point.x, stage) && point.x >= stage.boxLeft && point.x <= stage.boxRight;
 		figure.style.transform = body.transform(point, stage, over);
+		if (marks.stretch(body.centerX, body.centerY) && hand) show.ask();
 		bump.move(point, stage);
 	}
 
 	function reset() {
 		cancelAnimationFrame(frame);
 		show.drop();
-		fresh = bounds = layout = ceiling = undefined;
+		// A release or animation frame can observe the new preference
+		// before the browser delivers the media query's change event.
+		if (reduced.matches) {
+			spring?.cancel();
+			hooks.inkPlay?.cancel();
+			marks.clear();
+			bump.clearStains();
+		}
+		bounds = undefined;
 		anticipate();
 		if (hand && seat.hasPointerCapture(hand.id)) seat.releasePointerCapture(hand.id);
 		previous = undefined;
+		marks.detach();
+		rally = undefined;
 		lastX = lastY = NaN;
 		lifted = -Infinity;
 		// Back with nothing having happened to it since it was picked up, it stops asking to be put down.
@@ -302,40 +350,51 @@ export function toss(seat: HTMLElement, hooks: Hooks, edge?: () => HTMLElement |
 	}
 
 	let lastHit = -Infinity;
-	let bounds: ReturnType<typeof measure> | undefined;
-	let tint = '';
 	function impact(hit: Impact) {
 		if (reduced.matches) return;
 		const now = performance.now();
 		// Two walls can meet in a single frame. Mark both, but give the
 		// face and voice time to finish one syllable before the next.
 		if (!bounds) return;
+		const flourish = flight?.phase === 'fall' && !!rally?.hit(hit, now);
+		if (flourish) marks.sparkle(hit, tint);
 		if (hit.surface === 'perch') anticipate();
 		const rise = hit.shoulder ? bounds.tab?.height ?? 0 : hit.surface === 'perch' ? bounds.perch - hit.y : 0;
-		if (hit.shoulder) {
+		if (hit.obstacle) {
+			const { x, y, nx, ny, target } = hit.obstacle;
+			if (nx && ny) body.corner(nx, ny, hit.force);
+			if (target === 'button') bump.knock(hit.obstacle, hit.force);
+			else marks.dab(hit.obstacle, 3 + 4 * hit.force, tint, undefined, hit.y <= bounds.top + 3);
+			const speed = 220 + 330 * hit.force;
+			const drift = clamp(hit.slide * .15, -250, 250);
+			marks.fling(x + nx * 6, y + ny * 6, tint, Math.round(1 + hit.force * 4),
+				{ x: nx * speed + ny * drift, y: ny * speed - nx * drift });
+		} else if (hit.shoulder) {
 			const y = Math.max(hit.y, bounds.perch + bounds.radius - rise + 4);
+			const side = hit.x === bounds.tab?.right ? 1 : -1;
 			bump.hit('tab', hit.x, y, hit.force);
-			marks.fling(hit.x - 3, y, tint, 2 + Math.round(4 * hit.force), { x: -450 * hit.force, y: -280 });
+			marks.fling(hit.x + side * 3, y, tint, 2 + Math.round(4 * hit.force), { x: side * 450 * hit.force, y: -280 });
 		} else if (hit.surface !== 'perch' || hit.force >= .18) {
 			marks.leave(hit, bounds.radius, bounds.boxLeft, tint, bounds.tab, rise);
 		}
-		if (rise > 0) {
+		if (!hit.obstacle && rise > 0) {
 			spring?.cancel();
 			spring = edge?.()?.animate([
 				{ scale: '1' }, { scale: `1 ${.95 - hit.force * .18}`, offset: .23 },
 				{ scale: '1 1.045', offset: .62 }, { scale: '1' }
 			], { duration: 260, easing: 'ease-out' });
 		}
+		sounds?.splash(now, hit.force, hit.wet, flourish);
 		if (now - lastHit < 80) return;
 		lastHit = now;
-		sounds?.splash(now, hit.force);
 		say(hit.surface, hit.force);
 	}
 
 	function animate(now: number) {
 		if (!flight || hooks.disabled?.()) return reset();
-		const stage = measure();
-		bounds = stage;
+		const stage = bounds ??= measure();
+		// The jump button can move on its spring without changing layout.
+		stage.button = bump.button();
 		const before = flight.phase;
 		const dt = clamp((now - last) / 1000, 0, .05);
 		flight.advance(dt, stage);
@@ -357,6 +416,7 @@ export function toss(seat: HTMLElement, hooks: Hooks, edge?: () => HTMLElement |
 
 	function down(event: PointerEvent) {
 		if (hand || !event.isPrimary || event.button !== 0 || hooks.disabled?.()) return;
+		if (!reduced.matches && hooks.inkPlay?.popping()) return;
 		figure = hooks.figure();
 		if (!figure) return;
 		const rect = figure.getBoundingClientRect();
@@ -377,10 +437,10 @@ export function toss(seat: HTMLElement, hooks: Hooks, edge?: () => HTMLElement |
 			if (path?.ownerSVGElement) {
 				body.outline(path.getBBox(), Number(path.getAttribute('stroke-width')), path.ownerSVGElement.viewBox.baseVal.width);
 			}
-			invalidate();
 		}
 		hand = { id: event.pointerId, from, offset: { x: point.x - from.x, y: point.y - from.y },
 			samples: [{ ...point, time: event.timeStamp }] };
+		if (!dragged) invalidate();
 		if (dragged) {
 			lift(event);
 			held = point;
@@ -412,7 +472,7 @@ export function toss(seat: HTMLElement, hooks: Hooks, edge?: () => HTMLElement |
 			lift(event);
 		}
 		// Keep the hand velocity even when the figure reaches a wall first.
-		const stage = (fresh ??= measure());
+		const stage = bounds ??= measure();
 		const sample = {
 			x: event.clientX + hand.offset.x,
 			y: event.clientY + hand.offset.y,
@@ -421,7 +481,6 @@ export function toss(seat: HTMLElement, hooks: Hooks, edge?: () => HTMLElement |
 		const samples = hand.samples;
 		samples.push(sample);
 		while (sample.time - samples[0].time > 100) samples.shift();
-		bounds = stage;
 		held = heldAt(sample, stage);
 		show.ask();
 		if (reduced.matches) return;
@@ -452,10 +511,10 @@ export function toss(seat: HTMLElement, hooks: Hooks, edge?: () => HTMLElement |
 		if (event.type === 'pointerup') move(event);
 		const samples = hand.samples;
 		show.drop();
-		fresh = undefined;
 		hand = undefined;
 		settle();
-		const stage = measure();
+		const stage = bounds ??= measure();
+		stage.button = bump.button();
 		const end = samples[samples.length - 1];
 		const point = heldAt(end, stage);
 		if (event.type !== 'pointerup' || reduced.matches) return land(point, stage);
@@ -469,7 +528,9 @@ export function toss(seat: HTMLElement, hooks: Hooks, edge?: () => HTMLElement |
 		const force = Math.min(1, Math.hypot(speed.x, speed.y) / 2800);
 		if (force > .08) say('launch', force);
 		flight = new Flight(point, speed, impact);
-		flight.grip(contact(point, stage)?.surface);
+		rally = new Rally();
+		const touch = contact(point, stage);
+		if (touch && !touch.obstacle) flight.grip(touch.surface, marks.wetness(touch, stage));
 		flight.tilt = body.tilt;
 		flight.squash = body.squash;
 		anticipate(flight.aim(stage));
@@ -479,17 +540,12 @@ export function toss(seat: HTMLElement, hooks: Hooks, edge?: () => HTMLElement |
 
 	const listeners = new AbortController();
 	const { signal } = listeners;
-	const sizes = new ResizeObserver(invalidate);
 	sizes.observe(seat);
-	sizes.observe(row);
-	const header = document.querySelector('header');
-	if (header) sizes.observe(header);
 	window.addEventListener('resize', invalidate, { signal });
 	window.visualViewport?.addEventListener('resize', invalidate, { signal });
 	window.visualViewport?.addEventListener('scroll', invalidate, { signal });
 	reduced.addEventListener('change', () => {
 		if (!reduced.matches) return;
-		marks.clear();
 		if (flight && bounds) land(flight, bounds);
 		else reset();
 	}, { signal });
@@ -498,7 +554,9 @@ export function toss(seat: HTMLElement, hooks: Hooks, edge?: () => HTMLElement |
 	seat.addEventListener('bot-burst', () => {
 		if (reduced.matches) return;
 		ink();
-		marks.burst(bump.burst(), tint);
+		const play = seat.classList.contains('welcome') ? undefined : hooks.inkPlay;
+		play?.scatter();
+		marks.burst(bump.burst(), tint, hooks.figure(), play?.pop);
 	}, { signal });
 	// Listen outside the seat too, until the pointer moves far enough to capture.
 	window.addEventListener('pointermove', move, { signal });
@@ -514,12 +572,17 @@ export function toss(seat: HTMLElement, hooks: Hooks, edge?: () => HTMLElement |
 		if (dragged && !hooks.disabled?.()) event.stopPropagation();
 	}, { capture: true, signal });
 	window.addEventListener('blur', reset, { signal });
-	return { clearRail: marks.clearRail, destroy() { leave?.(); spring?.cancel(); listeners.abort(); sizes.disconnect(); reset(); marks.clear(); bump.destroy(); } };
-}
-
-// Use layout height, independent of the compression animation on impact.
-export function tabOf(edge: HTMLElement) {
-	const box = edge.getBoundingClientRect();
-	const round = parseFloat(getComputedStyle(edge).borderTopLeftRadius) || 0;
-	return { left: box.left, right: box.right, height: edge.offsetHeight - 1, round };
+	return {
+		clearRail() { invalidate(); marks.clearRail(); },
+		destroy() {
+			leave?.();
+			cancelAnimationFrame(following);
+			spring?.cancel();
+			listeners.abort();
+			sizes.disconnect();
+			reset();
+			marks.clear();
+			bump.destroy();
+		}
+	};
 }

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import { fade } from 'svelte/transition';
 	import { at } from '../shell/route.svelte';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
@@ -39,6 +40,7 @@
 	import InkRim from '../ui/InkRim.svelte';
 	import Group from '../ui/Group.svelte';
 	import RoomView from '../ui/Room.svelte';
+	import { glide } from '../ui/glide.svelte';
 	import { shell } from '../ui/shell.svelte';
 	import { slide } from '../ui/slide';
 	import { lineOf, titleOf } from '../ui/rooms';
@@ -86,11 +88,14 @@
 		if (now) void goto(`/equipo?con=${bot}${now === bot ? '' : `&chat=${now}`}`, { reset: false });
 	}
 	const screen = $derived((wasSeen = seen ?? wasSeen));
-	/** El navegador se expande desde la derecha mientras la lista se va por la izquierda; donde no caben los dos, se desliza sobre el chat. */
-	const expand = (_: Element) => ({
-		...eased(420),
-		css: beside ? (t: number) => `width: calc(${t} * (100% - var(--chat)))` : (_: number, u: number) => `transform: translateX(${u * 100}%)`
-	});
+	/** El mini PC llega desde la derecha, mientras la lista y el chat se van a la izquierda (glide). Nada cambia de tamaño por el camino. */
+	const expand = (_: Element) => ({ ...eased(320), css: (_: number, u: number) => `transform: translateX(${u * 100}%)` });
+	const split = $derived(!!seen && beside);
+	let frame = $state<HTMLElement>();
+	glide(
+		() => split,
+		() => (phone ? [] : [frame?.querySelector(':scope > .list'), frame?.querySelector(':scope > .open')])
+	);
 	const to = (more: Record<string, string>) => `/equipo?${new URLSearchParams({ con: open?.id ?? '', ...(chat && { chat }), ...more })}`;
 	const see = (id?: string) => goto(to(id ? { ver: id } : {}), { reset: false });
 	/** Abre o cierra el mini PC, y se queda así para los demás bots. */
@@ -154,7 +159,7 @@
 			</Blank>
 		</div>
 	{:else}
-		<div class="sheet window">
+		<div class={['sheet window', { split }]} bind:this={frame}>
 			<div class={['list', { away: !both && open && !shell.phone.current, folded: seen && beside }]} inert={!!seen || (!both && !!open)}>
 				<header class="team">
 					<h1 class="page-title">Equipo</h1>
@@ -203,7 +208,7 @@
 				{/if}
 			</div>
 			{#if seen && beside}
-				<nav class="rail" aria-label="Tus bots">
+				<nav class="rail" aria-label="Tus bots" in:fade={{ duration: 200 }}>
 					<button type="button" class="tool" aria-label="Ver la lista" title="Ver la lista" onclick={() => watch(false)}><PanelLeft size={18} strokeWidth={1.75} /></button>
 					{#each crm.rooms as room (room.id)}
 						<a href={at(`/equipo?con=${room.id}`)} class={{ current: open?.id === room.id, busy: !room.name && busy(room.id) }} aria-current={open?.id === room.id ? 'true' : undefined} title={titleOf(room)} aria-label={titleOf(room)}>
@@ -222,7 +227,7 @@
 				</div>
 				{#if above && whole}<div class="whole-pc"><BotPc bot={above}>{#snippet after()}<button type="button" class="tool" aria-label="Volver al chat" onclick={() => void goto(to({ ver: 'si' }), { reset: false })}><Minimize size={18} strokeWidth={1.75} /></button>{/snippet}</BotPc></div>{/if}
 				{#if seen}
-					<div class={['seen', { over: !beside }]} transition:expand><div class="whole">
+					<div class={['seen', { over: !beside }]} data-wall={beside ? '' : undefined} transition:expand><div class="whole">
 						<BotPc bot={screen!}>
 							{#snippet before()}
 								{#if !beside}<Button size="small" icon={ChevronLeft} label="Chat" onclick={() => (alone ? watch(false) : see())} />{/if}
@@ -273,10 +278,20 @@
 	/* El chat, estrecho a la izquierda, y el navegador con todo lo demás. */
 	.window {
 		--rail: 4.25rem;
-		--chat: calc(clamp(20rem, 36%, 30rem) + var(--rail));
+		--wide: clamp(20rem, 36%, 30rem);
+		--chat: calc(var(--wide) + var(--rail));
+		/** Lo que mide la cabecera de un chat. */
+		--head: 4.5rem;
 		position: relative;
+
+		/* Mientras el mini PC llega, lo que aún no ha cubierto se ve como el fondo del chat, que ya está en su ancho. */
+		&.split {
+			background: linear-gradient(to right, transparent var(--chat), var(--wall) var(--chat)) 0 var(--head) no-repeat, linear-gradient(var(--surface), var(--surface));
+		}
 	}
 	:global(.inbox) .open.narrow {
+		flex: none;
+		width: var(--wide);
 		container-type: inline-size;
 	}
 	/* Las caras de los bots, a mano para pasar de uno a otro sin soltar la pantalla. */
@@ -287,6 +302,10 @@
 		align-items: center;
 		gap: 0.375rem;
 		width: var(--rail);
+		/* Tapa la lista, que se va por debajo. */
+		position: relative;
+		z-index: 1;
+		background: linear-gradient(var(--surface), var(--surface)) var(--color-page);
 		padding-block: 0.75rem;
 		border-right: 1px solid var(--color-line);
 		overflow-y: auto;
@@ -378,39 +397,33 @@
 		padding-top: env(safe-area-inset-top);
 		background-color: var(--color-page);
 	}
-	/* La lista se va entera por la izquierda, sin encogerse, y a la vez que llega el navegador. */
+	/* La lista se va entera por la izquierda, sin encogerse, y a la vez que llega el mini PC. Se la ve hasta que ha salido. */
 	:global(.inbox) .list {
-		transition:
-			margin 420ms cubic-bezier(0.33, 1, 0.68, 1),
-			visibility 420ms;
+		transition: visibility 320ms;
 
 		&.folded {
 			margin-left: calc(-1 * clamp(18rem, 36%, 24rem));
 			visibility: hidden;
 		}
 	}
-	/* Lo de dentro tiene desde el principio su ancho de llegada: se descubre, y no se recoloca a cada paso. */
+	/* Fuera de la fila, con su tamaño de siempre: al irse, el chat ya ocupa su sitio por debajo. */
 	.seen {
-		flex: none;
+		position: absolute;
+		inset: 0 0 0 auto;
+		z-index: 2;
 		width: calc(100% - var(--chat));
 		overflow: hidden;
+		background: linear-gradient(var(--surface), var(--surface)) var(--color-page);
 
 		&.over {
-			position: absolute;
-			inset: 0;
-			z-index: 2;
 			width: 100%;
-			/* La superficie deja ver lo de detrás, y aquí detrás está el chat: debajo de ella va la página, que no. */
-			background: linear-gradient(var(--surface), var(--surface)) var(--color-page);
 		}
 	}
 	.whole {
-		width: calc(100cqi - clamp(20rem, 36cqi, 30rem) - 4.25rem);
 		height: 100%;
 		border-left: 1px solid var(--color-line);
 
 		.over & {
-			width: 100%;
 			border-left: 0;
 		}
 	}

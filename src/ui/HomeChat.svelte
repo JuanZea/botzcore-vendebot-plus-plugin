@@ -32,6 +32,7 @@
 	import Options from './Options.svelte';
 	import { shell } from './shell.svelte';
 	import { copy, menuHere, selected } from './talking';
+	import { paper } from './paper';
 
 	// Una conversación de botzcore con un bot: su Home o cualquiera de las que tenga abiertas. Es la misma que se ve allí, y lo que se diga en
 	// un sitio aparece en el otro; aquí va con el aspecto de los demás chats de Plus (chat.css).
@@ -214,7 +215,7 @@
 <section class={['talking home', { watching: !!pc }]} aria-label="Conversación con {bot.name}">
 	{@render head()}
 	{@render pc?.()}
-	<div class="wall">
+	<div class="wall" {@attach paper}>
 		<Options label="Opciones del mensaje" groups={over ? lineOptions : []} {onact}>
 			{#snippet area(props)}
 		<div {...props} class="thread" bind:this={log} onscroll={scrolled} oncontextmenucapture={point} onpointerdowncapture={point}>

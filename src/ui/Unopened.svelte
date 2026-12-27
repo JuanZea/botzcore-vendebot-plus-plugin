@@ -9,6 +9,7 @@
 	import Face from './Face.svelte';
 	import { lens } from './lens';
 	import { shell } from './shell.svelte';
+	import { paper } from './paper';
 
 	// Un grupo en el que escribieron, sin abrir: se ve lo último que se dijo. Donde se pueden llevar, la persona dice si entra.
 	let { one }: { one: Unopened } = $props();
@@ -22,7 +23,7 @@
 			<span><strong class="cut">{one.name}</strong><span class="quiet cut">Grupo · {one.channel}</span></span>
 		</div>
 	</header>
-	<div class="wall">
+	<div class="wall" {@attach paper}>
 		<div class="thread">
 			<div class="lines" role="log" aria-label="Lo último que se dijo">
 				{#if one.at}<p class="day">{ago(one.at, crm.now)}</p>{/if}

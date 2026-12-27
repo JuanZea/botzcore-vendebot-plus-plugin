@@ -1,18 +1,26 @@
 import { clamp, perchAt, type Point, type Stage, type Surface } from './flight.ts';
+import { against, type Strike } from './obstacles.ts';
 
 /** Outward pressure and tangential motion do different things to soft ink. */
-export function rubbing(surface: Surface, pointer: Point, center: Point, velocity: Point, perch: number) {
+export function rubbing(surface: Surface, pointer: Point, center: Point, velocity: Point, perch: number,
+	normal?: Pick<Strike, 'nx' | 'ny'>, wet = 0) {
 	const vertical = surface === 'left' || surface === 'right';
 	const sign = surface === 'left' || surface === 'ceiling' ? -1 : 1;
-	const tangent = vertical ? velocity.y : velocity.x;
+	const nx = normal?.nx ?? (vertical ? -sign : 0);
+	const ny = normal?.ny ?? (vertical ? 0 : -sign);
+	const tangent = velocity.x * ny - velocity.y * nx;
 	// The raised step itself exerts no extra finger pressure.
-	const pushed = vertical ? pointer.x - center.x : pointer.y - center.y;
+	const pushed = (center.x - pointer.x) * nx + (center.y - pointer.y) * ny;
 	const travel = surface === 'perch' && Math.abs(pointer.y - perch) < Math.abs(pushed) ? pointer.y - perch : pushed;
-	const load = clamp(sign * travel / 18, 0, 1);
+	const load = clamp(travel / 18, 0, 1);
 	const slip = Math.tanh(tangent / 670);
-	const force = .055 + .145 * load + .085 * Math.abs(slip);
-	const shear = -sign * slip * (.14 + .14 * load);
-	return { tangent, load, pressure: vertical ? -force * .8 : force, shearX: vertical ? 0 : shear, shearY: vertical ? shear : 0 };
+	const force = (.055 + .145 * load + .085 * Math.abs(slip)) * (1 - .12 * wet);
+	const shear = slip * (.14 + .14 * load + .055 * wet);
+	// Resolve the strain in the local normal and tangent. At 45 degrees
+	// compression lives mostly in the off-diagonal part of the matrix.
+	const cross = nx && ny ? -1.75 * nx * ny * force : 0;
+	return { tangent, load, pressure: (ny * ny - .8 * nx * nx) * force,
+		shearX: cross + shear * ny * ny, shearY: cross - shear * nx * nx };
 }
 
 // The pointer stays in control. Only a few pixels of the body lag behind,
@@ -20,6 +28,9 @@ export function rubbing(surface: Surface, pointer: Point, center: Point, velocit
 export class Jelly {
 	x = 0;
 	y = 0;
+	// The rendered centre includes lag and the inset of the visible skin.
+	centerX = 0;
+	centerY = 0;
 	tilt = 0;
 	squash = 0;
 	private vx = 0;
@@ -29,6 +40,7 @@ export class Jelly {
 	private pressure = 0;
 	private shearX = 0;
 	private shearY = 0;
+	private shearDelta = 0;
 	private compressionSpeed = 0;
 	private inset?: { left: number; right: number; top: number; bottom: number };
 
@@ -47,6 +59,20 @@ export class Jelly {
 		const share = Math.min(.24, 430 / (Math.hypot(vx, vy) || 1));
 		this.vx = vx * share;
 		this.vy = vy * share;
+	}
+
+	// A taut strand lets go. Give back a little elastic energy without
+	// changing the throw itself or moving the user's grip.
+	peel(nx: number, ny: number, wet: number) {
+		const impulse = 70 + 134 * wet;
+		this.vx += nx * impulse;
+		this.vy += ny * impulse;
+		this.compressionSpeed += (nx * nx - ny * ny) * (2.2 + 3.5 * wet);
+	}
+
+	corner(nx: number, ny: number, force: number) {
+		const cross = -1.75 * nx * ny * (.03 + .19 * force);
+		this.shearX = this.shearY = cross;
 	}
 
 	/** Integrate in small steps to keep the response steady on slower displays. */
@@ -72,6 +98,7 @@ export class Jelly {
 		}
 		this.shearX += ((rub?.shearX ?? 0) - this.shearX) * ease;
 		this.shearY += ((rub?.shearY ?? 0) - this.shearY) * ease;
+		this.shearDelta = Math.abs((rub?.shearX ?? 0) - this.shearX) + Math.abs((rub?.shearY ?? 0) - this.shearY);
 		// A stretch axis is the same after half a turn. Follow the shorter arc.
 		if (speed > 100) {
 			const delta = Math.atan2(vy, vx) - this.angle;
@@ -84,7 +111,7 @@ export class Jelly {
 	get moving() {
 		return Math.abs(this.x) + Math.abs(this.y) > .05 || Math.abs(this.vx) + Math.abs(this.vy) > 2 ||
 			Math.abs(this.tilt) > .1 || Math.abs(this.compressionSpeed) > .04 ||
-			Math.abs(this.squash - this.pressure) + this.stretch + Math.abs(this.shearX) + Math.abs(this.shearY) > .002;
+			Math.abs(this.squash - this.pressure) + this.stretch + this.shearDelta > .002;
 	}
 
 	/** Keep the compressed side on the surface. The outer scale is in world
@@ -100,9 +127,24 @@ export class Jelly {
 		};
 		const west = near(point.x - left), east = near(right - point.x);
 		const north = near(point.y - top), south = near(floor - point.y);
-		const pinned = Math.max(west, east, north, south);
-		const x = clamp(point.x + this.x * (1 - Math.max(west, east)), left, right);
-		const y = clamp(point.y + this.y * (1 - Math.max(north, south)), top, floor);
+		let edge: Strike | undefined, pressure = 0;
+		if (stage.blocks) for (const block of stage.blocks) {
+			const hit = against(point.x, point.y, radius * 2, block);
+			if (!hit) continue;
+			const gap = (point.x - hit.x) * hit.nx + (point.y - hit.y) * hit.ny - radius;
+			const load = near(gap);
+			if (load > pressure) { edge = hit; pressure = load; }
+		}
+		const pinned = Math.max(west, east, north, south, pressure);
+		let lagX = this.x * (1 - Math.max(west, east));
+		let lagY = this.y * (1 - Math.max(north, south));
+		if (edge) {
+			const into = pressure * (lagX * edge.nx + lagY * edge.ny);
+			lagX -= edge.nx * into;
+			lagY -= edge.ny * into;
+		}
+		const x = clamp(point.x + lagX, left, right);
+		const y = clamp(point.y + lagY, top, floor);
 		const sx = 1 + this.squash;
 		const sy = 1 / sx;
 		const contact = (at: number, lo: number, hi: number) => Math.max(0, radius - at + lo) - Math.max(0, radius - hi + at);
@@ -115,10 +157,25 @@ export class Jelly {
 			// already overlaps the composer and must line up again at rest.
 			dx += sx * ((pad.right * width + 1) * east - (pad.left * width + 1) * west);
 			dy -= sy * (pad.top * width + 1) * north;
-			if (!onPerch) dy += sy * (pad.bottom * width + 1) * south;
+			dy += sy * (pad.bottom * width + 1) * south * (onPerch ? clamp(this.squash * 16, 0, 1) : 1);
+			if (edge) {
+				const { nx, ny } = edge;
+				const rx = radius - width * (nx > 0 ? pad.left : pad.right);
+				const ry = radius - width * (ny > 0 ? pad.top : pad.bottom);
+				// The support radius of the ellipse after both transforms.
+				// Ignoring the shear opens up a gap on a diagonal press.
+				const u = nx * sx + ny * sy * this.shearY;
+				const v = ny * sy + u * this.shearX;
+				const extent = Math.hypot(rx * u, ry * v);
+				const sink = (radius - extent + 1) * pressure;
+				dx -= nx * sink;
+				dy -= ny * sink;
+			}
 		}
+		this.centerX = originX + dx;
+		this.centerY = originY + dy;
 		const tilt = this.tilt * (1 - pinned);
-		const room = Math.max(0, Math.min(x - left, right - x, y - top, floor - y));
+		const room = Math.max(0, Math.min(x - left, right - x, y - top, floor - y, (1 - pressure) * radius));
 		const stretch = 1 + this.stretch * Math.min(1, room / radius) * Math.max(0, 1 - Math.abs(this.squash) * 6);
 		let base = `translate3d(${dx}px,${dy}px,0) scale(${sx},${sy})`;
 		// Shear parallel to the contacted edge. The back of the body drags

@@ -3,13 +3,14 @@
 	import X from '@lucide/svelte/icons/x';
 	import type { Contact } from '../crm/types';
 	import Face from './Face.svelte';
+	import { paper } from './paper';
 
 	// Lo de arriba de una ficha: su cara en grande, cómo se llama y algo más. La de un cliente y la de un grupo, igual.
 	let { contact, said, onshut }: { contact: Contact; said: string; onshut: () => void } = $props();
 </script>
 
 <header class="file-head person-head">
-	<div class="wall" aria-hidden="true"></div>
+	<div class="wall" {@attach paper} aria-hidden="true"></div>
 	<span class="photo"><Face who="cliente" of={contact.id} name={contact.name} size={112} /></span>
 	<div class="file-name named">
 		<h2>{contact.name}</h2>

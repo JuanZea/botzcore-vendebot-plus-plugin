@@ -1,5 +1,6 @@
 import { wetRim } from './rim.ts';
 import { clamp, type Point } from './flight.ts';
+import type { Strike } from './obstacles.ts';
 
 // The button that goes back down stands on the line the bot keeps over the box, in the middle of it. The bot comes
 // first there: where it sits, is carried or flies through, the button gives way along the line, as a thing pushed
@@ -12,6 +13,7 @@ export const rail = { hold: 210, calm: 24, room: 5, most: 1400 };
 
 /** A thing that gives way along a line: how far it is from its place, and how fast it is going. */
 export type Slid = { shift: number; speed: number };
+type Track = { radius: number; boxLeft: number; boxRight: number; tab?: { left: number } };
 
 /**
  * Moves it on by so long, in seconds: drawn back to its place, and never nearer to what pushes it than their sizes
@@ -57,22 +59,32 @@ export function slide(it: Slid, step: number, home: Point, other: (Point & { vx:
 /** Whether it is where it belongs and still: nothing more is to be worked out until something moves. */
 export const settled = (it: Slid, before: number) => Math.abs(it.speed) < 2 && Math.abs(it.shift - before) < 0.05;
 
-export function bumper(row: HTMLElement, figure: () => HTMLElement | undefined, tint: () => string, edge?: () => HTMLElement | undefined) {
-	const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+export function bumper(row: HTMLElement, figure: () => HTMLElement | undefined, tint: () => string,
+	reduced: MediaQueryList, edge?: () => HTMLElement | undefined) {
 	const it: Slid = { shift: 0, speed: 0 };
 	let frame = 0;
 	let last = 0;
 	let was: Point | undefined;
-	let moving: { point: Point; stage: { radius: number; boxLeft: number; boxRight: number } } | undefined;
+	let moving: { point: Point; stage: Track } | undefined;
 	let stained = 0;
-	// Several drops can arrive together. Keep all of their mass in the
-	// canvas profile, but create at most one decoration per control per frame.
+	// Several drops can arrive together. Decorate each control at most once per frame.
 	const painted = new WeakMap<HTMLElement, CSSNumberish>();
 	// Where the conversation is, of which the button is: the nearest thing around the line that has one.
 	let around: Element | null | undefined;
 	let downButton: HTMLElement | undefined;
+	let rect: DOMRect | undefined;
+	let measured: CSSNumberish | null = null;
+	function bounds(down: HTMLElement) {
+		const now = document.timeline.currentTime;
+		if (now === null || measured !== now || !rect) {
+			rect = down.getBoundingClientRect();
+			measured = now;
+		}
+		return rect;
+	}
 	const button = () => {
 		if (downButton?.isConnected) return downButton;
+		rect = undefined;
 		if (!around?.isConnected) {
 			around = row.parentElement;
 			while (around && !around.querySelector('.thread')) around = around.parentElement;
@@ -90,7 +102,7 @@ export function bumper(row: HTMLElement, figure: () => HTMLElement | undefined, 
 		}
 		const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
 		last = now;
-		const box = down.getBoundingClientRect();
+		const box = bounds(down);
 		// Where it stands with nothing pushing it: where it is, less how far it has been pushed.
 		const home = { x: box.left + box.width / 2 - it.shift, y: box.top + box.height / 2 };
 		const bot = moving ? undefined : figure()?.getBoundingClientRect();
@@ -102,7 +114,7 @@ export function bumper(row: HTMLElement, figure: () => HTMLElement | undefined, 
 		const line = moving ? undefined : row.getBoundingClientRect();
 		const left = moving?.stage.boxLeft ?? line!.left;
 		const right = moving?.stage.boxRight ?? line!.right;
-		const limit = Math.min(right, edge?.()?.getBoundingClientRect().left ?? right) - box.width / 2 - 4;
+		const limit = Math.min(right, moving?.stage.tab?.left ?? edge?.()?.getBoundingClientRect().left ?? right) - box.width / 2 - 4;
 		const minimum = left + box.width / 2 + 4;
 		const span = Math.max(0, home.x - minimum, limit - home.x);
 		const before = it.shift;
@@ -175,18 +187,28 @@ export function bumper(row: HTMLElement, figure: () => HTMLElement | undefined, 
 	watch();
 	const again = () => (watch(), wake());
 	addEventListener('resize', again);
-	reduced.addEventListener('change', clearStains);
 	wake();
 
 	return {
+		clearStains,
 		button() {
-			const rect = downButton?.isConnected && downButton.getBoundingClientRect();
-			if (rect && rect.width) return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2, radius: rect.width / 2 };
+			const box = downButton?.isConnected && bounds(downButton);
+			if (box && box.width) return { x: box.left + box.width / 2, y: box.top + box.height / 2, radius: box.width / 2 };
+		},
+		knock(hit: Strike, force: number) {
+			if (!downButton?.isConnected || reduced.matches) return;
+			// Equal and opposite impulse along the rail. At the very top
+			// the button yields towards the more open side.
+			const push = Math.abs(hit.nx) < .1 ? (it.shift <= 0 ? .24 : -.24) : -hit.nx;
+			it.speed = clamp(it.speed + push * force * rail.most, -rail.most, rail.most);
+			stained = performance.now();
+			stain(downButton, Math.atan2(hit.ny, hit.nx), force);
+			wake();
 		},
 		hit(target: 'tab' | 'button', x: number, y: number, force: number) {
 			const control = target === 'tab' ? edge?.() : downButton;
 			if (!control?.isConnected || reduced.matches) return;
-			const rect = control.getBoundingClientRect();
+			const rect = target === 'button' ? bounds(control) : control.getBoundingClientRect();
 			if (target === 'button') {
 				stain(control, Math.atan2(y - rect.top - rect.height / 2, x - rect.left - rect.width / 2), force);
 			} else {
@@ -205,7 +227,7 @@ export function bumper(row: HTMLElement, figure: () => HTMLElement | undefined, 
 			moving = undefined;
 			again();
 		},
-		move(point: Point, stage: { radius: number; boxLeft: number; boxRight: number }) {
+		move(point: Point, stage: Track) {
 			moving = { point: { x: point.x, y: point.y }, stage };
 			if (!watched?.isConnected) watch();
 			if (downButton?.isConnected) wake();
@@ -217,7 +239,6 @@ export function bumper(row: HTMLElement, figure: () => HTMLElement | undefined, 
 			seen.disconnect();
 			watched = undefined;
 			removeEventListener('resize', again);
-			reduced.removeEventListener('change', clearStains);
 			clearStains();
 			button()?.style.removeProperty('--thread-down-shift');
 		}

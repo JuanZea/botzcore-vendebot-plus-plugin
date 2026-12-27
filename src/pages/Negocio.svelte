@@ -27,6 +27,7 @@
 	import { looks, wearing } from '../ui/looks.svelte';
 	import PlaceMenu from '../ui/PlaceMenu.svelte';
 	import { shell } from '../ui/shell.svelte';
+	import { paper } from '../ui/paper';
 
 	// El negocio, en el teléfono: quién es, pasar a otro, y lo que no cabe en la barra de abajo.
 	const here = $derived(places.here);
@@ -39,7 +40,7 @@
 </script>
 
 <div class="scroll">
-	<div class="wall" aria-hidden="true"></div>
+	<div class="wall" {@attach paper} aria-hidden="true"></div>
 	<div class="column">
 		<header>
 			<span class="face"><Face who="cliente" name={here.name} size={112} /></span>

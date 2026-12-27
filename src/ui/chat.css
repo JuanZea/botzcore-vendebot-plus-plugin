@@ -73,15 +73,17 @@
 	min-height: 0;
 	background-color: var(--wall);
 	isolation: isolate;
+	--drawing: url('./dibujos.svg');
 
 	&::before {
 		content: '';
 		position: absolute;
 		inset: 0;
 		z-index: -1;
-		background-color: var(--doodle);
-		mask: url('./dibujos.svg') 0 0 / 35rem;
-		/* En su capa: es caro de pintar, y así se pinta una vez. */
+		/* Los dibujitos, ya convertidos en una imagen de su color (paper.ts). El color se deja aquí, que es de donde lo toma. */
+		color: var(--doodle);
+		background: var(--paper, none) 0 0 / 35rem;
+		/* En su capa, para que deslizar los mensajes no lo repinte. */
 		will-change: transform;
 		pointer-events: none;
 	}

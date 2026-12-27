@@ -15,7 +15,19 @@ export class Ripples {
 		if (!(depth > gap + .25) || !way) return false;
 		const last = this.pulses[(this.cursor + count - 1) % count];
 		if (last && last.way === way && Math.abs(last.at - at) < 6 && now - last.born < 130) return false;
-		const strength = Math.min(1, (depth - gap) / 2.5);
+		this.emit(at, way, now, Math.min(1, (depth - gap) / 2.5));
+		return true;
+	}
+
+	// A strike splits the film in two. The trough follows the point of
+	// contact. A glancing blow puts more energy into the leading wave.
+	strike(at: number, lean: number, force: number, now: number) {
+		this.emit(at, 0, now, force);
+		this.emit(at, -1, now, force * (.72 - .28 * lean));
+		this.emit(at, 1, now, force * (.72 + .28 * lean));
+	}
+
+	private emit(at: number, way: number, now: number, strength: number) {
 		const pulse = this.pulses[this.cursor] ??= { at, way, born: now, strength };
 		pulse.at = at;
 		pulse.way = way;
@@ -23,7 +35,12 @@ export class Ripples {
 		pulse.strength = strength;
 		this.cursor = (this.cursor + 1) % count;
 		this.last = now;
-		return true;
+	}
+
+	// Most of the displacement is in the initial crest. Its faint
+	// tail can use the slower cadence of the settling film.
+	fresh(now: number) {
+		return now - this.last < lifetime * .34;
 	}
 
 	apply(levels: Float32Array, now: number) {
@@ -31,12 +48,34 @@ export class Ripples {
 		for (const pulse of this.pulses) {
 			const t = (now - pulse.born) / lifetime;
 			if (t <= 0 || t >= 1) continue;
+			if (!pulse.way) {
+				// Squeeze into the lips, never into an empty neighbour or
+				// off an edge. Surface tension fills the dent back in.
+				if (t < .42) this.dent(levels, pulse.at, pulse.strength * smooth(t * 32) * (1 - smooth(t / .42)));
+				continue;
+			}
 			const energy = pulse.strength * smooth(t * 15) * (1 - t) ** 2;
 			const center = pulse.at + pulse.way * (1 + 16 * t * (1 - .45 * t));
 			this.shift(levels, center, pulse.way, energy);
 			this.shift(levels, center - pulse.way * 4, -pulse.way, energy * .42);
 		}
 		return true;
+	}
+
+	private dent(levels: Float32Array, at: number, force: number) {
+		for (let j = -2; j <= 2; j++) {
+			const i = at + j;
+			if (!(levels[i] > 0)) continue;
+			const share = levels[i] * force * (.78 - .15 * j * j);
+			for (let side = -1; side <= 1; side += 2) {
+				if (j * side < 0) continue;
+				const to = at + side * 3;
+				if (!(levels[to] > 0 && levels[to - side] > 0 && levels[to - side * 2] > 0)) continue;
+				const amount = j ? share : share * .5;
+				levels[i] -= amount;
+				levels[to] += amount;
+			}
+		}
 	}
 
 	private shift(levels: Float32Array, center: number, way: number, energy: number) {

@@ -37,6 +37,7 @@
 	import Options from './Options.svelte';
 	import { simple, titleOf } from './rooms';
 	import { copy, selected, menuHere } from './talking';
+	import { paper } from './paper';
 
 	// Lo que se habla con un bot, o con varios en un grupo. Nada de esto le llega a un cliente. Con una @ se llama a otro, que
 	// entra en la conversación, y lo que se acuerde se puede dejar como regla de los que están.
@@ -184,7 +185,7 @@
 		</div>
 	</header>
 
-	<div class="wall">
+	<div class="wall" {@attach paper}>
 		<Options label={over ? 'Opciones del mensaje' : 'Opciones del chat'} groups={over ? lineOptions : optionsOf} onact={(value) => (over ? online(value, over) : onact(value))}>
 			{#snippet area(props)}
 		<div {...props} class="thread" bind:this={thread} oncontextmenucapture={point} onpointerdowncapture={point}>
