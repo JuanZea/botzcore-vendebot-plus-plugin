@@ -42,7 +42,7 @@ export function stepsOf(bot: string, text: string) {
 		const plain = plainOf(own);
 		const ask = /^.*?\?(?=\s|$)/s.exec(plain)?.[0] ?? plain;
 		// Lo que contó de ese cliente antes de preguntar, y lo que añadió a la pregunta.
-		const lead = [partsAbout(text, subjectOf({ title, ask })), plain.slice(ask.length).trim()].filter(Boolean).join('\n');
+		const lead = [partsAbout(text, subjectOf({ title, ask, text }), 900), plain.slice(ask.length).trim()].filter(Boolean).join('\n');
 		const details = Object.fromEntries(options.flatMap((one) => (one.detail ? [[one.label, plainOf(one.detail)]] : [])));
 		return { id: nameOf(bot, `${title} ${ask}`), title, ask: tight(ask), lead, options: options.map((one) => one.label), multiple, ...(Object.keys(details).length && { details }), ...(options[recommended] && { best: options[recommended].label }) };
 	});

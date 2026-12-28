@@ -59,6 +59,16 @@
 		void pending.overdue;
 		if (heart.chats) untrack(() => pending.refresh());
 	});
+	// Y si a alguna le falta qué es o para dónde va, se le pregunta al bot sin esperar a que se gire la tarjeta.
+	$effect(() => {
+		void [pending.unclear, pending.listing.size];
+		if (heart.chats) untrack(() => pending.clear());
+	});
+	/** La línea de encima de cada pregunta: de quién es, qué y para dónde. */
+	const lineOf = (one: Pend) => {
+		const { hint, facts } = pending.front(one);
+		return [hint, ...facts.filter(({ kind }) => kind === 'cosa' || kind === 'lugar').map(({ text }) => text)].filter(Boolean).join(' · ');
+	};
 	$effect(() => {
 		const one = items.find((it) => it.id === open);
 		untrack(() => pending.hint(one));
@@ -100,11 +110,12 @@
 		<ul class="sheet">
 			{#each items.slice(0, rows) as one (one.id)}
 				{@const on = open === one.id}
+				{@const line = lineOf(one)}
 				<li class={{ on }} out:slide={eased(240)}>
 					<div class="row">
 						<button type="button" class="what" aria-expanded={on} onclick={() => { open = on ? undefined : one.id; if (!on) pending.look(one); }}>
 							<span title={one.bot ? crm.nameOf(one.bot) : 'Tú'}><Face who={one.bot ?? 'yo'} size={36} /></span>
-							<div>{#if one.hint || one.timing}<small class="cut">{#if one.timing}<b class={one.timing.state}>{one.timing.state === 'hoy' ? 'Para hoy' : 'Se pasó la fecha'}</b>{one.hint ? ' · ' : ''}{/if}{one.hint}</small>{/if}<strong>{one.ask}</strong></div>
+							<div>{#if line || one.timing}<small class="cut">{#if one.timing}<b class={one.timing.state}>{one.timing.state === 'hoy' ? 'Para hoy' : 'Se pasó la fecha'}</b>{line ? ' · ' : ''}{/if}{line}</small>{/if}<strong>{one.ask}</strong></div>
 						</button>
 						{#if one.binary}
 							<Noted class="act no" label={noOf(one)} note={pending.notes(one).no} onclick={() => pending.answer(one, 'no')}><X size={19} strokeWidth={2.25} /></Noted>
@@ -145,6 +156,15 @@
 			flex: 1 1 0;
 			width: min(100%, 26rem);
 			min-height: 0;
+		}
+		& > :global(.deck.roomy) {
+			width: min(100%, 32rem);
+		}
+	}
+	/* El aviso de deshacer sale debajo de los botones, y no encima. */
+	@media (width >= 48rem) and (height >= 40rem) {
+		.page.tarjetas {
+			padding-bottom: 4.25rem;
 		}
 	}
 	@media (width < 48rem) {
@@ -277,8 +297,8 @@
 			display: -webkit-box;
 			overflow: hidden;
 			-webkit-box-orient: vertical;
-			-webkit-line-clamp: 2;
-			line-clamp: 2;
+			-webkit-line-clamp: 3;
+			line-clamp: 3;
 			font-size: 0.9375rem;
 			font-weight: 500;
 			line-height: 1.3125rem;
@@ -287,9 +307,22 @@
 	}
 	@media (width < 48rem) {
 		.what strong {
-			-webkit-line-clamp: 3;
-			line-clamp: 3;
+			-webkit-line-clamp: 4;
+			line-clamp: 4;
 		}
+		/* De quién es, qué y para dónde no caben en un renglón de teléfono. */
+		.what small {
+			display: -webkit-box;
+			-webkit-box-orient: vertical;
+			-webkit-line-clamp: 4;
+			line-clamp: 4;
+			white-space: normal;
+		}
+	}
+	/* Abierta se lee entera. */
+	.on .what small {
+		display: block;
+		white-space: normal;
 	}
 	.on .what strong {
 		-webkit-line-clamp: unset;

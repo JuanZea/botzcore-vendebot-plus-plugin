@@ -8,6 +8,8 @@
 	import { ago } from '@botzcore/ui';
 	import Arrow from '@lucide/svelte/icons/arrow-up-right';
 	import Sparkles from '@lucide/svelte/icons/sparkles';
+	import { tells } from '../crm/context';
+	import { told } from '../crm/front';
 	import { crm } from '../crm/crm.svelte';
 	import { pending } from '../crm/pending.svelte';
 	import { moment } from '../crm/said';
@@ -28,6 +30,8 @@
 	const bare = (text: string) => text.replace(/[.:;,\s]+$/, '');
 	/** Lo que ya se lee fuera no se dice otra vez, si allí cabe entero. */
 	const lines = $derived(known.said.split(/\n+/).filter((line) => line && (whole || !one.hint || one.hint.length > 36 || bare(line) !== bare(one.hint))));
+	/** Lo que contó al preguntarlo, si el caso no lo recoge ya. */
+	const first = $derived(known.brief && known.said && !told(Object.values(known.brief).join(' '), known.said) ? known.said : '');
 	/** La frase que la explica, si no va ya en lo demás. */
 	const hint = $derived(whole && one.hint && one.hint !== one.title && !known.brief?.pasa && !known.said.includes(bare(one.hint)) ? one.hint : '');
 	const picks = $derived(Object.entries(one.details ?? {}));
@@ -35,19 +39,20 @@
 	const talk = $derived(one.bot && one.place ? `/equipo?con=${'room' in one.place ? `${one.place.room}&chat=plus` : `${one.bot}${session && session !== one.bot ? `&chat=${session}` : ''}`}` : undefined);
 </script>
 
-{#snippet row(label: string, text: string, theirs = false)}<div><dt>{label}</dt><dd class={{ theirs }}>{text}</dd></div>{/snippet}
+{#snippet row(label: string, text: string, theirs = false)}<div><dt>{label}</dt><dd class={['lines', { theirs }]}>{text}</dd></div>{/snippet}
 
 <div class={['back', { whole }]}>
 	{#if one.proposal}<Proposal proposal={one.proposal} bare />
 	{:else}
 		{#if whole}<p class="ask">{#if one.title}<small>{one.title}</small>{/if}{one.ask}</p>{/if}
-		{#if known.brief}
+		{#if known.brief && tells(known.brief)}
 			<dl>
 				{#if known.brief.pasa}{@render row('Qué pasa', known.brief.pasa)}{/if}
 				{#if known.brief.dijo}{@render row('El cliente dijo', known.brief.dijo, true)}{/if}
 				{#if known.brief.propone}{@render row(`${name} propone`, known.brief.propone)}{/if}
 				{#if known.brief.si}{@render row('Si dices que sí', known.brief.si)}{/if}
 				{#if known.brief.no}{@render row('Si dices que no', known.brief.no)}{/if}
+				{#if first}{@render row('Al preguntarlo dijo', first)}{/if}
 			</dl>
 		{:else}
 			{#if hint}<p>{hint}</p>{/if}
@@ -111,6 +116,9 @@
 		line-height: 1.125rem;
 	}
 	/* Lo que dijo el cliente, con sus palabras. */
+	.lines {
+		white-space: pre-line;
+	}
 	.theirs {
 		width: fit-content;
 		margin-top: 0.25rem;

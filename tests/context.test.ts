@@ -75,3 +75,13 @@ test('al pedirle la lista sabe qué día es y qué hay ya en ella', () => {
 	expect(listingOf('')).not.toContain('Esto ya lo tengo');
 	expect(explainingOf('¿La confirmo?', '', now)).toContain('«¿La confirmo?»');
 });
+test('un título de una palabra es un nombre, salvo que sea un tema', () => {
+	const text = 'Atendí a tres.\n\n**Eva** pidió una mesa negra por $180.000, con domicilio a Laureles.\n\nSe cerró la sesión de WhatsApp.\n\nLuis pidió dos camas.';
+	const of = (title: string, ask = '¿Qué día la agendo?') => partsAbout(text, subjectOf({ title, ask, text }));
+	expect(of('Eva')).toBe('Eva pidió una mesa negra por $180.000, con domicilio a Laureles.');
+	expect(of('Pedido de Eva')).toBe(of('Eva'));
+	expect(of('Eva y Luis')).toContain('dos camas');
+	expect(subjectOf({ title: 'Sesión', ask: '¿Vuelvo a entrar?', text }).names).toEqual([]);
+	expect(subjectOf({ title: 'Barniz', ask: '¿Cuál uso?', text: 'Se acabó el barniz mate.' }).names).toEqual([]);
+	expect(subjectOf({ title: 'Eva (Laureles)', ask: '¿La agendo?', text }).names).toEqual(['eva']);
+});

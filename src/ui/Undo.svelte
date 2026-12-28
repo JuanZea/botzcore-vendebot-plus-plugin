@@ -18,7 +18,7 @@
 	});
 </script>
 
-<div class={['place', { above: ['/conversaciones', '/equipo'].includes(page.url.pathname) }]} role="status">
+<div class={['place', { above: ['/conversaciones', '/equipo'].includes(page.url.pathname), low: page.url.pathname === '/pendientes' }]} role="status">
 	{#if pending.going}
 		{#key pending.going}
 			<div class="floating undo going" style:--grace="{grace}ms" in:fly={{ y: 12, ...eased(220) }}>
@@ -78,6 +78,12 @@
 		}
 		.above {
 			inset: var(--plus-top) 0 auto;
+		}
+	}
+	/* En un celular muy bajo no queda hueco bajo los botones de la tarjeta: sale arriba, sobre el título. */
+	@media (width < 48rem) and (height < 44rem) {
+		.low {
+			inset: calc(env(safe-area-inset-top) + 0.375rem) 0 auto;
 		}
 	}
 	.undo {

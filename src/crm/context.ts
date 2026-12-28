@@ -5,6 +5,9 @@ import { plainOf } from './asking';
 
 /** El caso, contado por el bot en pocas palabras. */
 export type Brief = {
+	/** Qué se decide y para dónde va, en dos o tres palabras: es lo que se lee por delante. */
+	que?: string;
+	donde?: string;
 	/** Qué pasa: quién es, qué pidió, cuánto, para cuándo y qué falta. */
 	pasa?: string;
 	/** Lo último que dijo el cliente, tal cual. */
@@ -22,14 +25,24 @@ export type Subject = { names: string[]; words: Set<string> };
 const flat = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 const empty = new Set('para como esta este esto esos esas ellos ella cuando donde cual cuales quieres puedo tengo tiene hago hace haga sobre entre desde hasta todo toda todos todas algo otra otro otros otras solo tambien quiere confirmo confirmar agendo agendar pedido cliente clientes entrega manana lunes martes miercoles jueves viernes sabado domingo'.split(' '));
 /** Lleva mayúscula y no es de nadie. */
-const things = new Set('whatsapp instagram facebook messenger marketplace nequi daviplata bancolombia plus vendebot botzcore home google meta tiktok lunes martes miercoles jueves viernes sabado domingo enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre'.split(' '));
+export const things = new Set('whatsapp instagram facebook messenger marketplace nequi daviplata bancolombia plus vendebot botzcore home google meta tiktok lunes martes miercoles jueves viernes sabado domingo enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre'.split(' '));
 const wordsOf = (text: string) => new Set((flat(text).match(/[\p{L}\p{N}]+/gu) ?? []).filter((one) => (one.length > 3 || /^\d{3,}$/.test(one)) && !empty.has(one)));
 const properIn = (text: string) => (text.match(/(?<=[\p{L}\p{N},;] )\p{Lu}\p{L}{2,}/gu) ?? []).map(flat).filter((one) => !things.has(one));
 
-/** De quién va una pregunta: los nombres que da, o si no los da, sus palabras. */
-export function subjectOf({ title = '', ask, hint = '' }: { title?: string; ask: string; hint?: string }): Subject {
-	const first = title.split(' ')[0]!;
-	const its = /^\p{Lu}\p{L}+ \p{Lu}/u.test(title) && !things.has(flat(first)) ? [flat(first)] : [];
+/** De lo que se suele tratar, y también va con mayúscula al empezar un título. */
+export const topics = new Set('envio envios pago pagos pedido pedidos foto fotos sesion precio precios catalogo ruta rutas entrega entregas nota notas chat chats color colores medida medidas garantia descuento anuncio anuncios campana grupo mensaje mensajes cuenta direccion fecha fechas horario inventario stock existencias transferencia abono abonos saldo reembolso devolucion cambio cambios cliente clientes proveedor bodega domicilio domicilios instalacion cita citas agenda venta ventas compra factura reclamo queja duda pregunta respuesta permiso acceso memoria informe reporte plantilla oferta promocion publicacion publicaciones negocio producto productos material tela modelo local tienda equipo turno'.split(' '));
+/** Los nombres de un título: «Ana Ruiz», «Ana», «Ana y Luis», «Pedido de Ana». */
+function namesIn(title: string, text: string): string[] {
+	const full = /^\p{Lu}\p{L}+(?:\s+\p{Lu}\p{L}+)+/u.exec(title)?.[0];
+	const lone = full ? undefined : /^\p{Lu}\p{L}{2,}(?=$|\s*[,(:—–-]|\s+(?:y|e)\s+\p{Lu})/u.exec(title)?.[0];
+	const first = flat((full ?? lone ?? '').split(/\s/)[0]!);
+	// Una palabra sola puede ser un tema: si en el mensaje va en minúscula, lo es.
+	const isName = !!first && !things.has(first) && !topics.has(first) && (!!full || !new RegExp(`(?<!\\p{L})${lone!.toLowerCase()}(?!\\p{L})`, 'u').test(text));
+	return [...(isName ? [first] : []), ...properIn(title.slice((full ?? lone ?? '').length))];
+}
+/** De quién va una pregunta: los nombres que da, o si no los da, sus palabras. `text`, el mensaje en que se hizo. */
+export function subjectOf({ title = '', ask, hint = '', text = '' }: { title?: string; ask: string; hint?: string; text?: string }): Subject {
+	const its = namesIn(title, text);
 	const asked = properIn(ask);
 	return { names: [...new Set([...its, ...(asked.length || its.length ? asked : properIn(` ${hint}`))])], words: wordsOf(`${title} ${ask}`) };
 }
@@ -66,7 +79,7 @@ export function mentionsOf(said: Said[], subject: Subject, before: number, known
 	const seen = [flat(known)];
 	for (const one of said.toReversed()) {
 		if (one.at >= before || one.who === 'botzcore:desktop' || one.sender) continue;
-		const text = partsAbout(one.text.replace(/^Sobre «([^»]*)»: /, '$1 → '), subject, 260);
+		const text = partsAbout(one.text.replace(/^Sobre «([^»]*)»: /, '$1 → '), subject, 420);
 		const key = flat(text);
 		if (!text || seen.some((it) => it.includes(key) || (it.length > 24 && key.includes(it)))) continue;
 		seen.push(key);
@@ -80,8 +93,10 @@ const line = (value: unknown, most: number) => (typeof value === 'string' ? clip
 /** Lo que contó un bot de un caso, si contó algo. */
 export function briefIn(value: unknown): Brief | undefined {
 	if (typeof value !== 'object' || !value) return;
-	const { pasa, dijo, propone, si, no } = value as Record<string, unknown>;
+	const { que, donde, pasa, dijo, propone, si, no } = value as Record<string, unknown>;
 	const out: Brief = {};
-	for (const [key, text] of [['pasa', line(pasa, 420)], ['dijo', line(dijo, 240).replace(/^[«"“]+|[»"”]+$/g, '')], ['propone', line(propone, 240)], ['si', line(si, 160)], ['no', line(no, 160)]] as const) if (text) out[key] = text;
+	for (const [key, text] of [['que', line(que, 90).replace(/[.\s]+$/, '')], ['donde', line(donde, 90).replace(/[.\s]+$/, '')], ['pasa', line(pasa, 1200)], ['dijo', line(dijo, 700).replace(/^[«"“]+|[»"”]+$/g, '')], ['propone', line(propone, 600)], ['si', line(si, 400)], ['no', line(no, 400)]] as const) if (text) out[key] = text;
 	return Object.keys(out).length ? out : undefined;
 }
+/** Si cuenta algo más que lo que ya se lee por delante. */
+export const tells = (brief?: Brief): boolean => !!brief && !!(brief.pasa || brief.dijo || brief.propone || brief.si || brief.no);

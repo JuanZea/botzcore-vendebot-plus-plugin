@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Check from '@lucide/svelte/icons/check';
+	import Down from '@lucide/svelte/icons/chevron-down';
 	import Clock from '@lucide/svelte/icons/clock-3';
 	import Info from '@lucide/svelte/icons/info';
 	import Reply from '@lucide/svelte/icons/reply';
@@ -7,6 +8,7 @@
 	import X from '@lucide/svelte/icons/x';
 	import { cubicOut } from 'svelte/easing';
 	import { untrack } from 'svelte';
+	import { SvelteSet } from 'svelte/reactivity';
 	import { pending, type Pend, type Side } from '../crm/pending.svelte';
 	import { fit } from './fit';
 	import Noted from './Noted.svelte';
@@ -26,6 +28,13 @@
 	/** Girada, y con el campo abierto para contestar otra cosa. Cada tarjeta empieza de cara. */
 	let turned = $state(false);
 	let writing = $state(false);
+	/** Las que llevan mucho que leer: a esas se les da más sitio, si lo hay. Una vez dado no se les quita, o no pararían de cambiar de tamaño. */
+	const roomy = new SvelteSet<string>();
+	/** Baja casi una pantalla de lo que queda por leer. */
+	const onward = (event: MouseEvent) => {
+		const flow = (event.currentTarget as Element).previousElementSibling!;
+		flow.scrollBy({ top: flow.clientHeight * 0.75, behavior: calm() ? 'auto' : 'smooth' });
+	};
 	/** De cuál se pintó ya el reverso: se deja listo al poco de llegar delante, y girarla no espera. */
 	let primed = $state('');
 	$effect.pre(() => {
@@ -177,14 +186,16 @@
 
 <svelte:window onkeydown={key} />
 
-<div class="deck">
+{#snippet next()}<button type="button" class="next" aria-label="Seguir leyendo" title="Seguir leyendo" onclick={onward}><Down size={20} strokeWidth={2.25} /></button>{/snippet}
+
+<div class={['deck', { roomy: !!now && roomy.has(now) }]}>
 	<div class="pile" bind:this={pile}>
 		{#each seen as one, nth (one.id)}
 			<!-- svelte-ignore a11y_no_noninteractive_element_interactions: lo mismo se hace con los botones de abajo y con las flechas. -->
 			<article class={['card', { behind: nth > 0 }]} style:--nth={nth} inert={nth > 0} aria-hidden={nth > 0} aria-label="Pendiente" onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up} {@attach hold} in:land={one.id} out:leave={one.id}>
 				<div class={['turn', { turned: turned && nth === 0 }]}>
-					<div class="face sheet" inert={turned && nth === 0}><div class="flow" {@attach fit(4)}><PendFront {one} still={nth > 0} /></div></div>
-					{#if nth === 0 && primed === one.id && hasBack(one)}<div class="face sheet other" inert={!turned}><div class="flow" {@attach fit()}><PendBack {one} whole /></div></div>{/if}
+					<div class="face sheet" inert={turned && nth === 0}><div class="flow" {@attach fit(5, () => roomy.add(one.id))}><PendFront {one} still={nth > 0} /></div>{@render next()}</div>
+					{#if nth === 0 && primed === one.id && hasBack(one)}<div class="face sheet other" inert={!turned}><div class="flow" {@attach fit(0, () => roomy.add(one.id))}><PendBack {one} whole /></div>{@render next()}</div>{/if}
 				</div>
 				{#if hasBack(one)}<button type="button" class="flip" aria-pressed={turned} aria-label={turned ? 'Ver la decisión' : 'Ver el detalle'} title={turned ? 'Volver (↓)' : 'Detalle (↓)'} onclick={flip}>{#if turned && nth === 0}<Undo size={20} strokeWidth={2} />{:else}<Info size={20} strokeWidth={2} />{/if}</button>{/if}
 				<span class="veil" aria-hidden="true"></span>
@@ -224,6 +235,13 @@
 		min-height: 9rem;
 		max-height: 28rem;
 		margin-bottom: 2.25rem;
+	}
+	.roomy {
+		width: min(100%, 32rem);
+
+		& .pile {
+			max-height: 40rem;
+		}
 	}
 	.card {
 		position: absolute;
@@ -288,7 +306,34 @@
 		}
 		/* Queda algo por leer debajo: se va borrando, y no se corta. */
 		&:global(.more) {
-			mask-image: linear-gradient(#000 calc(100% - 3.5rem), transparent);
+			mask-image: linear-gradient(#000 calc(100% - min(5rem, 40%)), transparent calc(100% - 1rem));
+		}
+	}
+	/* Que hay más, y con qué seguir si no se quiere arrastrar. */
+	.next {
+		position: absolute;
+		bottom: 0.625rem;
+		right: 0.625rem;
+		z-index: 1;
+		display: grid;
+		place-items: center;
+		width: 2.5rem;
+		height: 2.5rem;
+		border-radius: 50%;
+		/* Opaco: el texto pasa por debajo. */
+		background-color: color-mix(in oklab, var(--color-ink) 11%, var(--color-page));
+		cursor: pointer;
+		visibility: hidden;
+
+		.flow:global(.more) + & {
+			visibility: visible;
+		}
+		.behind & {
+			visibility: hidden !important;
+		}
+		&:focus-visible {
+			outline: 2px solid var(--color-ink);
+			outline-offset: 2px;
 		}
 	}
 	.other {
@@ -318,6 +363,10 @@
 		.behind & {
 			opacity: 0;
 		}
+	}
+	/* Al bajar leyendo, el texto pasa por debajo: que no se mezcle con el dibujo. */
+	.card:has(:global(.flow.long)) .flip {
+		background-color: color-mix(in oklab, var(--color-ink) 7%, var(--color-page));
 	}
 	/* Se tiñe de lo que va a pasar, y sale su seña. */
 	.veil {
@@ -373,6 +422,10 @@
 		gap: 0.875rem;
 		/* Lo que miden los botones: al escribir en su lugar, la tarjeta no cambia de tamaño. */
 		min-height: 4.5rem;
+	}
+	/* Las respuestas no le quitan el sitio a la pregunta: si son muchas, se baja por ellas. En la lista salen todas. */
+	.acts :global(.picks) {
+		max-height: 30dvh;
 	}
 	.row {
 		display: flex;

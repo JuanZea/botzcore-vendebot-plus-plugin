@@ -61,7 +61,7 @@ function lastAsk(text: string): { ask: string; before: string } | undefined {
 }
 
 /** Las últimas palabras antes de la pregunta, por párrafos enteros y sin pasarse. */
-function leadOf(before: string, most = 420): string {
+function leadOf(before: string, most = 900): string {
 	const parts = before.split(/\n{2,}/).filter((one) => one.trim());
 	const out: string[] = [];
 	for (let left = most; parts.length && left > 0; ) {
@@ -90,8 +90,8 @@ export function questionIn(text: string): Question | undefined {
 	return { ask: found.ask, lead: leadOf(found.before), kind: open ? 'abierta' : 'sino', yes: 'Sí, adelante.', no: 'No, por ahora no.', options: [], offer: offer && !open };
 }
 
-/** Un dato suelto que hace falta para decidir: cuándo, a qué hora o cuánto. */
-export type Fact = { kind: 'dia' | 'hora' | 'dinero'; text: string };
+/** Un dato suelto que hace falta para decidir: qué es, para dónde va, cuándo, a qué hora o cuánto. */
+export type Fact = { kind: 'cosa' | 'lugar' | 'dia' | 'hora' | 'dinero'; text: string };
 
 const days = '(?:lunes|martes|miércoles|jueves|viernes|sábado|domingo)';
 const months = '(?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)';
