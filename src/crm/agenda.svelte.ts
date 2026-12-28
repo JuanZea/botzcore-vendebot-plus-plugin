@@ -304,9 +304,10 @@ class Agenda {
 		if (!heart.hasMind) return;
 		const needs = (crm.data.jobs ?? []).some((one) => one.bot === bot && one.version && !one.done);
 		let had = this.#notes.get(bot);
-		const text = needs ? noteOf($state.snapshot(crm.data) as typeof crm.data, bot) : '';
+		// Mientras aún no se puede actualizar, basta con saber si sigue haciendo falta. Al terminar la última tarea se quita enseguida.
+		if (needs && had?.text && Date.now() - had.at < 90_000) return;
+		const text = needs ? noteOf(crm.data, bot) : '';
 		if (had && had.text === text && (!text || Date.now() - had.at < 60 * 60_000)) return;
-		if (had && text && had.text && Date.now() - had.at < 90_000) return;
 		if (!had) {
 			const got = await heart.mind<{ notes: Note[] }>(bot, { kind: 'list' });
 			if ('refused' in got) return;

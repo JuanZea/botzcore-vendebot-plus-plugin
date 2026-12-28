@@ -233,7 +233,7 @@
 		crm.wrong = '';
 	});
 	onMount(() => {
-		const timer = setTimeout(() => crm.ready && void sweep(JSON.stringify(crm.data)).catch(() => undefined), 60_000);
+		const timer = setTimeout(() => crm.ready && void sweep(crm.written()).catch(() => undefined), 60_000);
 		return () => clearTimeout(timer);
 	});
 

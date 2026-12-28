@@ -31,13 +31,19 @@ const signs: [RegExp, number, string][] = [
 
 /** Lo que se lee en lo último que dijo: lo más reciente es lo que más pesa. */
 export function read(talk: Talk | undefined, by: Owner): Reading {
-	const words = (talk?.said ?? []).filter((one) => one.by === 'cliente').slice(-4).reverse();
+	const said = talk?.said ?? [];
+	const words = [];
+	for (let at = said.length - 1; at >= 0 && words.length < 4; at--) {
+		const one = said[at];
+		if (one.by === 'cliente') words.push(one);
+	}
 	let level = 25;
 	let why = 'Habla con normalidad';
 	let most = 0;
 	words.forEach((one, back) => {
+		const text = wordsOf(one);
 		for (const [sign, much, said] of signs) {
-			if (!sign.test(wordsOf(one))) continue;
+			if (!sign.test(text)) continue;
 			const now = much * 0.65 ** back;
 			level += now;
 			if (Math.abs(now) > most) [most, why] = [Math.abs(now), said];
@@ -50,14 +56,13 @@ const hour = 3_600_000;
 const lapse = (ms: number) => (ms < hour ? `${Math.max(1, Math.round(ms / 60_000))} min` : ms < 48 * hour ? `${Math.round(ms / hour)} h` : `${Math.round(ms / hour / 24)} días`);
 /** Cómo está un cliente ahora: lo que se leyó, más lo que lleva esperando y lo que se le debe. Nada, si aún no se sabe de él. */
 export function moodOf(contact: Contact, talk: Talk | undefined, owed: { orders: Order[]; tasks: Task[] }, now: number): Mood | undefined {
-	const late = owed.orders.filter((one) => one.due && one.due < now - 12 * hour && one.step !== 'entregado' && one.step !== 'cancelado').length;
-	const missed = owed.tasks.filter((one) => !one.done && one.due < now - 12 * hour).length;
+	const late = owed.orders.some((one) => one.due && one.due < now - 12 * hour && one.step !== 'entregado' && one.step !== 'cancelado');
+	const missed = owed.tasks.some((one) => !one.done && one.due < now - 12 * hour);
 	if (!contact.mood && !talk?.said.length && !late && !missed) return;
 	const base = contact.mood ?? read(talk, talk?.who ?? 'yo');
-	const last = talk?.said.at(-1);
 	// Espera desde lo primero que dijo y nadie contestó, no desde lo último.
-	const heard = talk?.said.findLastIndex((one) => one.by !== 'cliente') ?? -1;
-	const since = last?.by === 'cliente' ? talk!.said[heard + 1].at : undefined;
+	const said = talk?.said;
+	const since = said?.at(-1)?.by === 'cliente' ? said[said.findLastIndex((one) => one.by !== 'cliente') + 1].at : undefined;
 	// Una charla que se apagó hace más de una semana ya no es alguien esperando.
 	const waited = since && now - since < 7 * 24 * hour ? now - since : 0;
 	const level = clamp(base.level + Math.min(35, (waited / hour) * 1.4) + (late ? 18 : 0) + (missed ? 10 : 0));

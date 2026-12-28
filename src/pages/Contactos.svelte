@@ -7,7 +7,7 @@
 	import { brief } from '../crm/said';
 	import { isOpen } from '../crm/types';
 	import Face from '../ui/Face.svelte';
-	import { near } from '../ui/near';
+	import { firstPage, near } from '../ui/near';
 	import { plain } from '../ui/plain';
 	import { shell } from '../ui/shell.svelte';
 
@@ -16,19 +16,23 @@
 	let by = $state<By>('last');
 	let up = $state(false);
 
-	const rows = $derived.by(() => {
-		const words = plain(asked).split(/\s+/).filter(Boolean);
-		return crm.people
-			.filter((one) => words.every((word) => plain(`${one.name} ${one.company} ${one.phone} ${one.email} ${one.channel}`).includes(word)))
+	// Ni los importes ni el orden cambian al escribir en el buscador.
+	const ordered = $derived(
+		crm.people
 			.map((contact) => {
 				const deals = crm.dealsOf(contact.id);
-				return { contact, open: deals.filter(isOpen).reduce((sum, one) => sum + one.amount, 0), last: crm.lastOf(contact) };
+				const text = plain(`${contact.name} ${contact.company} ${contact.phone} ${contact.email} ${contact.channel}`);
+				return { contact, text, open: deals.filter(isOpen).reduce((sum, one) => sum + one.amount, 0), last: crm.lastOf(contact) };
 			})
-			.sort((a, b) => (by === 'name' ? a.contact.name.localeCompare(b.contact.name, 'es') : a[by] - b[by]) * (up ? 1 : -1));
+			.sort((a, b) => (by === 'name' ? a.contact.name.localeCompare(b.contact.name, 'es') : a[by] - b[by]) * (up ? 1 : -1))
+	);
+	const rows = $derived.by(() => {
+		const words = plain(asked).split(/\s+/).filter(Boolean);
+		return words.length ? ordered.filter(({ text }) => words.every((word) => text.includes(word))) : ordered;
 	});
 
 	/** Cuántos se pintan: los demás, al ir llegando a ellos. */
-	let shown = $state(50);
+	let shown = $state(firstPage(52));
 
 	function sort(to: By) {
 		if (by === to) up = !up;
@@ -80,7 +84,7 @@
 					{/each}
 				</tbody>
 			</table></div>
-			{#if shown < rows.length}{#key shown}<div {@attach near(() => (shown += 50))}></div>{/key}{/if}
+			{#if shown < rows.length}{#key shown}<div {@attach near(() => (shown += 24), 400)}></div>{/key}{/if}
 		{:else}
 			<Blank small title={asked.trim() ? `Nadie con «${asked.trim()}»` : 'Aún no hay contactos'}>
 				{asked.trim() ? 'Prueba con la empresa o con menos letras.' : 'Aparecen aquí al crear una venta.'}

@@ -17,7 +17,7 @@
 	import Gist from '../ui/Gist.svelte';
 	import { wordsOf } from '../crm/gist';
 	import { firstOf } from '../crm/said';
-	import { near } from '../ui/near';
+	import { firstPage, near } from '../ui/near';
 	import { plain } from '../ui/plain';
 	import { shell } from '../ui/shell.svelte';
 	import { slide } from '../ui/slide';
@@ -38,27 +38,33 @@
 	const kind = $derived(kinds.find((one) => one.value === which)!);
 	let asked = $state('');
 
-	const listed = $derived.by(() => {
-		const words = plain(asked).split(/\s+/).filter(Boolean);
-		return crm.talks.filter((talk) => {
-			if (!kind.has(talk)) return false;
-			if (!words.length) return true;
+	/** Solo se lee el historial al buscar. Si llega un mensaje, se vuelve a leer únicamente su chat. */
+	const chats = $derived(crm.data.talks.map((talk) => {
+		const text = $derived.by(() => {
 			const who = crm.contact(talk.contact);
-			const said = plain(`${who?.name} ${who?.company} ${who?.channel} ${talk.said.map(wordsOf).join(' ')}`);
-			return words.every((word) => said.includes(word));
+			return plain(`${who?.name} ${who?.company} ${who?.channel} ${talk.said.map(wordsOf).join(' ')}`);
+		});
+		return { talk, get at() { return talk.said.at(-1)?.at ?? 0; }, text: () => text };
+	}));
+	/** Quien escribió y aún no se ha abierto: va entre las demás, donde le toca por la hora. */
+	const ordered = $derived([
+		...chats,
+		...crm.unopened.map((one) => ({ one, at: one.at!, text: () => plain(`${one.name} ${one.channel} ${one.said ?? ''}`) }))
+	].sort((a, b) => b.at - a.at));
+	const rows = $derived.by(() => {
+		const words = plain(asked).split(/\s+/).filter(Boolean);
+		if (which === 'todas' && !words.length) return ordered;
+		return ordered.filter((row) => {
+			const matches = 'talk' in row ? kind.has(row.talk) : which === 'todas' || (which === 'nuevas' && row.one.unread);
+			if (!matches) return false;
+			if (!words.length) return true;
+			const text = row.text();
+			return words.every((word) => text.includes(word));
 		});
 	});
 
-	/** Quien escribió y aún no se ha abierto: va entre las demás, donde le toca por la hora. */
-	const closed = $derived.by(() => {
-		if (which !== 'todas' && which !== 'nuevas') return [];
-		const words = plain(asked).split(/\s+/).filter(Boolean);
-		return crm.unopened.filter((one) => (which === 'todas' || one.unread) && words.every((word) => plain(`${one.name} ${one.channel} ${one.said ?? ''}`).includes(word)));
-	});
-	const rows = $derived([...listed.map((talk) => ({ talk, at: talk.said.at(-1)?.at ?? 0 })), ...closed.map((one) => ({ one, at: one.at! }))].sort((a, b) => b.at - a.at));
-
 	/** Cuántas se pintan: las demás, al ir llegando a ellas. */
-	let shown = $state(30);
+	let shown = $state(firstPage(68));
 	let width = $state(0);
 	const both = $derived(width >= 704);
 	const con = $derived(page.url.searchParams.get('con'));
@@ -156,7 +162,7 @@
 							{:else}
 								<li><Blank small title={asked.trim() ? `Nada con «${asked.trim()}»` : kind.none}>{asked.trim() ? 'Busca por nombre, empresa o algo que se haya dicho.' : which === 'favoritas' ? 'Añádelos desde las opciones de cada chat.' : which === 'grupos' ? 'Abre un grupo en la lista para traerlo.' : 'Tus bots llevan el resto.'}</Blank></li>
 							{/each}
-							{#if !direct && shown < rows.length}{#key shown}<li {@attach near(() => (shown += 40))}></li>{/key}{/if}
+							{#if !direct && shown < rows.length}{#key shown}<li {@attach near(() => (shown += 16), 400)}></li>{/key}{/if}
 						</ul>
 					{/snippet}
 				</Options>

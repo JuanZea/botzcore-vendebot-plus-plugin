@@ -41,7 +41,7 @@
 		<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 		<div class="scrim" transition:fade={eased(200)} onclick={shut}></div>
 	{/if}
-	<aside bind:this={panel} class={['side', beside.current ? 'sheet' : 'floating']} tabindex="-1" aria-label={deal?.title ?? (order ? crm.titleOf(order) : campaign?.name ?? contact?.name)} transition:fly={shell.phone.current ? { x: '100%', opacity: 1, ...eased(340) } : { x: 16, ...eased(240) }}>
+	<aside bind:this={panel} class={['side', beside.current ? 'sheet' : 'floating']} tabindex="-1" aria-label={deal?.title ?? (order ? crm.titleOf(order) : campaign?.name ?? contact?.name)} transition:fly={shell.phone.current ? { x: '100%', opacity: 1, ...eased(240) } : { x: 16, ...eased(200) }}>
 		{#if deal}
 			{#key deal.id}<DealFile {deal} onshut={shut} />{/key}
 		{:else if order}

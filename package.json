@@ -1,5 +1,6 @@
 {
 	"name": "botzcore-vendebot-plus-plugin",
+	"version": "0.14.5",
 	"private": true,
 	"type": "module",
 	"scripts": {

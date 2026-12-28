@@ -7,11 +7,12 @@ import { deeds, isOpen, siteOf, stageName, totalOf, type About, type Data, type 
 // Lo que hay en el CRM, en pocas líneas, para que un bot conteste con ello delante. Lo que no cambia de un día a otro (el catálogo, lo que
 // se dice del negocio) ya lo tiene en sus reglas.
 
-const some = (title: string, all: string[], most: number): string[] => (all.length ? [`${title} (${all.length}):`, ...all.slice(0, most).map((one) => `- ${one.replace(/\s+/g, ' ')}`), ...(all.length > most ? [`- …y ${all.length - most} más`] : [])] : []);
+const some = <T>(title: string, all: T[], most: number, describe: (one: T) => string): string[] => (all.length ? [`${title} (${all.length}):`, ...all.slice(0, most).map((one) => `- ${describe(one).replace(/\s+/g, ' ')}`), ...(all.length > most ? [`- …y ${all.length - most} más`] : [])] : []);
 const cut = (text: string, most: number) => (text.length > most ? `${text.slice(0, most)}…` : text);
 
 export function brief(data: Data, bot?: string): string {
-	const name = (id?: string) => data.contacts.find((one) => one.id === id)?.name ?? 'alguien';
+	const names = new Map(data.contacts.map((one) => [one.id, one.name]));
+	const name = (id: string) => names.get(id) ?? 'alguien';
 	const owner = (id: string) => (id === 'yo' ? 'la persona' : (data.bots.find((one) => one.id === id)?.name ?? 'un bot'));
 	const trade = tradeOf(data.business?.kind);
 	const me = data.bots.find((one) => one.id === bot);
@@ -21,12 +22,12 @@ export function brief(data: Data, bot?: string): string {
 	return [
 		`Ahora: ${stamp(Date.now()).replace('T', ' ')} (${new Date().toLocaleDateString('es-CO', { weekday: 'long' })}).`,
 		...(me ? [`Tú eres ${me.name}${me.does ? `: ${me.does}` : ''}. Solo contestas los chats que llevas tú. Sin permiso para: ${deeds.filter((one) => me.never?.includes(one.value)).map((one) => one.label.toLowerCase()).join(', ') || 'nada'}.`] : []),
-		...some('Clientes que esperan respuesta', waiting.map((one) => `${name(one.contact)} (la lleva ${owner(one.who)}), ${stamp(one.said.at(-1)!.at).replace('T', ' ')}: ${cut(gistOf(one.said.at(-1)!), 120)}`), 12),
-		...some('Ventas abiertas', data.deals.filter(isOpen).sort((a, b) => b.amount - a.amount).map((one) => `${name(one.contact)}: ${one.title}, ${money(one.amount)}, ${stageName(one.stage)}, la lleva ${owner(one.owner)}`), 20),
-		...some(trade.order.open, (data.orders ?? []).filter((one) => one.step !== 'entregado' && one.step !== 'cancelado').map((one) => `${name(one.contact)}: ${one.items.map((it) => `${it.many} ${it.name}`).join(', ') || 'sin detalle'}, ${money(totalOf(one.items))}, ${trade.order.steps[one.step] ?? one.step}${one.due ? `, para el ${stamp(one.due).replace('T', ' ')}` : ''}${one.paid ? ', pagado' : ', por cobrar'}`), 20),
-		...some('Tareas pendientes de la persona', data.tasks.filter((one) => !one.done).sort((a, b) => a.due - b.due).map((one) => `${one.text}, para el ${stamp(one.due).slice(0, 10)}`), 15),
-		...some('Publicaciones por salir', (data.posts ?? []).filter((one) => !one.done).sort((a, b) => a.at - b.at).map((one) => `${one.outlet}, ${stamp(one.at).replace('T', ' ')}: ${cut(one.text, 80)}`), 8),
-		...some('Anuncios', (data.ads ?? []).map((one) => `«${one.name}» en ${siteOf(one.site).name}: ${one.on ? 'encendido' : 'en pausa'}, ${money(one.daily)} al día, gastado ${money(one.spent)}, ${one.clicks} clics, trajo ${data.contacts.filter((who) => who.ad === one.id).length} clientes`), 12),
+		...some('Clientes que esperan respuesta', waiting, 12, (one) => `${name(one.contact)} (la lleva ${owner(one.who)}), ${stamp(one.said.at(-1)!.at).replace('T', ' ')}: ${cut(gistOf(one.said.at(-1)!), 120)}`),
+		...some('Ventas abiertas', data.deals.filter(isOpen).sort((a, b) => b.amount - a.amount), 20, (one) => `${name(one.contact)}: ${one.title}, ${money(one.amount)}, ${stageName(one.stage)}, la lleva ${owner(one.owner)}`),
+		...some(trade.order.open, (data.orders ?? []).filter((one) => one.step !== 'entregado' && one.step !== 'cancelado'), 20, (one) => `${name(one.contact)}: ${one.items.map((it) => `${it.many} ${it.name}`).join(', ') || 'sin detalle'}, ${money(totalOf(one.items))}, ${trade.order.steps[one.step] ?? one.step}${one.due ? `, para el ${stamp(one.due).replace('T', ' ')}` : ''}${one.paid ? ', pagado' : ', por cobrar'}`),
+		...some('Tareas pendientes de la persona', data.tasks.filter((one) => !one.done).sort((a, b) => a.due - b.due), 15, (one) => `${one.text}, para el ${stamp(one.due).slice(0, 10)}`),
+		...some('Publicaciones por salir', (data.posts ?? []).filter((one) => !one.done).sort((a, b) => a.at - b.at), 8, (one) => `${one.outlet}, ${stamp(one.at).replace('T', ' ')}: ${cut(one.text, 80)}`),
+		...some('Anuncios', data.ads ?? [], 12, (one) => `«${one.name}» en ${siteOf(one.site).name}: ${one.on ? 'encendido' : 'en pausa'}, ${money(one.daily)} al día, gastado ${money(one.spent)}, ${one.clicks} clics, trajo ${data.contacts.filter((who) => who.ad === one.id).length} clientes`),
 		...(bot && groups.some((one) => one.group!.asks.includes(bot)) ? [`Grupos en los que puedes preguntar: ${groups.filter((one) => one.group!.asks.includes(bot)).map((one) => `«${one.name}»`).join(', ')}.`] : []),
 		`En total: ${data.contacts.length - groups.length} contactos, ${data.deals.filter((one) => one.stage === 'ganado').length} ventas ganadas, ${(data.orders ?? []).length} ${trade.order.many}, ${data.proposals.length} propuestas esperando el visto bueno.`
 	].join('\n');

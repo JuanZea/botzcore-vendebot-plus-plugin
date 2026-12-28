@@ -27,19 +27,28 @@ const revived = (said: Said[]) => said.some((one, at) => at > 0 && one.by !== 'c
 /** Si algo ya es una venta: ni lo cancelado, ni una cita sin atender, ni una prueba, ni una mesa sin nada pedido. */
 const counts = (one: Order, kind?: Kind) => one.step !== 'cancelado' && one.items.length > 0 && !(kind === 'citas' && one.step !== 'entregado' && !one.paid) && !(kind === 'suscripcion' && one.step === 'nuevo');
 
-export function salesOf(data: Data): Sale[] {
+/** Para sumar lo vendido basta con los pedidos y las ventas. Solo en Resultados se lee lo hablado para explicar cada una. */
+function salesIn(data: Data): Sale[] {
 	const kind = data.business?.kind;
 	const orders = data.orders ?? [];
 	const told = new Set(orders.flatMap((one) => one.deal ?? []));
-	const all: Sale[] = [
+	const changed = new Map<string, number>();
+	for (const event of data.events) {
+		if (event.kind === 'etapa' && event.at > (changed.get(event.deal) ?? -Infinity)) changed.set(event.deal, event.at);
+	}
+	return [
 		...orders.filter((one) => counts(one, kind)).flatMap((one) =>
 			// Una cita vale el día en que se atiende; una suscripción, cada vez que se renueva.
 			[kind === 'citas' && one.due ? Math.min(one.due, Date.now()) : one.at, ...(one.renewed ?? [])].map((at, nth) => ({ id: nth ? `${one.id}-${nth}` : one.id, at, amount: one.items.reduce((sum, item) => sum + item.price * item.many, 0), contact: one.contact, by: one.by, deal: one.deal, order: one.id, why: [] as Why[] }))
 		),
 		...data.deals
 			.filter((one) => one.stage === 'ganado' && !told.has(one.id))
-			.map((one) => ({ id: one.id, at: Math.max(one.since, ...data.events.filter((event) => event.deal === one.id && event.kind === 'etapa').map((event) => event.at)), amount: one.amount, contact: one.contact, by: one.owner, deal: one.id, why: [] }))
-	].sort((a, b) => a.at - b.at);
+			.map((one) => ({ id: one.id, at: Math.max(one.since, changed.get(one.id) ?? one.since), amount: one.amount, contact: one.contact, by: one.owner, deal: one.id, why: [] }))
+	];
+}
+
+export function salesOf(data: Data): Sale[] {
+	const all = salesIn(data).sort((a, b) => a.at - b.at);
 	const contacts = new Map(data.contacts.map((one) => [one.id, one]));
 	const talks = new Map(data.talks.map((one) => [one.contact, one.said]));
 	/** Lo hablado desde la venta anterior a la misma persona: lo de antes ya contó para aquella. */
@@ -118,5 +127,5 @@ export function backOf(sales: Sale[]) {
 export function soldNow(data: Data): number {
 	const today = new Date();
 	const from = new Date(today.getFullYear(), today.getMonth(), 1).getTime();
-	return salesOf(data).filter((one) => one.at >= from).reduce((sum, one) => sum + one.amount, 0);
+	return total(salesIn(data).filter((one) => one.at >= from));
 }

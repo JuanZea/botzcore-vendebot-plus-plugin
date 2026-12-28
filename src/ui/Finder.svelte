@@ -11,23 +11,41 @@
 	let at = $state(0);
 	let box = $state<HTMLElement>();
 
+	/** Basta con los que caben en el buscador. */
+	function first<T, Hit>(all: T[], limit: number, match: (one: T) => Hit | undefined): Hit[] {
+		const found: Hit[] = [];
+		for (const one of all) {
+			if (found.length >= limit) break;
+			const hit = match(one);
+			if (hit) found.push(hit);
+		}
+		return found;
+	}
+
 	const hits = $derived.by(() => {
 		const words = plain(asked).split(/\s+/).filter(Boolean);
-		const fits = (...said: string[]) => words.every((word) => plain(said.join(' ')).includes(word));
-		const deals = crm.data.deals.flatMap((deal) => {
+		const fits = (...said: string[]) => {
+			if (!words.length) return true;
+			const text = plain(said.join(' '));
+			return words.every((word) => text.includes(word));
+		};
+		// Sin preguntarle nada, las primeras diez ventas o contactos. Al buscar, un poco de cada cosa.
+		const deals = first(crm.data.deals, words.length ? 4 : 10, (deal) => {
 			const who = crm.contact(deal.contact);
 			return who && fits(deal.title, who.name, who.company)
-				? [{ id: deal.id, name: deal.title, aside: `${placeOf(who)}, ${stageName(deal.stage).toLowerCase()}`, end: brief(deal.amount), to: { venta: deal.id } }]
-				: [];
+				? { id: deal.id, name: deal.title, aside: `${placeOf(who)}, ${stageName(deal.stage).toLowerCase()}`, end: brief(deal.amount), to: { venta: deal.id } }
+				: undefined;
 		});
-		const contacts = crm.data.contacts.filter((one) => fits(one.name, one.company, one.phone)).map((one) => ({ id: one.id, name: one.name, aside: one.company, end: one.group ? 'Grupo' : 'Contacto', to: { contacto: one.id } }));
-		const orders = crm.orders.flatMap((one) => {
+		const contacts = first(crm.data.contacts, words.length ? 4 : 10 - deals.length, (one) =>
+			fits(one.name, one.company, one.phone) ? { id: one.id, name: one.name, aside: one.company, end: one.group ? 'Grupo' : 'Contacto', to: { contacto: one.id } } : undefined);
+		if (!words.length) return [...deals, ...contacts];
+		const orders = first(crm.orders, Math.min(3, 10 - deals.length - contacts.length), (one) => {
 			const who = crm.contact(one.contact);
-			return who && fits(crm.sayOf(one).one, String(one.number), who.name, who.company) ? [{ id: one.id, name: crm.titleOf(one), aside: `${placeOf(who)}, ${crm.stepOf(one).toLowerCase()}`, end: brief(totalOf(one.items)), to: { pedido: one.id } }] : [];
+			return who && fits(crm.sayOf(one).one, String(one.number), who.name, who.company) ? { id: one.id, name: crm.titleOf(one), aside: `${placeOf(who)}, ${crm.stepOf(one).toLowerCase()}`, end: brief(totalOf(one.items)), to: { pedido: one.id } } : undefined;
 		});
-		const products = (crm.data.products ?? []).filter((one) => fits(one.name, one.group)).map((one) => ({ id: one.id, name: one.name, aside: one.group || crm.trade.catalog.title, end: brief(one.price), to: { producto: one.id } }));
-		// Un poco de cada cosa, para que de lo primero no se llene.
-		return (words.length ? [...deals.slice(0, 4), ...contacts.slice(0, 4), ...orders.slice(0, 3), ...products.slice(0, 4)] : [...deals, ...contacts]).slice(0, 10);
+		const products = first(crm.data.products ?? [], Math.min(4, 10 - deals.length - contacts.length - orders.length), (one) =>
+			fits(one.name, one.group) ? { id: one.id, name: one.name, aside: one.group || crm.trade.catalog.title, end: brief(one.price), to: { producto: one.id } } : undefined);
+		return [...deals, ...contacts, ...orders, ...products];
 	});
 
 	$effect(() => {

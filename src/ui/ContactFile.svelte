@@ -14,7 +14,7 @@
 	let { contact, onshut }: { contact: Contact; onshut: () => void } = $props();
 	const mood = $derived(crm.moodOf(contact.id));
 	const deals = $derived(crm.dealsOf(contact.id));
-	const orders = $derived(crm.orders.filter((one) => one.contact === contact.id));
+	const orders = $derived(crm.ordersOf(contact.id));
 	// Por dónde llegó: un anuncio, una campaña sin decir cuál de los suyos, o una publicación suelta.
 	const origin = $derived(contact.ad ? `ad:${contact.ad}` : contact.post ? `post:${contact.post}` : contact.campaign ? `campaign:${contact.campaign}` : '');
 	const origins = $derived([

@@ -5,6 +5,7 @@ import { untrack } from 'svelte';
 import { plain } from '../ui/plain';
 import { carry, fileOf } from './files';
 import { gistOf, wordsOf } from './gist';
+import { Histories } from './history';
 import { choicesIn, type Choices } from '../shell/asked';
 import { desk, heart, planned, Unanswered, Unsure, type BotTold } from '../shell/heart.svelte';
 import { aboutClient, brief } from './brief';
@@ -92,41 +93,30 @@ class Crm {
 		} catch {
 			// Lo que quedó a medias no se entiende: vale lo guardado.
 		}
-		this.data = renewed(data);
-		this.#prime(data);
-		for (const [goes, stays] of twins(this.data)) this.#join(goes, stays);
+		this.#load(renewed(data));
+		// Buscar repetidos no necesita hacer reactivo cada mensaje del historial.
+		for (const [goes, stays] of twins(data)) this.#join(goes, stays);
 		this.ready = true;
 	}
 
-	/**
-	 * Lo que se guarda, escrito. Lo dicho no cambia una vez dicho: de cada conversación solo se vuelve a escribir lo suyo si creció o
-	 * cambió algo de ella, y así guardar cuesta lo mismo con diez mensajes que con diez mil.
-	 */
-	#written = new WeakMap<object, { of: string; as: string }>();
-	/** Lo recién traído se escribe antes de volverlo reactivo, que cuesta diez veces menos que después. `raw`, lo mismo que `data`, tal como llegó. */
-	#prime(raw: Data) {
-		for (const kind of ['talks', 'rooms'] as const)
-			raw[kind]?.forEach((one, at) => {
-				const { said, ...its } = one;
-				this.#written.set(this.data[kind]![at]!, { of: `${JSON.stringify(its)}${said.length}${said.at(-1)?.id}`, as: JSON.stringify(one) });
-			});
+	readonly #histories = new Histories();
+	/** También al deshacer o al recibir cambios de otro equipo. */
+	#load(raw: Data) {
+		this.data = raw;
+		for (const kind of ['talks', 'rooms'] as const) {
+			raw[kind]?.forEach((one, at) => this.#histories.load(this.data[kind]![at], one));
+		}
 	}
-	#write(): string {
+	// Leer un chat no vuelve a escribir los pedidos y contactos. Mover una venta tampoco repasa los chats.
+	readonly #details = $derived.by(() => {
 		const { talks, rooms, ...rest } = this.data;
-		const each = (all: { said: { id: string }[] }[]) =>
-			`[${all
-				.map((one) => {
-					const { said, ...its } = one;
-					const of = `${JSON.stringify(its)}${said.length}${said.at(-1)?.id}`;
-					const had = this.#written.get(one);
-					if (had?.of === of) return had.as;
-					const as = untrack(() => JSON.stringify(one));
-					this.#written.set(one, { of, as });
-					return as;
-				})
-				.join()}]`;
-		return `${JSON.stringify(rest).slice(0, -1)},"talks":${each(talks)},"rooms":${each(rooms ?? [])}}`;
-	}
+		return JSON.stringify(rest).slice(0, -1);
+	});
+	readonly #chats = $derived(this.#histories.write(this.data.talks));
+	readonly #team = $derived(this.#histories.write(this.data.rooms ?? []));
+	written = () => `${this.#details},"talks":${this.#chats},"rooms":${this.#team}}`;
+	/** Copia independiente, aprovechando lo ya escrito para guardar. */
+	#snapshot = (): Data => JSON.parse(untrack(this.written));
 	/** Por qué no se está guardando, si no se está. */
 	unsaved = $state('');
 	/** Pide el turno de guardar, para que dos equipos no escriban a la vez. Lo que devuelve lo deja. */
@@ -142,7 +132,7 @@ class Crm {
 	save() {
 		if (!this.ready) return;
 		// Leerlo todo, para enterarse de lo que cambie, espera a que la página esté pintada. Lo que cambie antes se ve al leerlo.
-		if (this.#awake) void this.#write();
+		if (this.#awake) void this.written();
 		else calm(() => (this.#awake = true));
 		this.#due = true;
 		if (this.#timer) return;
@@ -156,7 +146,7 @@ class Crm {
 	flush = () => {
 		if (!this.ready || !this.#due) return;
 		try {
-			localStorage.setItem(this.#left, `{"rev":${this.#rev}${this.#saved && `,"base":${this.#saved}`},"data":${untrack(() => this.#write())}}`);
+			localStorage.setItem(this.#left, `{"rev":${this.#rev}${this.#saved && `,"base":${this.#saved}`},"data":${untrack(this.written)}}`);
 		} catch {
 			// No cabe: se pierde como mucho lo de los últimos segundos.
 		}
@@ -178,18 +168,18 @@ class Crm {
 		let leave: (() => void) | undefined;
 		try {
 			await this.#pull(vault);
-			if (gutted(this.#base, this.data)) this.data = renewed(JSON.parse(this.#saved) as Data);
+			if (gutted(this.#base, this.data)) this.#load(renewed(JSON.parse(this.#saved) as Data));
 			// Se mira cada segundo: sin nada nuevo no se vuelve a escribir todo para compararlo.
 			else if (!this.#due) return void (this.unsaved = '');
 			this.#due = false;
-			if (untrack(() => this.#write()) !== this.#saved && this.still && !(await this.still())) throw new Elsewhere('Otro negocio.');
-			if (untrack(() => this.#write()) !== this.#saved && this.alone) {
+			if (this.still && untrack(this.written) !== this.#saved && !(await this.still())) throw new Elsewhere('Otro negocio.');
+			if (this.alone && untrack(this.written) !== this.#saved) {
 				leave = await this.alone(this.#place).catch(() => undefined);
 				// Mientras se esperaba el turno, el otro pudo guardar lo suyo.
 				await this.#pull(vault);
 			}
 			for (;;) {
-				const text = untrack(() => this.#write());
+				const text = untrack(this.written);
 				if (text === this.#saved) break;
 				try {
 					this.#rev = await vault.write(text, this.#rev);
@@ -221,8 +211,7 @@ class Crm {
 		const theirs = JSON.parse(got.text) as Data;
 		// Lo vació un equipo con una versión de antes: no se le sigue, y al guardar vuelve lo que había.
 		if (gutted(this.#base, theirs)) return void ([this.#rev, this.#saved, this.#due] = [got.rev, got.text, true]);
-		const mine = $state.snapshot(this.data) as Data;
-		this.data = merge(this.#base, mine, theirs);
+		this.#load(merge(this.#base, this.#snapshot(), theirs));
 		this.#due = true;
 		this.#base = theirs;
 		this.#rev = got.rev;
@@ -238,9 +227,9 @@ class Crm {
 
 	/** Hace algo que se puede deshacer, y dice qué fue. */
 	#act(said: string, change: () => void) {
-		const before = $state.snapshot(this.data) as Data;
+		const before = this.#snapshot();
 		change();
-		this.last = { said, before, after: $state.snapshot(this.data) as Data };
+		this.last = { said, before, after: this.#snapshot() };
 	}
 	/** Quita lo que se hizo, y nada más: lo que llegó desde entonces se queda. */
 	undo() {
@@ -251,7 +240,7 @@ class Crm {
 			this.wrong = 'Ya no se puede deshacer: el bot ya lo está haciendo.';
 			return;
 		}
-		if (this.last) this.data = merge(this.last.after, $state.snapshot(this.data) as Data, this.last.before);
+		if (this.last) this.#load(merge(this.last.after, this.#snapshot(), this.last.before));
 		this.last = undefined;
 	}
 	/** Empieza de cero con lo del negocio. Los bots se quedan: son de botzcore. */
@@ -336,9 +325,16 @@ class Crm {
 	nextOf = (deal: string) => this.tasksOf(deal).find((one) => !one.done);
 	/** La hora, que pasa: la paciencia y la prisa dependen de ella. */
 	now = $state(Date.now());
-	readonly #moods = $derived(new Map(this.people.map((one) => [one.id, moodOf(one, this.talkOf(one.id), { orders: (this.data.orders ?? []).filter((order) => order.contact === one.id), tasks: this.dealsOf(one.id).flatMap((deal) => this.tasksOf(deal.id)) }, this.now)])));
+	/** En un chat solo se calcula el ánimo de esa persona. En Hoy se consulta varias veces al ordenar por urgencia. */
+	readonly #moods = $derived(new Map(this.people.map((one) => {
+		const mood = $derived.by(() => {
+			const tasks = this.dealsOf(one.id).flatMap((deal) => this.tasksOf(deal.id));
+			return moodOf(one, this.talkOf(one.id), { orders: this.ordersOf(one.id), tasks }, this.now);
+		});
+		return [one.id, () => mood] as const;
+	})));
 	/** Cómo está un cliente ahora. */
-	moodOf = (contact?: string): Mood | undefined => (contact ? this.#moods.get(contact) : undefined);
+	moodOf = (contact?: string): Mood | undefined => (contact ? this.#moods.get(contact)?.() : undefined);
 	rushOf = (task: Task) => rushOf(task, this.moodOf(this.deal(task.deal)?.contact), this.now);
 	/** Si una tarea va con lo más urgente: las atrasadas, siempre. */
 	presses = (task: Task) => daysTo(task.due) < 0 || this.rushOf(task) >= pressing;
@@ -638,6 +634,8 @@ class Crm {
 		return this.data.orders?.find((one) => one.id !== id && this.going(one) && one.with === what.with && one.due && one.due < until && one.due + long(one.items) > what.due!);
 	}
 	readonly orders = $derived([...(this.data.orders ?? [])].sort((a, b) => b.at - a.at));
+	readonly #ordersByContact = $derived(grouped(this.orders, (one) => one.contact));
+	ordersOf = (contact: string): Order[] => this.#ordersByContact.get(contact) ?? none;
 	order = (id?: string | null) => (id ? this.data.orders?.find((one) => one.id === id) : undefined);
 	/** Quita del catálogo lo que se lleva un pedido, o lo devuelve. */
 	#take(items: Item[], back = false) {
@@ -940,6 +938,7 @@ class Crm {
 		const last = talk.said.at(-1)?.at ?? 0;
 		const { news, met } = untold(talk.said, chat.heard);
 		for (const [had, wa] of met) talk.said.find((one) => one.id === had)!.wa = wa;
+		if (met.length) this.#touch(who.id);
 		for (const [nth, one] of news.entries()) talk.said.push({ id: fresh(), at: Math.max(one.at, last + nth + 1), ...(one.id && { wa: one.id }), by: one.from === 'cliente' ? 'cliente' : 'yo', ...(one.who && { from: one.who }), ...mediaOf(one) });
 		const tail = news.length - 1 - news.findLastIndex((one) => one.from !== 'cliente');
 		if (news.length) talk.unread = tail === news.length ? talk.unread + tail : tail;
@@ -1293,7 +1292,7 @@ class Crm {
 	}
 	#touch(contact: string) {
 		const talk = this.talkOf(contact);
-		if (talk) talk.touched = Date.now();
+		if (talk) talk.touched = Math.max(Date.now(), (talk.touched ?? 0) + 1);
 	}
 	#fail(chore: Extract<Chore, { does: 'enviar' }>, why = 'El bot no lo consiguió', unsure = false) {
 		const one = this.talkOf(chore.contact)?.said.findLast((it) => it.id === chore.said);
@@ -1495,8 +1494,13 @@ class Crm {
 				screen = wantsScreen(answer);
 				const got = report(answer);
 				its = heart.lately(one, where)?.id;
-				const heard = got?.heard && voiced ? this.data.rooms?.find((other) => other.id === id)?.said.find((line) => line.id === voiced)?.media?.find((it) => it.kind === 'audio') : undefined;
-				if (heard) heard.words ??= got!.heard;
+				const spokenIn = got?.heard && voiced ? this.data.rooms?.find((other) => other.id === id) : undefined;
+				const heard = spokenIn?.said.find((line) => line.id === voiced)?.media?.find((it) => it.kind === 'audio');
+				if (spokenIn && heard && heard.words === undefined) {
+					heard.words = got!.heard;
+					// La transcripción se guarda incluso si la respuesta ya la dejó otra pestaña.
+					spokenIn.said = spokenIn.said.slice();
+				}
 				const lost = (got?.wishes ?? []).filter((wish) => wish.does !== 'regla' && this.wish(one, wish) === 'perdida').length;
 				const wanted = got?.wishes.find((wish) => wish.does === 'regla');
 				rule = wanted?.does === 'regla' ? wanted.text : undefined;
@@ -1580,7 +1584,7 @@ class Crm {
 		const rest = one.reactions?.filter((it) => it.by === 'cliente') ?? [];
 		const off = had?.emoji === emoji;
 		one.reactions = off ? rest : [...rest, { by: 'yo', emoji }];
-		talk.touched = Date.now();
+		this.#touch(contact);
 		const who = this.contact(contact);
 		const way = who && this.wayOf(who);
 		if (!way?.link.inside) return;

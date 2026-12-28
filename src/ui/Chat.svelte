@@ -49,7 +49,7 @@
 	import Proposal from './Proposal.svelte';
 	import { shell } from './shell.svelte';
 	import { lens } from './lens';
-	import { near } from './near';
+	import { firstPage, near } from './near';
 	import { swipe } from './swipe';
 	import Gist from './Gist.svelte';
 	import MediaView from './MediaView.svelte';
@@ -86,8 +86,8 @@
 	const byId = $derived(new Map(said.map((one) => [one.id, one])));
 
 	/** Cuántos se pintan, contando desde el último: los de antes, al ir subiendo hacia ellos. */
-	let shown = $state(30);
-	async function earlier(many = shown + 24) {
+	let shown = $state(firstPage(48));
+	async function earlier(many = shown + 16) {
 		const [high, top] = [thread?.scrollHeight ?? 0, thread?.scrollTop ?? 0];
 		shown = many;
 		await tick();
@@ -252,7 +252,11 @@
 	let finding = $state(false);
 	let asked = $state('');
 	let step = $state(0);
-	const hits = $derived(plain(asked) ? said.filter((one) => plain(wordsOf(one)).includes(plain(asked))).reverse() : []);
+	const searchable = $derived(said.map((one) => ({ one, text: plain(wordsOf(one)) })).reverse());
+	const hits = $derived.by(() => {
+		const wanted = plain(asked);
+		return wanted ? searchable.filter(({ text }) => text.includes(wanted)).map(({ one }) => one) : [];
+	});
 	const hit = $derived(hits[step]);
 	$effect(() => {
 		if (finding && hit) goTo(hit.id);
@@ -399,7 +403,7 @@
 								<span>{contact.group ? about : [contact.phone !== contact.name && contact.phone, contact.channel].filter(Boolean).join(' · ')}</span>
 							</button>
 						{/if}
-						{#if shown < said.length}{#key shown}<div {@attach near(() => void earlier())}></div>{/key}
+						{#if shown < said.length}{#key shown}<div {@attach near(() => void earlier(), 400)}></div>{/key}
 						{:else if crm.recalling(contact.id)}<p class="day recall" role="status">{#if way}<Face who={way.bot.id} size={20} live />{/if}Trayendo lo que se habló antes…</p>
 						{:else if talk?.older && way?.link.inside}<button type="button" class="day recall" disabled={way.bot.paused} title={way.bot.paused ? `${way.bot.name} está en pausa` : undefined} onclick={() => crm.recall(contact.id)}><History size={14} strokeWidth={2} />Hay mensajes anteriores. Traerlos</button>{/if}
 						{#each days as { day, runs } (day)}

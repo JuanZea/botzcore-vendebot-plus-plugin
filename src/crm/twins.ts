@@ -68,7 +68,11 @@ export function join(data: Data, goes: string, stays: string): void {
 	const move = (one: { contact?: string }) => void (one.contact === goes && (one.contact = stays));
 	for (const all of [data.deals, data.orders, data.jobs, data.proposals, data.chores] as { contact?: string }[][]) all?.forEach(move);
 	for (const one of data.chores ?? []) if ('contacts' in one) one.contacts = [...new Set(one.contacts.map((id) => (id === goes ? stays : id)))];
-	for (const room of data.rooms ?? []) for (const line of room.said) if (line.about) move(line.about);
+	for (const room of data.rooms ?? []) {
+		if (!room.said.some((line) => line.about?.contact === goes)) continue;
+		// También cambia el historial guardado, aunque no haya más mensajes.
+		room.said = room.said.map((line) => line.about?.contact === goes ? { ...line, about: { ...line.about, contact: stays } } : line);
+	}
 	// Los que un bot puede leer o contestar se eligen por su nombre: con cualquiera de los dos, es él.
 	for (const bot of data.bots)
 		for (const link of bot.links ?? []) {

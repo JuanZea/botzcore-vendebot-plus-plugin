@@ -17,7 +17,7 @@
 	import { tick, untrack } from 'svelte';
 	import { crm } from '../crm/crm.svelte';
 	import { lens } from './lens';
-	import { near } from './near';
+	import { firstPage, near } from './near';
 	import { shell } from './shell.svelte';
 	import { dayOf, hour } from '../crm/said';
 	import type { Line, Room } from '../crm/types';
@@ -64,10 +64,10 @@
 	const names = (ids: string[]) => list.format(ids.map(crm.nameOf));
 
 	/** Cuántos se pintan, contando desde el último: los de antes, al ir subiendo hacia ellos. */
-	let shown = $state(30);
+	let shown = $state(firstPage(48));
 	async function earlier() {
 		const [high, top] = [thread?.scrollHeight ?? 0, thread?.scrollTop ?? 0];
-		shown += 24;
+		shown += 16;
 		await tick();
 		if (thread) thread.scrollTop = top + thread.scrollHeight - high;
 	}
@@ -190,7 +190,7 @@
 			{#snippet area(props)}
 		<div {...props} class="thread" bind:this={thread} oncontextmenucapture={point} onpointerdowncapture={point}>
 			<div class="lines" role="log" aria-label="Mensajes">
-				{#if shown < room.said.length}{#key shown}<div {@attach near(() => void earlier())}></div>{/key}{/if}
+				{#if shown < room.said.length}{#key shown}<div {@attach near(() => void earlier(), 400)}></div>{/key}{/if}
 				{#each days as { day, runs } (day)}
 					<p class="day">{day}</p>
 					{#each runs as run (run[0].id)}
