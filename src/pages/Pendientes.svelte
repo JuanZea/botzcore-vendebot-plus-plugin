@@ -53,8 +53,12 @@
 	$effect(() => untrack(() => {
 		if (!heart.chats) return;
 		for (const one of crm.data.bots) void pending.recall(one.id);
-		pending.refresh();
 	}));
+	// Al entrar, y cuando a alguno se le pasa la fecha con la página abierta.
+	$effect(() => {
+		void pending.overdue;
+		if (heart.chats) untrack(() => pending.refresh());
+	});
 	$effect(() => {
 		const one = items.find((it) => it.id === open);
 		untrack(() => pending.hint(one));
@@ -98,9 +102,9 @@
 				{@const on = open === one.id}
 				<li class={{ on }} out:slide={eased(240)}>
 					<div class="row">
-						<button type="button" class="what" aria-expanded={on} onclick={() => (open = on ? undefined : one.id)}>
+						<button type="button" class="what" aria-expanded={on} onclick={() => { open = on ? undefined : one.id; if (!on) pending.look(one); }}>
 							<span title={one.bot ? crm.nameOf(one.bot) : 'Tú'}><Face who={one.bot ?? 'yo'} size={36} /></span>
-							<div>{#if one.hint}<small class="cut">{one.hint}</small>{/if}<strong>{one.ask}</strong></div>
+							<div>{#if one.hint || one.timing}<small class="cut">{#if one.timing}<b class={one.timing.state}>{one.timing.state === 'hoy' ? 'Para hoy' : 'Se pasó la fecha'}</b>{one.hint ? ' · ' : ''}{/if}{one.hint}</small>{/if}<strong>{one.ask}</strong></div>
 						</button>
 						{#if one.binary}
 							<Noted class="act no" label={noOf(one)} note={pending.notes(one).no} onclick={() => pending.answer(one, 'no')}><X size={19} strokeWidth={2.25} /></Noted>
@@ -260,6 +264,14 @@
 			color: var(--color-muted);
 			font-size: 0.8125rem;
 			line-height: 1.125rem;
+		}
+		& b {
+			color: var(--color-ink);
+			font-weight: 600;
+
+			&.tarde {
+				color: var(--color-problem);
+			}
 		}
 		& strong {
 			display: -webkit-box;

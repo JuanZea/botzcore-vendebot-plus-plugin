@@ -75,3 +75,8 @@ test('una pregunta corta lleva delante lo que la explica', () => {
 test('un salto de línea escrito a mano no se lee', () => {
 	expect(plainOf('Otro precio</br>\nescríbemelo<br/>aquí')).toBe('Otro precio\n\nescríbemelo\naquí');
 });
+test('si la frase de antes no dice de quién y su párrafo sí, va el párrafo', () => {
+	expect(hintOf('Rosa Prueba pidió la silla del comedor. Falta el barrio.', '¿La agendo?')).toBe('Rosa Prueba pidió la silla del comedor. Falta el barrio');
+	expect(hintOf('Rosa Prueba pidió la silla del comedor. Falta el barrio.', '¿Agendo a Rosa?')).toBe('Falta el barrio');
+	expect(hintOf('Todo listo por hoy. Falta el barrio.', '¿La agendo?')).toBe('Falta el barrio');
+});

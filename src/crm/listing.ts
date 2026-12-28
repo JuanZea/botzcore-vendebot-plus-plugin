@@ -1,10 +1,13 @@
 import { plainOf, tight } from './asking';
+import { briefIn, type Brief } from './context';
+import { dayNamed } from './said';
+import { todayIs } from './dated';
 
 // Todo lo que un bot tiene pendiente de la persona, contado por él mismo. La última pregunta de su Home se lee sola, pero lo que dejó
 // preguntado antes, o preguntó junto con otra cosa, solo lo sabe él: se le pide la lista, en una conversación aparte, y cada cosa es una
 // tarjeta. De lo que conteste no se da nada por bueno sin mirarlo.
 
-export type Due = { /** De qué va, si se preguntó junto a otras. */ title?: string; ask: string; hint: string; options: string[]; urgent: boolean };
+export type Due = { /** De qué va, si se preguntó junto a otras. */ title?: string; ask: string; hint: string; options: string[]; urgent: boolean; /** Hasta cuándo sirve contestarla, si es para un día. */ limit?: number; brief?: Brief };
 
 /** Lo último del Home, para que no tenga que buscarlo: lo más nuevo entero, y lo de antes hasta donde quepa. */
 export function recentOf(said: { by: 'person' | 'bot'; text: string }[], most = 14_000): string {
@@ -19,13 +22,39 @@ export function recentOf(said: { by: 'person' | 'bot'; text: string }[], most = 
 	return out.join('\n\n');
 }
 
-export const listingOf = (recent: string): string =>
+/** Lo que cuenta de cada caso: es lo que se lee al girar la tarjeta. */
+const detail = [
+	'- «pasa»: el caso en dos o tres frases cortas: quién es, qué pidió, cuánto, para cuándo, y qué falta o por qué no lo resuelves tú.',
+	'- «dijo»: lo último que dijo el cliente sobre esto, con sus palabras. Vacío si no lo sabes; no lo inventes.',
+	'- «propone»: qué harías tú y por qué, en una frase.',
+	'- «si» y «no»: qué harás exactamente si te digo que sí y si te digo que no.'
+].join('\n');
+const quiet = 'No le escribas a nadie, no uses el escritorio y no cambies nada.';
+const calendar = (now: number) => `Hoy es ${todayIs(now)}. Escribe las fechas con su día y su número («viernes 3»), nunca «hoy» ni «mañana».`;
+
+/** `had` es lo que ya está en la lista, para que lo ponga al día; `at`, de cuándo es cada cosa. */
+export const listingOf = (recent: string, { now = Date.now(), had = [] }: { now?: number; had?: { ask: string; at: number }[] } = {}): string =>
 	[
 		'[Plus · Pendientes] Haz la lista completa de lo que está pendiente de mí: todo lo que esperas que te conteste, confirme, elija o apruebe, aunque ya me lo hayas preguntado antes.',
 		'Para no dejarte nada, repasa lo último de tu Home, que va al final, y busca en tu historial y en tus recuerdos lo que quedó sin respuesta.',
-		'Es solo para hacer la lista. No le escribas a nadie, no uses el escritorio y no cambies nada.',
-		'- Uno por decisión: si es sobre tres clientes, son tres pendientes.\n- No pongas lo que ya te contesté, lo que puedes resolver tú ni lo que solo me ofreces.\n- Tampoco lo que propones guardar en tu memoria: eso ya lo veo aparte.\n- «pregunta»: como me la harías, corta (menos de 90 letras), que se entienda sola y con el nombre de quien se trate. Que se conteste con Sí o No siempre que se pueda.\n- «contexto»: una frase corta con lo que necesito saber para decidir: qué, cuánto, cuándo.\n- «opciones»: solo si no es de Sí o No, de dos a cuatro respuestas cortas.\n- «urgente»: true si es para hoy o si hay un cliente esperando.\n- Primero, lo más urgente.',
-		'Contesta solo con este bloque, y con la lista vacía si no hay nada:\n```crm\n{"pendientes":[{"pregunta":"¿Agendo a Ana para el lunes?","contexto":"Base 1,40, $180.000 con domicilio.","opciones":[],"urgente":true}]}\n```',
+		`Es solo para hacer la lista. ${quiet}`,
+		calendar(now),
+		had.length > 0 && `Esto ya lo tengo en la lista, con el día en que me lo preguntaste. Ponlo al día: quita lo que ya se resolvió o ya no tiene sentido, y si a algo se le pasó la fecha, pregúntamelo con la que sirva ahora.\n${had.map((one) => `- (${dayNamed(one.at)}) ${one.ask}`).join('\n')}`,
+		'- Uno por decisión: si es sobre tres clientes, son tres pendientes.\n- No pongas lo que ya te contesté, lo que puedes resolver tú ni lo que solo me ofreces.\n- Tampoco lo que propones guardar en tu memoria: eso ya lo veo aparte.\n- «pregunta»: como me la harías, corta (menos de 90 letras), que se entienda sola y con el nombre de quien se trate. Que se conteste con Sí o No siempre que se pueda.\n- «contexto»: una frase corta con lo que necesito saber para decidir: qué, cuánto, cuándo.\n- «opciones»: solo si no es de Sí o No, de dos a cuatro respuestas cortas.\n- «fecha»: hasta cuándo sirve mi respuesta, si es para un día: "AAAA-MM-DD" o "AAAA-MM-DD HH:MM". Vacía si no.\n- «urgente»: true si es para hoy o si hay un cliente esperando.\n- «detalle»: el caso, para que decida sin abrir el chat:',
+		detail,
+		'Primero, lo más urgente.',
+		'Contesta solo con este bloque, y con la lista vacía si no hay nada:\n```crm\n{"pendientes":[{"pregunta":"¿Agendo a Ana para el viernes 3?","contexto":"Base 1,40, $180.000 con domicilio.","opciones":[],"fecha":"","urgente":true,"detalle":{"pasa":"","dijo":"","propone":"","si":"","no":""}}]}\n```',
+		recent && `Lo último de tu Home:\n\n${recent}`
+	].filter(Boolean).join('\n\n');
+
+/** Que cuente mejor uno solo, cuando con lo que se ve no basta. */
+export const explainingOf = (ask: string, recent: string, now = Date.now()): string =>
+	[
+		`[Plus · Un pendiente] Tengo esto pendiente contigo y me falta contexto para decidir:\n\n«${ask}»`,
+		`Cuéntame el caso para que pueda decidir sin abrir el chat. Busca en tu historial, en tus recuerdos y en lo último de tu Home, que va al final. ${quiet}`,
+		calendar(now),
+		detail,
+		'Contesta solo con este bloque:\n```crm\n{"detalle":{"pasa":"","dijo":"","propone":"","si":"","no":""}}\n```',
 		recent && `Lo último de tu Home:\n\n${recent}`
 	].filter(Boolean).join('\n\n');
 
@@ -34,17 +63,30 @@ export const remembers = (ask: string): boolean => /^¿\s*(?:me\s+)?(?:apruebas|
 
 const words = (value: unknown, most: number) => (typeof value === 'string' ? plainOf(value).replace(/\s+/g, ' ').slice(0, most).trim() : '');
 
-/** Lo que contestó. Nada, si no hay una lista que se entienda: no es lo mismo que no tener pendientes. */
-export function listed(text: string): Due[] | undefined {
-	const raw = [...text.matchAll(/```(?:crm|json)?\s*\n?([\s\S]*?)(?:```|$)/g)].map((one) => one[1]!).findLast((one) => one.includes('pendientes')) ?? text.match(/\{[\s\S]*"pendientes"[\s\S]*\}/)?.[0];
-	if (!raw) return;
-	let data: unknown;
+/** El bloque de datos que lleva una respuesta, si trae lo que se busca y se entiende. */
+function dataIn(text: string, key: string): Record<string, unknown> | undefined {
+	const raw = [...text.matchAll(/```(?:crm|json)?\s*\n?([\s\S]*?)(?:```|$)/g)].map((one) => one[1]!).findLast((one) => one.includes(key)) ?? text.match(new RegExp(`\\{[\\s\\S]*"${key}"[\\s\\S]*\\}`))?.[0];
 	try {
-		data = JSON.parse(raw.trim());
+		const data: unknown = raw && JSON.parse(raw.trim());
+		return typeof data === 'object' && data ? (data as Record<string, unknown>) : undefined;
 	} catch {
 		return;
 	}
-	const all = (data as { pendientes?: unknown }).pendientes;
+}
+/** El caso, contado. */
+export const explained = (text: string): Brief | undefined => briefIn(dataIn(text, 'detalle')?.detalle);
+/** El último instante en que sirve: el día entero, o hasta su hora. */
+function limitIn(value: unknown): number | undefined {
+	const got = typeof value === 'string' ? /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{1,2}):(\d{2}))?/.exec(value.trim()) : null;
+	if (!got) return;
+	const [year, month, day, hour, minute] = got.slice(1).map((one) => (one === undefined ? undefined : Number(one)));
+	const at = hour === undefined ? new Date(year!, month! - 1, day!, 23, 59, 59, 999) : new Date(year!, month! - 1, day!, hour, minute);
+	return Number.isNaN(Number(at)) ? undefined : Number(at);
+}
+
+/** Lo que contestó. Nada, si no hay una lista que se entienda: no es lo mismo que no tener pendientes. */
+export function listed(text: string): Due[] | undefined {
+	const all = dataIn(text, 'pendientes')?.pendientes;
 	if (!Array.isArray(all)) return;
 	const out: Due[] = [];
 	for (const one of all.slice(0, 40) as Record<string, unknown>[]) {
@@ -54,7 +96,8 @@ export function listed(text: string): Due[] | undefined {
 		const options = Array.isArray(one.opciones) ? [...new Set(one.opciones.map((it) => words(it, 80)).filter(Boolean))].slice(0, 6) : [];
 		// Con «Sí» y «No» por opciones, es de Sí o No.
 		const plain = options.every((it) => /^(s[ií]|no)$/i.test(it));
-		out.push({ ask, hint: words(one.contexto, 200).replace(/[.;,\s]+$/, ''), options: plain ? [] : options, urgent: one.urgente === true });
+		const [limit, brief] = [limitIn(one.fecha), briefIn(one.detalle)];
+		out.push({ ask, hint: words(one.contexto, 200).replace(/[.;,\s]+$/, ''), options: plain ? [] : options, urgent: one.urgente === true, ...(limit && { limit }), ...(brief && { brief }) });
 	}
 	return out;
 }

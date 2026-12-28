@@ -2,9 +2,11 @@ import { untrack } from 'svelte';
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import { heart, owing, type Chat, type Note, type Word } from '../shell/heart.svelte';
 import { outbox } from '../shell/outbox.svelte';
-import { factsIn, hintOf, plainOf, questionIn, tight, type Fact } from './asking';
+import { factsIn, hintOf, plainOf, questionIn, sideOf, tight, type Fact } from './asking';
+import { clipped, mentionsOf, partsAbout, subjectOf, type Brief, type Mention } from './context';
 import { crm } from './crm.svelte';
-import { answersOf, listed, listingOf, nameOf, recentOf, remembers } from './listing';
+import { clarified, isStale, limitOf, redated, timingOf, type Timing } from './dated';
+import { answersOf, explained, explainingOf, listed, listingOf, nameOf, recentOf, remembers } from './listing';
 import { alike, citeOf, duesIn, latestIn, passedIn, settled, sidesOf, stepsOf, type Due } from './passed';
 import { brief, daysTo, due, firstOf, moment, money } from './said';
 import { outletOf, stageName, totalOf, type Proposal, type Task } from './types';
@@ -42,6 +44,15 @@ export type Pend = {
 	stopped: boolean;
 	/** Corre prisa, según el bot. */
 	urgent?: boolean;
+	/** Si es para hoy o si ya pasó, y hasta cuándo servía contestarlo. */
+	timing?: Timing;
+	limit?: number;
+	/** Tal como se dijo, si desde entonces cambió el día: es lo que se cita al contestar. */
+	raw?: Pend;
+	/** El caso, contado por el bot; lo que dijo de cada opción, y cuál recomienda. */
+	brief?: Brief;
+	details?: Record<string, string>;
+	best?: string;
 	/** Dónde lo preguntó, y tras qué mensaje. */
 	place?: { due: string; from?: From; /** De dónde sale una que se dejó atrás. */ home?: Due['from'] } | { session: string; after: string } | { session: string; turn: string; question: string } | { room: string };
 	proposal?: Proposal;
@@ -77,9 +88,9 @@ function face(got: NonNullable<ReturnType<typeof questionIn>>): Pick<Pend, 'ask'
 }
 /** Las de un mensaje que trae varias, cada una por su lado: con un Sí para todas no se sabría a cuál va. */
 function several(bot: string, text: string, from: From, more: Pick<Pend, 'at' | 'stopped'>): Pend[] | undefined {
-	return stepsOf(bot, text)?.map(({ id, title, ask, lead, options, multiple }) => {
+	return stepsOf(bot, text)?.map(({ id, title, ask, lead, options, multiple, details, best }) => {
 		const sides = multiple ? undefined : sidesOf(options);
-		return { id: `d:${id}`, kind: 'pregunta' as const, bot, ...more, title, ask, hint: title, lead, facts: factsIn(lead, ask), binary: !!sides, yes: sides?.yes ?? '', no: sides?.no ?? '', options, offer: false, place: { due: id, from } };
+		return { id: `d:${id}`, kind: 'pregunta' as const, bot, ...more, title, ask, hint: title, lead, facts: factsIn(lead, ask), binary: !!sides, yes: sides?.yes ?? '', no: sides?.no ?? '', options, details, best, offer: false, place: { due: id, from } };
 	});
 }
 /** Con qué nombre está en la fila lo que se guardó: la que se hizo sola conserva el que tenía mientras era lo último que se dijo. */
@@ -87,8 +98,35 @@ const markOf = (id: string) => (id.startsWith('m:') ? id : `d:${id}`);
 /** Una de las guardadas, puesta en la fila. */
 function keptAs(one: Due): Pend {
 	const sides = sidesOf(one.options);
-	return { id: markOf(one.id), kind: 'pregunta', bot: one.bot, at: one.at, title: one.title, ask: one.ask, hint: one.hint, lead: one.lead ?? '', facts: factsIn(one.lead ?? '', `${one.hint} ${one.ask}`), binary: !!sides || (!one.options.length && !one.open), yes: sides?.yes ?? 'Sí, adelante.', no: sides?.no ?? 'No, por ahora no.', options: one.options, offer: false, stopped: false, urgent: one.urgent, place: { due: one.id, home: one.from } };
+	return { id: markOf(one.id), kind: 'pregunta', bot: one.bot, at: one.at, title: one.title, ask: one.ask, hint: one.hint, lead: one.lead ?? '', facts: factsIn(one.lead ?? '', `${one.hint} ${one.ask}`), binary: !!sides || (!one.options.length && !one.open), yes: sides?.yes ?? 'Sí, adelante.', no: sides?.no ?? 'No, por ahora no.', options: one.options, offer: false, stopped: false, urgent: one.urgent, limit: one.limit, brief: one.brief, details: one.details, best: one.best, place: { due: one.id, home: one.from } };
 }
+/** Hasta cuándo sirve cada una, según lo que dice: no cambia, y se mira muchas veces. */
+const limits = new Map<string, number | undefined>();
+function limitIn(one: Pend): number | undefined {
+	if (one.limit) return one.limit;
+	const key = `${one.id} ${new Date(one.at).toDateString()}`;
+	if (!limits.has(key)) {
+		if (limits.size > 400) limits.clear();
+		// El día puede estar en la pregunta o en la frase que la explica.
+		limits.set(key, limitOf(one.ask, one.at) ?? limitOf(one.hint || (one.lead.split(/\n+/).at(-1) ?? ''), one.at, false));
+	}
+	return limits.get(key);
+}
+/** Una pregunta puesta al día: lo que era «mañana» y ya es hoy, y si se le pasó la fecha. */
+function timely(one: Pend, now: number): Pend {
+	// Lo que se va a decir a un cliente sale tal cual: no se cambia, se avisa.
+	if (one.quote && one.proposal?.does === 'mensaje') return isStale(one.quote, one.at, now) ? { ...one, facts: [...one.facts, { kind: 'dia', text: `Escrito ${moment(one.at).split(',')[0]!.toLowerCase()}` }] } : one;
+	if (one.kind !== 'pregunta') return one;
+	const timing = timingOf(limitIn(one), now);
+	const say = (text: string) => redated(text, one.at, now, true);
+	const [ask, hint] = [say(one.ask), one.hint && say(one.hint)];
+	const facts = one.facts.map((it) => (it.kind === 'dia' ? { ...it, text: say(it.text).replace(/^el /i, '').replace(/^\p{Ll}/u, (letter) => letter.toUpperCase()) } : it)).filter((it) => it.kind !== 'dia' || !`${hint} ${ask}`.toLowerCase().includes(it.text.toLowerCase()));
+	const details = one.details && Object.fromEntries(Object.entries(one.details).map(([label, text]) => [say(label), say(text)]));
+	const fresh = { ...one, ask, hint, facts, lead: redated(one.lead, one.at, now), options: one.options.map(say), yes: say(one.yes), no: say(one.no), details, best: one.best && say(one.best), timing };
+	return ask === one.ask && hint === one.hint && fresh.options.join() === one.options.join() ? fresh : { ...fresh, raw: one };
+}
+/** Lo que se cita y lo que se guarda: lo que dijo el bot, no cómo se lee hoy. */
+const rawOf = (one: Pend) => one.raw ?? one;
 /** Lo que pide un bot hacer aquí, en dos o tres palabras, y lo que hay que ver antes de decir que sí. */
 function gist(one: Proposal): Pick<Pend, 'ask' | 'quote' | 'facts'> {
 	const who = firstOf(crm.aboutOf(one)?.name ?? 'un cliente');
@@ -185,7 +223,6 @@ class Pending {
 	}
 	readonly all: Pend[] = $derived.by(() => {
 		if (!crm.ready) return [];
-		void crm.now;
 		const out: Pend[] = [];
 		for (const { id } of crm.data.bots) {
 			if (heart.chats) out.push(...this.#questions(id));
@@ -204,10 +241,10 @@ class Pending {
 		}
 		for (const proposal of crm.data.proposals) out.push({ id: `v:${proposal.id}`, kind: 'visto', bot: proposal.bot, at: proposal.at, ...gist(proposal), lead: proposal.said, binary: true, yes: 'Aprobar', no: 'Descartar', options: [], offer: false, stopped: false, proposal });
 		for (const task of crm.data.tasks) if (!task.done && daysTo(task.due) <= 0) out.push({ id: `t:${task.id}`, kind: 'tarea', at: task.due, facts: daysTo(task.due) < 0 ? [{ kind: 'dia', text: due(task.due) }] : [], ask: task.text, lead: '', binary: true, yes: 'Hecha', no: 'Mañana', options: [], offer: false, stopped: false, task });
-		return out;
+		return out.map((one) => timely(one, crm.now));
 	});
 	/** Por dónde empezar: quien está parado, lo que preguntan, lo que piden hacer, lo de hoy, lo que quieren recordar y lo que ofrecen. */
-	#rank = (one: Pend) => (one.stopped || one.urgent ? 0 : one.offer ? 5 : { pregunta: 1, visto: 2, tarea: 3, memoria: 4 }[one.kind]);
+	#rank = (one: Pend) => (one.stopped || one.urgent || (one.timing && !one.offer) ? 0 : one.offer ? 5 : { pregunta: 1, visto: 2, tarea: 3, memoria: 4 }[one.kind]);
 	readonly #ranked: Pend[] = $derived.by(() => {
 		const later = new Map((crm.data.aside ?? []).map((one) => [one.id, one]));
 		const waits = ({ id, at }: Pend) => {
@@ -269,7 +306,8 @@ class Pending {
 			return { yes, no: 'Lo descarta. No se hace nada.', later, reply };
 		}
 		const { yes, no } = this.words(one);
-		return { yes: `Le dice a ${name}: «${yes}»`, no: one.offer ? `Lo quita. A ${name} no le dice nada.` : `Le dice a ${name}: «${no}»`, later, reply };
+		const more = !this.#noteOf(one, 'yes') ? '' : one.timing?.state === 'tarde' ? ' Como la fecha ya pasó, antes te propondrá otra.' : ' Y le aclara qué día es.';
+		return { yes: `Le dice a ${name}: «${yes}»${more}`, no: one.offer ? `Lo quita. A ${name} no le dice nada.` : `Le dice a ${name}: «${no}»`, later, reply };
 	}
 	/** Lo más probable que se diga, para ofrecerlo en el campo. */
 	likely(one: Pend): string {
@@ -284,6 +322,13 @@ class Pending {
 		void heart.foresee(one.bot, place.session).then((said) => said.length && this.#hints.set(place.after, said));
 	}
 
+	/** Lo que se le aclara al contestarle otro día, para que no se equivoque de fecha. */
+	#noteOf(one: Pend, how: Side | string): string {
+		const raw = rawOf(one);
+		// La fecha está en la pregunta o, si no, en la frase que la explica.
+		const said = !raw.limit && raw.hint && limitOf(raw.ask, raw.at) === undefined && limitOf(raw.hint, raw.at, false) !== undefined ? raw.hint : raw.ask;
+		return clarified(said, raw.at, Date.now(), limitIn(raw), how === 'yes' || (how !== 'no' && one.options.includes(how) && sideOf(how) !== 'no'));
+	}
 	/** Lo resuelve con un gesto, o con lo que se elija o escriba. */
 	answer(one: Pend, how: Side | string) {
 		const side: Side | undefined = how === 'yes' || how === 'no' ? how : undefined;
@@ -296,10 +341,11 @@ class Pending {
 		if (one.note) return this.#go(one, side === 'yes' ? 'Lo recordará' : 'Descartado', () => heart.judge(one.bot!, one.note!, side === 'yes').then(() => this.recall(one.bot!)));
 		const place = one.place!;
 		this.#go(one, text, async () => {
-			if ('due' in place) return this.#collect(one, place, text);
-			if ('room' in place) return crm.ask(place.room, text);
+			const whole = [text, this.#noteOf(one, how)].filter(Boolean).join(' ');
+			if ('due' in place) return this.#collect(one, place, whole);
+			if ('room' in place) return crm.ask(place.room, whole);
 			const { session } = place;
-			outbox.say(one.bot!, session, text, { ask: citeOf(one), spare: true, pend: one.id, ...('question' in place ? { guide: { turn: place.turn, question: place.question } } : { after: place.after }) });
+			outbox.say(one.bot!, session, whole, { ask: citeOf(rawOf(one)), spare: true, pend: one.id, ...('question' in place ? { guide: { turn: place.turn, question: place.question } } : { after: place.after }) });
 		});
 	}
 	#go(pend: Pend, said: string, send: () => Promise<void> | void) {
@@ -337,11 +383,11 @@ class Pending {
 			const done = new Set(its.map((one) => one.due));
 			// De las que preguntó juntas, las que quedan sin contestar siguen en la lista: al contestarle algo ya no son lo último que dijo.
 			const asked = new Set(its.flatMap((one) => one.from?.message ?? []));
-			const rest = this.all.flatMap(({ place, bot, at, title, ask, hint, lead, options }): Due[] => (place && 'from' in place && place.from && asked.has(place.from.message) && !done.has(place.due) ? [{ id: place.due, bot: bot!, at, title, ask, hint: hint ?? '', ...(lead && { lead }), options, urgent: false, ...(!place.from.guide && { from: { session: place.from.session, message: place.from.message } }) }] : []));
+			const rest = this.all.map(rawOf).flatMap(({ place, bot, at, title, ask, hint, lead, options, details, best }): Due[] => (place && 'from' in place && place.from && asked.has(place.from.message) && !done.has(place.due) ? [{ id: place.due, bot: bot!, at, title, ask, hint: hint ?? '', ...(lead && { lead }), options, ...(details && { details }), ...(best && { best }), urgent: false, ...(!place.from.guide && { from: { session: place.from.session, message: place.from.message } }) }] : []));
 			const last = its.findLast((one) => one.from?.guide)?.from?.guide;
 			for (const one of crm.data.dues ?? []) if (done.has(one.id)) this.#taken.set(markOf(one.id), $state.snapshot(one));
 			for (const { pend, from } of its) if (from) this.#goneOf.set(pend.id, from);
-			outbox.say(bot, session, answersOf(its.map(({ pend, text }) => ({ ask: citeOf(pend), text }))), { spare: true, ...(last && { guide: last }), pend: its.map((one) => one.pend.id).join(' ') });
+			outbox.say(bot, session, answersOf(its.map(({ pend, text }) => ({ ask: citeOf(rawOf(pend)), text }))), { spare: true, ...(last && { guide: last }), pend: its.map((one) => one.pend.id).join(' ') });
 			crm.data.dues = [...(crm.data.dues ?? []).filter((one) => !done.has(one.id) && !rest.some((it) => it.id === one.id)), ...rest];
 			// Las de un mensaje no vuelven aunque siga siendo el último hasta que llegue la respuesta.
 			for (const { pend, from } of its) if (!from) this.#gone.delete(pend.id);
@@ -398,18 +444,22 @@ class Pending {
 	/** Los bots que están haciendo su lista. */
 	readonly listing = new SvelteSet<string>();
 	/** Le pide a un bot todo lo que tiene pendiente de la persona, en una conversación aparte. */
-	async gather(bot: string): Promise<void> {
-		if (this.listing.has(bot)) return;
+	async gather(bot: string, quiet = false): Promise<boolean> {
+		if (this.listing.has(bot)) return true;
 		this.listing.add(bot);
 		try {
 			if (!heart.chat(bot)) await heart.visit(bot);
 			const said = (heart.chat(bot)?.spoken ?? []).filter((one) => one.who !== 'botzcore:desktop');
 			const after = heart.chat(bot)?.spoken.at(-1)?.id ?? '';
-			const got = listed(await heart.turn(bot, owing, listingOf(recentOf(said)), { most: 8 * 60_000 }));
+			// Lo que ya se sabe de su Home va con su fecha: lo que siga igual se queda, y a lo que se le pasó el día le pone otro.
+			const had = this.all.map(rawOf).filter((one) => one.bot === bot && one.kind === 'pregunta' && !one.offer && (this.#where(one) ?? bot) === bot).map((one) => ({ ask: citeOf(one), at: one.at }));
+			const got = listed(await heart.turn(bot, owing, listingOf(recentOf(said), { had }), { most: 8 * 60_000 }));
 			if (!got) throw new Error(`${crm.nameOf(bot)} no supo hacer la lista. Inténtalo otra vez.`);
 			this.#note(bot, got, Date.now(), after);
+			return true;
 		} catch (wrong) {
-			this.tell(wrong instanceof Error ? wrong.message : 'No se pudo traer la lista.');
+			if (!quiet) this.tell(wrong instanceof Error ? wrong.message : 'No se pudo traer la lista.');
+			return false;
 		} finally {
 			this.listing.delete(bot);
 		}
@@ -429,14 +479,84 @@ class Pending {
 		const before = (heart.chat(bot)?.spoken ?? []).findLast((one) => one.at <= last.at);
 		if (got) this.#note(bot, got, last.at, before?.id ?? '');
 	}
-	/** A quien ya se le pidió una vez se le vuelve a pedir solo, si desde entonces dijo algo más. No más de una vez por hora: cada lista es trabajo suyo. */
+	/**
+	 * A cuáles se les pasó la fecha, de los que se preguntaron en el Home de cada uno, si ese bot está libre y ya se sabe qué dijo. En un texto:
+	 * cambia solo cuando se le pasa a otra, o cuando uno queda libre.
+	 */
+	readonly overdue: string = $derived(this.all.filter((one) => one.timing?.state === 'tarde' && !one.offer && heart.chat(one.bot!) && !this.#working.split(' ').includes(one.bot!) && (this.#where(one) ?? one.bot) === one.bot).map((one) => one.id).join(' '));
+	readonly #renewed = new Map<string, number>();
+	/** Las veces que no pudo hacerla: se vuelve a intentar un par, y no más. */
+	readonly #failed = new Map<string, number>();
+	/**
+	 * Le vuelve a pedir la lista a quien haga falta: a quien se le pasó la fecha de algo desde la última vez, y a quien ya se le pidió y dijo algo
+	 * más. Lo segundo, no más de una vez por hora: cada lista es trabajo suyo.
+	 */
 	refresh() {
 		for (const { id, paused } of crm.data.bots) {
 			const was = crm.data.duesAt?.[id];
 			const last = heart.chat(id)?.spoken.at(-1);
-			if (!was || paused || !last || last.by !== 'bot' || last.id === was.after || heart.chat(id)?.replying !== undefined || Date.now() - was.at < 3_600_000) continue;
-			void this.gather(id);
+			if (paused || !last || heart.chat(id)?.replying !== undefined || this.listing.has(id)) continue;
+			const since = Math.max(was?.at ?? 0, this.#renewed.get(id) ?? 0);
+			const missed = this.all.some((one) => one.bot === id && this.overdue.split(' ').includes(one.id) && one.timing!.limit > since);
+			const news = was && last.by === 'bot' && last.id !== was.after && Date.now() - was.at >= 3_600_000;
+			if (!missed && !news) continue;
+			this.#renewed.set(id, Date.now());
+			void this.gather(id, true).then((done) => {
+				const many = (this.#failed.get(id) ?? 0) + 1;
+				if (done || many > 2) return;
+				this.#failed.set(id, many);
+				setTimeout(() => {
+					this.#renewed.delete(id);
+					this.refresh();
+				}, 30_000);
+			});
 		}
+	}
+
+	/** Lo que se sabe del caso: lo que contó el bot de él, y lo que se había dicho antes. Es lo que se lee al girar la tarjeta. */
+	context(one: Pend): { brief?: Brief; said: string; earlier: Mention[] } {
+		const raw = rawOf(one);
+		const brief = crm.data.briefs?.find((it) => it.id === one.id) ?? one.brief;
+		const home = one.place && ('session' in one.place ? one.place.session : 'due' in one.place ? ((one.place.from ?? one.place.home)?.session ?? one.bot) : undefined);
+		const spoken = (home && one.bot && heart.chat(one.bot, home)?.spoken) || [];
+		const message = one.place && ('after' in one.place ? one.place.after : 'due' in one.place ? (one.place.from ?? one.place.home)?.message : undefined);
+		const its = spoken.find((it) => it.id === message);
+		const subject = subjectOf(raw);
+		const now = crm.now;
+		// Del mensaje entero, lo que habla de eso y lo que dijo justo antes de preguntar; si no se sabe de quién va, lo último que contó.
+		const parts = its ? partsAbout(its.text, subject, 700) : '';
+		const last = raw.lead.split(/\n+/).at(-1) ?? '';
+		const said = !parts ? raw.lead : parts.includes(last) ? parts : `${parts}\n${last}`;
+		const earlier = subject.names.length ? mentionsOf(spoken, subject, its?.at ?? raw.at, `${said}\n${raw.ask}`) : [];
+		return { brief, said: redated(said, raw.at, now), earlier: earlier.map((it) => ({ ...it, text: redated(it.text, it.at, now) })) };
+	}
+	/** A cuáles les está buscando el bot más contexto. */
+	readonly explaining = new SvelteSet<string>();
+	/** Si se le puede pedir que cuente mejor el caso. */
+	explains = (one: Pend): boolean => one.kind === 'pregunta' && !!one.bot && !one.stopped && !one.brief && !crm.data.briefs?.some((it) => it.id === one.id) && !crm.data.bots.find((it) => it.id === one.bot)?.paused && heart.speaksHome;
+	/** Le pide que lo cuente, en una conversación aparte: su Home no se llena con esto. */
+	async explain(one: Pend): Promise<void> {
+		const bot = one.bot!;
+		if (this.explaining.has(one.id) || !this.explains(one)) return;
+		this.explaining.add(one.id);
+		try {
+			const said = (heart.chat(bot)?.spoken ?? []).filter((it) => it.who !== 'botzcore:desktop');
+			const raw = rawOf(one);
+			const ask = [citeOf(raw), raw.lead && clipped(raw.lead, 400)].filter(Boolean).join('\n');
+			const got = explained(await heart.turn(bot, owing, explainingOf(ask, recentOf(said, 9000)), { most: 4 * 60_000 }));
+			if (!got) throw new Error(`${crm.nameOf(bot)} no supo contar más de esto.`);
+			crm.data.briefs = [...(crm.data.briefs ?? []).filter((it) => it.id !== one.id).slice(-40), { id: one.id, at: Date.now(), ...got }];
+		} catch (wrong) {
+			this.tell(wrong instanceof Error ? wrong.message : 'No se pudo pedir más contexto.');
+		} finally {
+			this.explaining.delete(one.id);
+		}
+	}
+	/** Al ir a leer el detalle: si con lo que hay no se entiende, se le pide sin esperar a que se lo digan. */
+	look(one: Pend) {
+		if (!this.explains(one)) return;
+		const { brief, said, earlier } = this.context(one);
+		if (!brief && said.length + earlier.reduce((sum, it) => sum + it.text.length, 0) < 80) void this.explain(one);
 	}
 	/** Lo dice ya, sin esperar más: al resolver otra cosa o al irse de la página. */
 	flush = () => {

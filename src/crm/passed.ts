@@ -2,6 +2,7 @@ import { stepsIn } from '../shell/asked';
 import type { Word } from '../shell/heart.svelte';
 import { about, bare } from '../shell/sent';
 import { hintOf, plainOf, questionIn, sideOf, tight } from './asking';
+import { partsAbout, subjectOf, type Brief } from './context';
 import { nameOf, remembers } from './listing';
 
 // Lo que un bot preguntó y dejó atrás para seguir con lo suyo. botzcore solo enseña la pregunta con que acaba su último mensaje: en cuanto
@@ -21,6 +22,13 @@ export type Due = {
 	urgent: boolean;
 	/** No basta un Sí o un No, y no da a elegir. */
 	open?: boolean;
+	/** Hasta cuándo sirve contestarla, si el bot lo dijo. */
+	limit?: number;
+	/** El caso, contado por el bot. */
+	brief?: Brief;
+	/** Lo que dijo de cada opción, y cuál recomienda. */
+	details?: Record<string, string>;
+	best?: string;
 	/** De qué mensaje sale, y en qué conversación. */
 	from?: { session: string; message: string };
 };
@@ -30,10 +38,13 @@ const isPerson = (one: Word) => one.by === 'person' && one.who !== 'botzcore:des
 
 /** Las de un mensaje que trae varias: con un Sí para todas no se sabría a cuál va. */
 export function stepsOf(bot: string, text: string) {
-	return stepsIn(text)?.map(({ title, text, choices: { options, multiple } }) => {
-		const plain = plainOf(text);
+	return stepsIn(text)?.map(({ title, text: own, choices: { options, multiple, recommended } }) => {
+		const plain = plainOf(own);
 		const ask = /^.*?\?(?=\s|$)/s.exec(plain)?.[0] ?? plain;
-		return { id: nameOf(bot, `${title} ${ask}`), title, ask: tight(ask), lead: plain.slice(ask.length).trim(), options: options.map((one) => one.label), multiple };
+		// Lo que contó de ese cliente antes de preguntar, y lo que añadió a la pregunta.
+		const lead = [partsAbout(text, subjectOf({ title, ask })), plain.slice(ask.length).trim()].filter(Boolean).join('\n');
+		const details = Object.fromEntries(options.flatMap((one) => (one.detail ? [[one.label, plainOf(one.detail)]] : [])));
+		return { id: nameOf(bot, `${title} ${ask}`), title, ask: tight(ask), lead, options: options.map((one) => one.label), multiple, ...(Object.keys(details).length && { details }), ...(options[recommended] && { best: options[recommended].label }) };
 	});
 }
 /** Si dos opciones son un Sí y un No, cuál es cuál. */
@@ -53,7 +64,7 @@ export function duesIn(bot: string, session: string, { id, at, text }: Pick<Word
 	const steps = stepsOf(bot, text);
 	const got = steps || text.includes('<!--botz:desktop') ? undefined : questionIn(text);
 	const out: Due[] = steps
-		? steps.map(({ id, title, ask, lead, options }) => ({ ...base, id, title, ask, hint: title, ...(lead && { lead }), options }))
+		? steps.map(({ id, title, ask, lead, options, details, best }) => ({ ...base, id, title, ask, hint: title, ...(lead && { lead }), options, ...(details && { details }), ...(best && { best }) }))
 		: !got || got.offer || remembers(got.ask)
 			? []
 			: [{ ...base, id: `m:${id}`, ask: tight(got.ask), hint: hintOf(got.lead, got.ask), ...(got.lead && { lead: got.lead }), options: got.options, ...(got.kind === 'abierta' && { open: true }) }];

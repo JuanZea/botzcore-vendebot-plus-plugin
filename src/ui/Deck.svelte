@@ -39,6 +39,11 @@
 		const timer = setTimeout(() => (primed = id), 420);
 		return () => clearTimeout(timer);
 	});
+	// Mientras se lee por detrás, no se cambia por otra.
+	$effect(() => {
+		const on = turned;
+		untrack(() => pending.hold(on ? front : undefined));
+	});
 	// Las respuestas a mano solo se piden cuando se van a ver.
 	$effect(() => {
 		const one = front && (!front.binary || writing) ? front : undefined;
@@ -47,6 +52,7 @@
 	function flip() {
 		if (!front || !hasBack(front)) return;
 		primed = front.id;
+		if (!turned) pending.look(front);
 		requestAnimationFrame(() => (turned = !turned));
 	}
 

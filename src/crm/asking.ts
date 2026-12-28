@@ -128,6 +128,8 @@ export const tight = (ask: string): string => {
 export function hintOf(lead: string, ask: string): string {
 	if (ask.length > 48) return '';
 	const near = (lead.split(/\n+/).at(-1) ?? '').trim();
-	const last = near.split(/(?<=[^\s.]{2}[.!?…])\s+(?=[\p{Lu}¿¡"«])/u).at(-1)!.replace(/[.:;,\s]+$/, '');
+	const its = near.split(/(?<=[^\s.]{2}[.!?…])\s+(?=[\p{Lu}¿¡"«])/u).at(-1)!;
+	// «Falta el barrio» no dice de quién: si su párrafo empieza por un nombre y es corto, va entero.
+	const last = (near.length <= 110 && /^\p{Lu}\p{Ll}+ \p{Lu}\p{Ll}+ /u.test(near) && !/\p{Lu}/u.test(`${its.slice(1)} ${ask.slice(2)}`) ? near : its).replace(/[.:;,\s]+$/, '');
 	return last.length > 110 ? '' : last;
 }

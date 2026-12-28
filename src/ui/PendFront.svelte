@@ -13,7 +13,7 @@
 	// La tarjeta por delante: quién lo pide y qué se decide. Se entiende sin leer nada más; el resto está al girarla.
 	let { one, still = false }: { one: Pend; /** Va detrás de otra. */ still?: boolean } = $props();
 	/** Qué clase de decisión es, si no es una pregunta corriente. */
-	const tag = $derived(one.stopped ? { icon: Bell, word: 'Te espera' } : one.urgent ? { icon: Bell, word: 'Urgente' } : one.kind === 'visto' ? { icon: Stamp, word: 'Aprobar' } : one.kind === 'memoria' ? { icon: Brain, word: 'Recordar' } : one.offer ? { icon: Sparkles, word: 'Sugerencia' } : undefined);
+	const tag = $derived(one.stopped ? { icon: Bell, word: 'Te espera' } : one.timing ? { icon: Day, word: one.timing.state === 'hoy' ? 'Para hoy' : 'Se pasó la fecha' } : one.urgent ? { icon: Bell, word: 'Urgente' } : one.kind === 'visto' ? { icon: Stamp, word: 'Aprobar' } : one.kind === 'memoria' ? { icon: Brain, word: 'Recordar' } : one.offer ? { icon: Sparkles, word: 'Sugerencia' } : undefined);
 	const signs = { dia: Day, hora: Hour, dinero: Money };
 </script>
 
@@ -21,7 +21,7 @@
 	<div class="head">
 		<Face who={one.bot ?? 'yo'} size={72} live={!still} />
 		<span class="name">{one.bot ? crm.nameOf(one.bot) : 'Tú'}</span>
-		{#if tag}<span class={['tag', { stopped: one.stopped || one.urgent }]}><tag.icon size={14} strokeWidth={2} />{tag.word}</span>{/if}
+		{#if tag}<span class={['tag', { stopped: one.stopped || one.urgent || one.timing?.state === 'tarde' }]}><tag.icon size={14} strokeWidth={2} />{tag.word}</span>{/if}
 	</div>
 	{#if one.hint}<p class="hint">{one.hint}</p>{/if}
 	<p class={['ask', { long: one.ask.length > 90, longer: one.ask.length > 170 }]}>{one.ask}</p>
