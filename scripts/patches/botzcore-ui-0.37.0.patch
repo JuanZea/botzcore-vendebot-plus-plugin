@@ -1,8 +1,285 @@
+diff --git a/avatar/Avatar.svelte b/avatar/Avatar.svelte
+index 72a828f..ffc79e0 100644
+--- a/avatar/Avatar.svelte
++++ b/avatar/Avatar.svelte
+@@ -12,5 +12,5 @@ import Copilot from './Copilot.svelte';
+ import { defaultLook } from './look.js';
+ import { legIcons, phaseIcons, signOf } from './signs.js';
+-let { avatar = defaultLook, size = 28, mood = 'idle', on, seed = 0, watch = false, gaze, told = 0, cue, still = false, quiet = false, playful = false, airborne = false, lively = false, soft = false, moulds, wideBurst = false, gone = false, onburst } = $props();
++let { avatar = defaultLook, size = 28, mood = 'idle', on, seed = 0, watch = false, gaze, told = 0, cue, still = false, quiet = false, playful = false, airborne = false, lively = false, soft = false, moulds, wideBurst = false, inkPlay, gone = false, onburst } = $props();
+ // Its own name for the light that falls on it, which each drawing of a bot has to itself.
+ const lit = $props.id();
+@@ -71,4 +71,5 @@ let life;
+ // What it is heard to say as each mood comes over it, if it is one to be heard. Only once it moves: a picture of it is silent.
+ const voice = $derived(voiceOf(seed));
++const liquid = $derived(wideBurst && !soft && !onburst ? inkPlay : undefined);
+ /** Whether it is heard to say a mood: if it is heard at all, here, and that one is not kept quiet. */
+ const says = (mood) => avatar.heard && !quiet && !avatar.hushed.some((one) => one === mood);
+@@ -113,5 +114,5 @@ $effect(() => {
+     const next = acting;
+     const wound = tickle;
+-    untrack(() => {
++    return untrack(() => {
+         // No character moves nothing, and is heard all the same: at each mood that comes over it, not at the one it comes with.
+         if (!avatar.alive) {
+@@ -125,5 +126,10 @@ $effect(() => {
+             return;
+         const more = next === 'laughing' ? wound : 0;
+-        if (!(airborne && isWorking(next)) && says(next))
++        if (airborne && isWorking(next) || !says(next)) return;
++        if (liquid && next === 'exploding')
++            return voice.play(liquid.explode(burst.off / 1000, burst.scattered / 1000));
++        else if (liquid && next === 'laughing')
++            voice.play(liquid.laugh(more));
++        else
+             voice.express(next, Boolean(onburst), more);
+     });
+@@ -155,4 +161,12 @@ let clicks = [];
+ let annoyed = -Infinity;
+ let calming;
++$effect(() => {
++    if (!prefersReducedMotion.current || !liquid) return;
++    clicks = [];
++    if (untrack(() => antic === 'exploding')) {
++        clearTimeout(calming);
++        antic = null;
++    }
++});
+ $effect(() => () => clearTimeout(calming));
+ // Back from having been gone, it pops into place and wonders what happened.
+@@ -287,6 +301,7 @@ export function flight(kind, force) {
+         return;
+     life.flight(kind, force);
+-    if (says(kind === 'jump' || force < 0.48 ? 'happy' : 'surprised'))
+-        voice.flight(kind, force);
++    if (!says(kind === 'jump' || force < 0.48 ? 'happy' : 'surprised')) return;
++    if (liquid && kind === 'shake') voice.play(liquid.shake(force));
++    else voice.flight(kind, force);
+ }
+ // Where it is about to go, or what it is about to hit, for its eyes alone: told straight to what moves it, with
+@@ -303,9 +318,11 @@ function onclick(event) {
+     // A tap on the miniature always gets a fresh giggle, even in a run
+     // of quick taps. The large, soft body still needs vigorous tickling.
+-    if (!soft && !onburst) {
+-        tickle = 0.12 + Math.random() * 0.26;
++    const calm = liquid && prefersReducedMotion.current;
++    clicks = calm ? [] : tally(clicks, fuse.within);
++    const wound = liquid && !calm ? liquid.tap(clicks.length, fuse.times, burst) : undefined;
++    if (!soft && !onburst && (!wideBurst || clicks.length < fuse.times)) {
++        tickle = wound ?? 0.12 + Math.random() * 0.26;
+         return fit('laughing', 720);
+     }
+-    clicks = tally(clicks, fuse.within);
+     if (clicks.length < fuse.times) {
+         if (life && !antic && mood === 'idle' && event.timeStamp >= nextTap) {
+@@ -524,8 +541,8 @@ function onclick(event) {
+ 			<!-- Mount the particles only while this bot bursts, never for a still thumbnail. -->
+ 			{#if acting === 'exploding' && !still}
+-				<g class="burst" opacity="0" transform="translate(24 24)">
++				<g class="burst" data-pop={liquid?.pop.shape} data-spin={liquid?.pop.spin} opacity="0" transform="translate(24 24)">
+ 					<circle class="flash" r="9" />
+ 					<circle class="ring" r="6" />
+-					{#each shards as layer (layer.kind)}
++					{#each liquid ? [] : shards as layer (layer.kind)}
+ 						<g class={layer.kind}>
+ 							{#each Array(layer.count) as _, index (index)}
+@@ -608,18 +625,16 @@ function onclick(event) {
+ 
+ 	/*
+-	 * What never stops is left to the two boxes, as moves of a picture already drawn: the browser
+-	 * does them without the page having to draw, lay out or even look at anything again.
++	 * What never stops is left to the two boxes, and goes in small steps, too small to be told at any
++	 * size it has. Moved without a stop, in a layer of its own, it had Chrome hold the whole page back
++	 * for a quarter of a second every few seconds on a fast screen (240 Hz).
+ 	 */
+-	.avatar:not(.still) {
+-		will-change: transform;
+-	}
+ 
+ 	.avatar:not(.still)[data-pastime='float'] {
+-		animation: float 2.4s ease-in-out var(--phase) infinite alternate;
++		animation: float 2.4s steps(36) var(--phase) infinite alternate;
+ 	}
+ 
+ 	.avatar:not(.still)[data-pastime='rock'] {
+ 		transform-origin: 50% 87.5%;
+-		animation: rock 2.8s ease-in-out var(--phase) infinite alternate;
++		animation: rock 2.8s steps(36) var(--phase) infinite alternate;
+ 	}
+ 
+@@ -651,6 +666,5 @@ function onclick(event) {
+ 	.avatar:not(.still) svg {
+ 		transform-origin: 50% 87.5%;
+-		will-change: transform;
+-		animation: breathe 3.4s ease-in-out var(--phase) infinite alternate;
++		animation: breathe 3.4s steps(24) var(--phase) infinite alternate;
+ 	}
+ 
+@@ -662,5 +676,5 @@ function onclick(event) {
+ 	@keyframes breathe {
+ 		to {
+-			transform: scale(0.985, 1.03);
++			scale: 0.985 1.03;
+ 		}
+ 	}
+diff --git a/avatar/Avatar.svelte.d.ts b/avatar/Avatar.svelte.d.ts
+index 756e090..773cce4 100644
+--- a/avatar/Avatar.svelte.d.ts
++++ b/avatar/Avatar.svelte.d.ts
+@@ -3,5 +3,13 @@ import { type Mood } from './moods.js';
+ import { type Look, type Shape, type Tint } from './look.js';
+ import { type Awaits } from './signs.js';
++export type InkPlay = {
++    pop: { shape: string; spin: number };
++    tap(count: number, limit: number, timing: { off: number; scattered: number }): number;
++    shake(force: number): import('./synth.js').Note[];
++    laugh(wound: number): import('./synth.js').Note[];
++    explode(off: number, back: number): import('./synth.js').Note[];
++};
+ type Props = {
++    inkPlay?: InkPlay;
+     /** What the bot looks like: the default look, when none is said. */
+     avatar?: Look;
+diff --git a/avatar/life.js b/avatar/life.js
+index 2ed91bf..98270b1 100644
+--- a/avatar/life.js
++++ b/avatar/life.js
+@@ -345,4 +345,8 @@ export async function enliven(root, { watch, wideBurst, lively, calm = matchMedi
+         return room;
+     };
++    // Non-mouldable faces share a stable outline while looking around.
++    // Soft bodies still measure the path while the hand deforms it.
++    const fixedContour = !soft;
++    let contour;
+     const facing = () => {
+         const across = Number(gsap.getProperty(gaze, 'x')) || 0;
+@@ -354,7 +358,8 @@ export async function enliven(root, { watch, wideBurst, lively, calm = matchMedi
+         const seen = root.querySelector('.visor');
+         const key = `${across.toFixed(2)} ${down.toFixed(2)} ${apart} ${drawn.length} ${glass.wide.toFixed(1)}`;
+-        if (key === faced && seen === worn)
++        const changed = seen !== worn;
++        if (key === faced && !changed && (!fixedContour || contour?.of === drawn))
+             return;
+-        if (seen && seen !== worn)
++        if (seen && changed)
+             glaze();
+         faced = key;
+@@ -362,5 +367,7 @@ export async function enliven(root, { watch, wideBurst, lively, calm = matchMedi
+         // The round thing is as big as its body is: the face goes as far across it as a turn of that much takes it,
+         // so that how far the eyes go and how much they narrow tell of the same turn.
+-        const box = shape.getBBox();
++        const box = fixedContour && contour?.of === drawn ? contour.box : shape.getBBox();
++        if (fixedContour && contour?.of !== drawn && box.width && box.height)
++            contour = { of: drawn, box };
+         // Its whole body, with the stroke that rounds its corners: the box alone is only the inside of it.
+         const edge = (Number(shape.getAttribute('stroke-width')) || 0) / 2;
+@@ -368,5 +375,5 @@ export async function enliven(root, { watch, wideBurst, lively, calm = matchMedi
+         const tall = Math.max(6, (box.height / 2 + edge + 2) * round.face);
+         // A visor has less room to go before it is past the edge of its body: as much as there is of that at each side.
+-        const visor = root.querySelector('.visor');
++        const visor = seen;
+         const goes = wide * Math.sin(round.most) * Math.cos(Math.asin(Math.min(0.85, apart / wide)));
+         const room = visor ? Math.max(0.22, Math.min(1, (roomAt(drawn) - 0.9 - glass.wide / 2) / goes)) : 1;
+@@ -390,6 +397,12 @@ export async function enliven(root, { watch, wideBurst, lively, calm = matchMedi
+         }
+         // What its eyes are lit in goes with them, and narrows as they do.
+-        if (visor)
+-            gsap.set(visor, { x: wide * Math.sin(toward.x * room) * Math.cos(sits), y: tall * Math.sin(toward.y * room), scaleX: Math.cos(toward.x * room), scaleY: Math.cos(toward.y * room), transformOrigin: '50% 50%' });
++        if (visor) {
++            const pose = { x: wide * Math.sin(toward.x * room) * Math.cos(sits), y: tall * Math.sin(toward.y * room), scaleX: Math.cos(toward.x * room), scaleY: Math.cos(toward.y * room) };
++            // The glass grows about its centre. Asking GSAP
++            // for the same percentage origin again forces an SVG layout.
++            if (!fixedContour || changed)
++                pose.transformOrigin = '50% 50%';
++            gsap.set(visor, pose);
++        }
+         // The light is as big as the whole body, its rounded corners with it, whatever its shape.
+         const bodyWide = box.width + edge * 2;
+@@ -918,18 +931,22 @@ export async function enliven(root, { watch, wideBurst, lively, calm = matchMedi
+         // Only the companion has the whole chat above it. Keep previews inside their card.
+         const spread = wideBurst ? Math.min(9, window.innerWidth / 56) : 1;
++        const group = one('.burst');
++        const mode = group?.dataset.pop;
++        const jet = mode === 'jet', turn = mode === 'whirl' ? Number(group.dataset.spin) : 0;
+         gsap.set(all('.burst .flash, .burst .ring, .burst path'), { transformOrigin: '50% 50%' });
+         // The body scales from its feet. Centre the swell on the flash.
+         explosion
+-            .to(body, { ...rest, scaleX: 1.09, scaleY: 0.74, duration: 0.14, ease: 'power2.out' })
+-            .to(body, { y: 5, scaleX: 1.36, scaleY: 1.36, duration: pop - 0.14, ease: 'power3.in' })
++            .to(body, { ...rest, rotation: -turn * 21, scaleX: jet ? 1.42 : 1.09, scaleY: jet ? .55 : .74, duration: .14, ease: 'power2.out' })
++            .to(body, { y: jet ? 2 : 5, rotation: turn * 24, scaleX: jet ? 1.08 : 1.36, scaleY: jet ? 1.64 : 1.36, duration: pop - .14, ease: 'power3.in' })
+             .to(sway, { x: 'random(-0.9, 0.9)', y: 'random(-0.6, 0.6)', duration: 0.03, ease: 'none', repeat: 9, repeatRefresh: true }, '<')
+             .set(body, { ...rest, opacity: 0 }, pop)
+             .set(sway, { x: 0, y: 0 }, pop)
+-            .set(one('.burst'), { opacity: 1 }, pop)
++            .set(group, { opacity: 1 }, pop)
++            .call(() => { if (wideBurst) root.dispatchEvent(new Event('bot-burst', { bubbles: true })); }, [], pop)
+             .fromTo(one('.flash'), { scale: 0.5, opacity: 1 }, { scale: 2.45, opacity: 0, duration: 0.23, ease: 'power2.out' }, pop)
+             .fromTo(one('.ring'), { scale: 1, opacity: 0.95 }, { scale: 4.7, opacity: 0, duration: 0.42, ease: 'power2.out' }, pop);
+         // A fast outward impulse slows in the air. Gravity pulls each layer down
+         // independently so the heavier chips tumble below the lingering sparks.
+-        for (const { kind, count } of shards) {
++        for (const { kind, count } of mode ? [] : shards) {
+             const layer = one('.burst .' + kind);
+             const chip = kind === 'chip';
+@@ -956,10 +973,11 @@ export async function enliven(root, { watch, wideBurst, lively, calm = matchMedi
+             });
+         }
+-        explosion.set(one('.burst'), { opacity: 0 }, burst.scattered / 1000)
+-            .set(body, { scaleX: 0, scaleY: 0 }, '<');
++        explosion.set(group, { opacity: 0 }, burst.scattered / 1000)
++            .set(body, { scaleX: mode ? .64 : 0, scaleY: mode ? .5 : 0 }, '<');
+         if (stay)
+             explosion.call(() => void (away = true));
+         else
+-            explosion.set(body, { opacity: 1 }).to(body, { scaleX: 1, scaleY: 1, duration: 0.9, ease: 'elastic.out(1, 0.5)' });
++            explosion.set(body, { opacity: 1, rotation: -turn * 28 })
++                .to(body, { scaleX: 1, scaleY: 1, rotation: 0, duration: .9, ease: jet ? 'elastic.out(1.45, 0.38)' : mode ? 'elastic.out(1.3, 0.52)' : 'elastic.out(1, 0.5)' });
+         return during(explosion);
+     }
+@@ -1240,5 +1258,10 @@ export async function enliven(root, { watch, wideBurst, lively, calm = matchMedi
+             const touched = [body, pose, lean, sway, shape, gaze, ...eyes, ...lids];
+             const around = all('.tool, .ink, .bead, .sparkle, .throb, .giggle, .z, .flame, .mark');
+-            gsap.killTweensOf([...touched, ...around, ...groups]);
++            // Each whole, and not by what it moves: one that had not begun yet would stay in gsap's own line for good, with the page it was in.
++            for (const animation of gsap.getTweensOf([...touched, ...around, ...groups]))
++                animation.kill();
++            // Gone from the page already, there is nothing to put back: gsap would put it in again to measure it, piece by piece.
++            if (!root.isConnected)
++                return;
+             gsap.set([...touched, ...around], { clearProps: 'all' });
+             gsap.set(groups, { clearProps: 'opacity' });
+diff --git a/avatar/voice.d.ts b/avatar/voice.d.ts
+index af29b37..05568b8 100644
+--- a/avatar/voice.d.ts
++++ b/avatar/voice.d.ts
+@@ -2,4 +2,5 @@ import { type Flight } from './life.js';
+ import { type Mood } from './moods.js';
+ export type Voice = {
++    play(notes: readonly import('./synth.js').Note[]): (() => void) | undefined;
+     /**
+      * Has it say a mood, instead of whatever it was saying. One that bursts is heard coming back
+diff --git a/avatar/voice.js b/avatar/voice.js
+index 434f884..826c38c 100644
+--- a/avatar/voice.js
++++ b/avatar/voice.js
+@@ -176,4 +176,10 @@ export function voiceOf(seed) {
+     let hush;
+     return {
++        play(notes) {
++            if (!notes.length) return;
++            hush?.();
++            hush = sound(notes, pitch);
++            return hush;
++        },
+         // A short upward call on launch. The body lands with a lower
+         // elastic pop and a little splash, scaled by the speed into the edge.
 diff --git a/avatar-editor/LookEditor.svelte b/avatar-editor/LookEditor.svelte
 index 916f053..02bed15 100644
 --- a/avatar-editor/LookEditor.svelte
 +++ b/avatar-editor/LookEditor.svelte
-@@ -29,2 +29,29 @@ const kept = $derived.by(() => {
+@@ -28,4 +28,31 @@ const kept = $derived.by(() => {
+ // click held the page still for a moment: they follow one by one instead, a frame apart, and the page answers at once.
  const order = occasions.flatMap(({ moods }) => moods);
 +// The one under the pointer. Only that one and the one on show move: all of them at once held the page to a crawl.
 +let over = $state();
@@ -32,7 +309,9 @@ index 916f053..02bed15 100644
 +    return () => cancelAnimationFrame(waiting);
 +});
  let turned = $state(order.map(() => look.alive));
-@@ -107,5 +134,5 @@ function change(part) {
+ $effect(() => {
+@@ -106,7 +133,7 @@ function change(part) {
+ 		</div>
  		<RadioGroup.Root class="look-choices" aria-label="Forma" value={look.shape} onValueChange={({ value }) => value && change({ shape: value as Shape })}>
 -			{#each among as shape (shape)}
 +			{#each among as shape, at (shape)}
@@ -40,267 +319,84 @@ index 916f053..02bed15 100644
 -					<Avatar avatar={{ ...kept.on, shape }} size={36} still />
 +					{#if at < drawn}<Avatar avatar={{ ...kept.on, shape }} size={36} still />{:else}<span style="display:block;width:36px;height:36px"></span>{/if}
  					<RadioGroup.ItemHiddenInput aria-label={shapeNames[shape]} />
-@@ -123,3 +150,3 @@ function change(part) {
+ 				</RadioGroup.Item>
+@@ -122,5 +149,5 @@ function change(part) {
+ 		<span class="look-label">Estado <b>{moodNotes[shown].name}</b> {#key told}<span class="look-told">{told}</span>{/key}</span>
  		<div class="look-states">
 -		<div class="look-states-bento">
 +		<div class="look-states-bento" bind:this={bento}>
  			{#each occasions as { name, moods } (name)}
-@@ -130,3 +157,4 @@ function change(part) {
+ 				<div class="look-states-group" class:gone={moods.every(lost)} inert={moods.every(lost)}>
+@@ -129,9 +156,10 @@ function change(part) {
+ 						{#each moods as mood (mood)}
  							{@const hushed = isVoiced(mood) && (!look.heard || look.hushed.includes(mood))}
 -							<div class="look-state" class:on={shown === mood} class:gone={lost(mood)} inert={lost(mood)}>
 +							<!-- svelte-ignore a11y_no_static_element_interactions -->
 +							<div class="look-state" class:on={shown === mood} class:gone={lost(mood)} inert={lost(mood)} onpointerenter={() => (over = mood)} onpointerleave={() => (over = undefined)}>
  								<Tooltip.Root openDelay={400} closeDelay={0} closeOnPointerDown={false} positioning={{ placement: 'top', gutter: 6 }} lazyMount unmountOnExit>
-@@ -134,3 +162,3 @@ function change(part) {
+ 									<Tooltip.Trigger class="look-state-pick" aria-pressed={shown === mood} onclick={() => show(mood)}>
  										<!-- The bot itself in it, over and over and in silence. -->
 -										<span class="look-state-face"><Avatar avatar={pictured(mood)} size={28} {seed} mood={once.has(mood) && !acting ? 'idle' : mood} quiet /></span>
 +										<span class="look-state-face">{#if (parts === 'states' ? 0 : among.length) + order.indexOf(mood) < drawn}<Avatar avatar={pictured(mood)} size={28} {seed} mood={once.has(mood) && !acting && (shown === mood || over === mood) ? 'idle' : mood} still={shown !== mood && over !== mood} quiet />{:else}<span style="display:block;width:28px;height:28px"></span>{/if}</span>
  										<span class="look-state-name">{moodNotes[mood].name}</span>
-diff --git a/avatar/Avatar.svelte b/avatar/Avatar.svelte
-index 72a828f..5bc085f 100644
---- a/avatar/Avatar.svelte
-+++ b/avatar/Avatar.svelte
-@@ -13,3 +13,3 @@ import { defaultLook } from './look.js';
- import { legIcons, phaseIcons, signOf } from './signs.js';
--let { avatar = defaultLook, size = 28, mood = 'idle', on, seed = 0, watch = false, gaze, told = 0, cue, still = false, quiet = false, playful = false, airborne = false, lively = false, soft = false, moulds, wideBurst = false, gone = false, onburst } = $props();
-+let { avatar = defaultLook, size = 28, mood = 'idle', on, seed = 0, watch = false, gaze, told = 0, cue, still = false, quiet = false, playful = false, airborne = false, lively = false, soft = false, moulds, wideBurst = false, inkPlay, gone = false, onburst } = $props();
- // Its own name for the light that falls on it, which each drawing of a bot has to itself.
-@@ -72,2 +72,3 @@ let life;
- const voice = $derived(voiceOf(seed));
-+const liquid = $derived(wideBurst && !soft && !onburst ? inkPlay : undefined);
- /** Whether it is heard to say a mood: if it is heard at all, here, and that one is not kept quiet. */
-@@ -114,3 +115,3 @@ $effect(() => {
-     const wound = tickle;
--    untrack(() => {
-+    return untrack(() => {
-         // No character moves nothing, and is heard all the same: at each mood that comes over it, not at the one it comes with.
-@@ -126,3 +127,8 @@ $effect(() => {
-         const more = next === 'laughing' ? wound : 0;
--        if (!(airborne && isWorking(next)) && says(next))
-+        if (airborne && isWorking(next) || !says(next)) return;
-+        if (liquid && next === 'exploding')
-+            return voice.play(liquid.explode(burst.off / 1000, burst.scattered / 1000));
-+        else if (liquid && next === 'laughing')
-+            voice.play(liquid.laugh(more));
-+        else
-             voice.express(next, Boolean(onburst), more);
-@@ -156,2 +162,10 @@ let annoyed = -Infinity;
- let calming;
-+$effect(() => {
-+    if (!prefersReducedMotion.current || !liquid) return;
-+    clicks = [];
-+    if (untrack(() => antic === 'exploding')) {
-+        clearTimeout(calming);
-+        antic = null;
-+    }
-+});
- $effect(() => () => clearTimeout(calming));
-@@ -288,4 +302,5 @@ export function flight(kind, force) {
-     life.flight(kind, force);
--    if (says(kind === 'jump' || force < 0.48 ? 'happy' : 'surprised'))
--        voice.flight(kind, force);
-+    if (!says(kind === 'jump' || force < 0.48 ? 'happy' : 'surprised')) return;
-+    if (liquid && kind === 'shake') voice.play(liquid.shake(force));
-+    else voice.flight(kind, force);
- }
-@@ -304,7 +319,9 @@ function onclick(event) {
-     // of quick taps. The large, soft body still needs vigorous tickling.
--    if (!soft && !onburst) {
--        tickle = 0.12 + Math.random() * 0.26;
-+    const calm = liquid && prefersReducedMotion.current;
-+    clicks = calm ? [] : tally(clicks, fuse.within);
-+    const wound = liquid && !calm ? liquid.tap(clicks.length, fuse.times, burst) : undefined;
-+    if (!soft && !onburst && (!wideBurst || clicks.length < fuse.times)) {
-+        tickle = wound ?? 0.12 + Math.random() * 0.26;
-         return fit('laughing', 720);
-     }
--    clicks = tally(clicks, fuse.within);
-     if (clicks.length < fuse.times) {
-@@ -525,6 +542,6 @@ function onclick(event) {
- 			{#if acting === 'exploding' && !still}
--				<g class="burst" opacity="0" transform="translate(24 24)">
-+				<g class="burst" data-pop={liquid?.pop.shape} data-spin={liquid?.pop.spin} opacity="0" transform="translate(24 24)">
- 					<circle class="flash" r="9" />
- 					<circle class="ring" r="6" />
--					{#each shards as layer (layer.kind)}
-+					{#each liquid ? [] : shards as layer (layer.kind)}
- 						<g class={layer.kind}>
-diff --git a/avatar/Avatar.svelte.d.ts b/avatar/Avatar.svelte.d.ts
-index 756e090..773cce4 100644
---- a/avatar/Avatar.svelte.d.ts
-+++ b/avatar/Avatar.svelte.d.ts
-@@ -4,3 +4,11 @@ import { type Look, type Shape, type Tint } from './look.js';
- import { type Awaits } from './signs.js';
-+export type InkPlay = {
-+    pop: { shape: string; spin: number };
-+    tap(count: number, limit: number, timing: { off: number; scattered: number }): number;
-+    shake(force: number): import('./synth.js').Note[];
-+    laugh(wound: number): import('./synth.js').Note[];
-+    explode(off: number, back: number): import('./synth.js').Note[];
-+};
- type Props = {
-+    inkPlay?: InkPlay;
-     /** What the bot looks like: the default look, when none is said. */
-diff --git a/avatar/life.js b/avatar/life.js
-index 2ed91bf..98270b1 100644
---- a/avatar/life.js
-+++ b/avatar/life.js
-@@ -346,2 +346,6 @@ export async function enliven(root, { watch, wideBurst, lively, calm = matchMedi
-     };
-+    // Non-mouldable faces share a stable outline while looking around.
-+    // Soft bodies still measure the path while the hand deforms it.
-+    const fixedContour = !soft;
-+    let contour;
-     const facing = () => {
-@@ -355,5 +359,6 @@ export async function enliven(root, { watch, wideBurst, lively, calm = matchMedi
-         const key = `${across.toFixed(2)} ${down.toFixed(2)} ${apart} ${drawn.length} ${glass.wide.toFixed(1)}`;
--        if (key === faced && seen === worn)
-+        const changed = seen !== worn;
-+        if (key === faced && !changed && (!fixedContour || contour?.of === drawn))
-             return;
--        if (seen && seen !== worn)
-+        if (seen && changed)
-             glaze();
-@@ -363,3 +368,5 @@ export async function enliven(root, { watch, wideBurst, lively, calm = matchMedi
-         // so that how far the eyes go and how much they narrow tell of the same turn.
--        const box = shape.getBBox();
-+        const box = fixedContour && contour?.of === drawn ? contour.box : shape.getBBox();
-+        if (fixedContour && contour?.of !== drawn && box.width && box.height)
-+            contour = { of: drawn, box };
-         // Its whole body, with the stroke that rounds its corners: the box alone is only the inside of it.
-@@ -369,3 +376,3 @@ export async function enliven(root, { watch, wideBurst, lively, calm = matchMedi
-         // A visor has less room to go before it is past the edge of its body: as much as there is of that at each side.
--        const visor = root.querySelector('.visor');
-+        const visor = seen;
-         const goes = wide * Math.sin(round.most) * Math.cos(Math.asin(Math.min(0.85, apart / wide)));
-@@ -391,4 +398,10 @@ export async function enliven(root, { watch, wideBurst, lively, calm = matchMedi
-         // What its eyes are lit in goes with them, and narrows as they do.
--        if (visor)
--            gsap.set(visor, { x: wide * Math.sin(toward.x * room) * Math.cos(sits), y: tall * Math.sin(toward.y * room), scaleX: Math.cos(toward.x * room), scaleY: Math.cos(toward.y * room), transformOrigin: '50% 50%' });
-+        if (visor) {
-+            const pose = { x: wide * Math.sin(toward.x * room) * Math.cos(sits), y: tall * Math.sin(toward.y * room), scaleX: Math.cos(toward.x * room), scaleY: Math.cos(toward.y * room) };
-+            // The glass grows about its centre. Asking GSAP
-+            // for the same percentage origin again forces an SVG layout.
-+            if (!fixedContour || changed)
-+                pose.transformOrigin = '50% 50%';
-+            gsap.set(visor, pose);
-+        }
-         // The light is as big as the whole body, its rounded corners with it, whatever its shape.
-@@ -919,2 +932,5 @@ export async function enliven(root, { watch, wideBurst, lively, calm = matchMedi
-         const spread = wideBurst ? Math.min(9, window.innerWidth / 56) : 1;
-+        const group = one('.burst');
-+        const mode = group?.dataset.pop;
-+        const jet = mode === 'jet', turn = mode === 'whirl' ? Number(group.dataset.spin) : 0;
-         gsap.set(all('.burst .flash, .burst .ring, .burst path'), { transformOrigin: '50% 50%' });
-@@ -922,4 +938,4 @@ export async function enliven(root, { watch, wideBurst, lively, calm = matchMedi
-         explosion
--            .to(body, { ...rest, scaleX: 1.09, scaleY: 0.74, duration: 0.14, ease: 'power2.out' })
--            .to(body, { y: 5, scaleX: 1.36, scaleY: 1.36, duration: pop - 0.14, ease: 'power3.in' })
-+            .to(body, { ...rest, rotation: -turn * 21, scaleX: jet ? 1.42 : 1.09, scaleY: jet ? .55 : .74, duration: .14, ease: 'power2.out' })
-+            .to(body, { y: jet ? 2 : 5, rotation: turn * 24, scaleX: jet ? 1.08 : 1.36, scaleY: jet ? 1.64 : 1.36, duration: pop - .14, ease: 'power3.in' })
-             .to(sway, { x: 'random(-0.9, 0.9)', y: 'random(-0.6, 0.6)', duration: 0.03, ease: 'none', repeat: 9, repeatRefresh: true }, '<')
-@@ -927,3 +943,4 @@ export async function enliven(root, { watch, wideBurst, lively, calm = matchMedi
-             .set(sway, { x: 0, y: 0 }, pop)
--            .set(one('.burst'), { opacity: 1 }, pop)
-+            .set(group, { opacity: 1 }, pop)
-+            .call(() => { if (wideBurst) root.dispatchEvent(new Event('bot-burst', { bubbles: true })); }, [], pop)
-             .fromTo(one('.flash'), { scale: 0.5, opacity: 1 }, { scale: 2.45, opacity: 0, duration: 0.23, ease: 'power2.out' }, pop)
-@@ -932,3 +949,3 @@ export async function enliven(root, { watch, wideBurst, lively, calm = matchMedi
-         // independently so the heavier chips tumble below the lingering sparks.
--        for (const { kind, count } of shards) {
-+        for (const { kind, count } of mode ? [] : shards) {
-             const layer = one('.burst .' + kind);
-@@ -957,4 +974,4 @@ export async function enliven(root, { watch, wideBurst, lively, calm = matchMedi
-         }
--        explosion.set(one('.burst'), { opacity: 0 }, burst.scattered / 1000)
--            .set(body, { scaleX: 0, scaleY: 0 }, '<');
-+        explosion.set(group, { opacity: 0 }, burst.scattered / 1000)
-+            .set(body, { scaleX: mode ? .64 : 0, scaleY: mode ? .5 : 0 }, '<');
-         if (stay)
-@@ -962,3 +979,4 @@ export async function enliven(root, { watch, wideBurst, lively, calm = matchMedi
-         else
--            explosion.set(body, { opacity: 1 }).to(body, { scaleX: 1, scaleY: 1, duration: 0.9, ease: 'elastic.out(1, 0.5)' });
-+            explosion.set(body, { opacity: 1, rotation: -turn * 28 })
-+                .to(body, { scaleX: 1, scaleY: 1, rotation: 0, duration: .9, ease: jet ? 'elastic.out(1.45, 0.38)' : mode ? 'elastic.out(1.3, 0.52)' : 'elastic.out(1, 0.5)' });
-         return during(explosion);
-@@ -1241,3 +1259,8 @@ export async function enliven(root, { watch, wideBurst, lively, calm = matchMedi
-             const around = all('.tool, .ink, .bead, .sparkle, .throb, .giggle, .z, .flame, .mark');
--            gsap.killTweensOf([...touched, ...around, ...groups]);
-+            // Each whole, and not by what it moves: one that had not begun yet would stay in gsap's own line for good, with the page it was in.
-+            for (const animation of gsap.getTweensOf([...touched, ...around, ...groups]))
-+                animation.kill();
-+            // Gone from the page already, there is nothing to put back: gsap would put it in again to measure it, piece by piece.
-+            if (!root.isConnected)
-+                return;
-             gsap.set([...touched, ...around], { clearProps: 'all' });
-diff --git a/avatar/voice.d.ts b/avatar/voice.d.ts
-index af29b37..05568b8 100644
---- a/avatar/voice.d.ts
-+++ b/avatar/voice.d.ts
-@@ -3,2 +3,3 @@ import { type Mood } from './moods.js';
- export type Voice = {
-+    play(notes: readonly import('./synth.js').Note[]): (() => void) | undefined;
-     /**
-diff --git a/avatar/voice.js b/avatar/voice.js
-index 434f884..826c38c 100644
---- a/avatar/voice.js
-+++ b/avatar/voice.js
-@@ -177,2 +177,8 @@ export function voiceOf(seed) {
-     return {
-+        play(notes) {
-+            if (!notes.length) return;
-+            hush?.();
-+            hush = sound(notes, pitch);
-+            return hush;
-+        },
-         // A short upward call on launch. The body lands with a lower
+ 									</Tooltip.Trigger>
 diff --git a/companion/Companion.svelte b/companion/Companion.svelte
 index 41487dd..f310f39 100644
 --- a/companion/Companion.svelte
 +++ b/companion/Companion.svelte
-@@ -9,3 +9,3 @@ import { carry } from './carry.js';
+@@ -8,5 +8,5 @@ import { signOf } from '../avatar/signs.js';
+ import { carry } from './carry.js';
  import { wordsOf } from './words.js';
 -let { presence, look = defaultLook, seed = 0, size = 38, welcomeSize, at = $bindable(0), onplaced, transport = carry, playful = true, guiding = false, gone = false, onburst } = $props();
 +let { presence, look = defaultLook, seed = 0, size = 38, welcomeSize, at = $bindable(0), onplaced, transport = carry, inkPlay, playful = true, guiding = false, gone = false, onburst } = $props();
  const sits = $derived(look.alive && look.perched && !gone);
-@@ -142,3 +142,3 @@ function clamp(value) {
+ const mood = $derived(presence.mood);
+@@ -141,5 +141,5 @@ function clamp(value) {
+ 		>
  			<div bind:this={figure} class="figure" class:guiding style:--lean={at > .5 ? '-1' : '1'}>
 -				<Avatar bind:this={actor} {airborne} avatar={look} soft={!!welcomeSize} size={welcomeSize ?? size} {seed} {mood} on={presence.on} watch wideBurst lively playful={playful && !guiding} {gaze} told={presence.told} cue={presence.cue} quiet={presence.musing} {onburst} />
 +				<Avatar bind:this={actor} {airborne} avatar={look} soft={!!welcomeSize} size={welcomeSize ?? size} {seed} {mood} on={presence.on} watch wideBurst {inkPlay} lively playful={playful && !guiding} {gaze} told={presence.told} cue={presence.cue} quiet={presence.musing} {onburst} />
  			</div>
+ 			{#if reaction && !airborne}
 diff --git a/companion/Companion.svelte.d.ts b/companion/Companion.svelte.d.ts
 index 9682978..2158aa2 100644
 --- a/companion/Companion.svelte.d.ts
 +++ b/companion/Companion.svelte.d.ts
-@@ -15,2 +15,3 @@ type Props = {
+@@ -14,4 +14,5 @@ type Props = {
+     /** On an empty compose screen, center it above the box without moving its usual seat. */
      welcomeSize?: number;
 +    inkPlay?: import('../avatar/Avatar.svelte').InkPlay;
      /** How far along the edge it sits: from 0, over where the text starts, to 1, as far from the other end. */
+     at?: number;
 diff --git a/index.d.ts b/index.d.ts
 index 26fb526..007c504 100644
 --- a/index.d.ts
 +++ b/index.d.ts
-@@ -47,2 +47,5 @@ export { default as ChatSign } from './chats/Sign.svelte';
+@@ -46,4 +46,7 @@ export { default as Tabs } from './tabs/Tabs.svelte';
+ export { default as ChatSign } from './chats/Sign.svelte';
  export { default as ChatTabs } from './chats/ChatTabs.svelte';
 +export { default as Whole } from './input/Whole.svelte';
 +export { viewOf } from './input/attached.js';
 +export { sound as companionSound } from './avatar/synth.js';
  export { hueNames, hues, type Hue, type Tabbed } from './chats/tab.js';
+ export { default as Carousel } from './carousel/Carousel.svelte';
 diff --git a/index.js b/index.js
 index 465fa85..8915781 100644
 --- a/index.js
 +++ b/index.js
-@@ -48,2 +48,5 @@ export { default as Tabs } from './tabs/Tabs.svelte';
+@@ -47,4 +47,7 @@ export { default as Notice } from './form/Notice.svelte';
+ export { default as Tabs } from './tabs/Tabs.svelte';
  export { default as ChatSign } from './chats/Sign.svelte';
 +export { default as Whole } from './input/Whole.svelte';
 +export { viewOf } from './input/attached.js';
 +export { sound as companionSound } from './avatar/synth.js';
  export { default as ChatTabs } from './chats/ChatTabs.svelte';
+ export { hueNames, hues } from "./chats/tab.js";
 diff --git a/input/Input.svelte b/input/Input.svelte
 index 8b83dc1..da9c410 100644
 --- a/input/Input.svelte
 +++ b/input/Input.svelte
-@@ -1,4 +1,7 @@
+@@ -1,5 +1,8 @@
 -<script lang="ts">import ArrowUp from '@lucide/svelte/icons/arrow-up';
 +<script lang="ts">import CircleFadingArrowUp from '@lucide/svelte/icons/circle-fading-arrow-up';
 +import ArrowUp from '@lucide/svelte/icons/arrow-up';
@@ -309,26 +405,36 @@ index 8b83dc1..da9c410 100644
 +import Phone from '@lucide/svelte/icons/phone';
 +import PhoneOff from '@lucide/svelte/icons/phone-off';
  import Square from '@lucide/svelte/icons/square';
-@@ -21,3 +24,3 @@ import Called from './Called.svelte';
+ import Trash from '@lucide/svelte/icons/trash';
+@@ -20,5 +23,5 @@ import Link from './Link.svelte';
+ import Called from './Called.svelte';
  import { mentionsIn, withoutMention } from './mentions.js';
 -let { text = $bindable(), files = [], faces = () => undefined, face, mentionView, orders = [], onattach, ondetach, onretry, voice = false, busy, onsend, onkey, placeholder = 'Escribe un mensaje…', suggestion = '', ondismiss, field = $bindable(null), caret = $bindable(null), picked = $bindable(null), others = [], span = $bindable(0), written = $bindable(0), unable, longest, out = false, tabs, outside = $bindable(false), presence, ontap } = $props();
 +let { text = $bindable(), files = [], faces = () => undefined, face, mentionView, orders = [], onattach, ondetach, onretry, voice = false, oncall, call = 'off', busy, queueMode, queueHint, onsend, onkey, placeholder = 'Escribe un mensaje…', suggestion = '', ondismiss, field = $bindable(null), caret = $bindable(null), picked = $bindable(null), others = [], span = $bindable(0), written = $bindable(0), unable, longest, out = false, tabs, outside = $bindable(false), presence, ontap } = $props();
  // What describes the button while it cannot send.
-@@ -33,2 +36,3 @@ const something = $derived(text.trim().length > 0 || files.length > 0);
+ const reason = $props.id();
+@@ -32,4 +35,5 @@ let over = $state(false);
+ const something = $derived(text.trim().length > 0 || files.length > 0);
  const beyond = $derived(overLength(text.trim(), longest));
 +const queuing = $derived(queueMode === true && !busy);
  const ready = $derived(!unable && something && !beyond && files.every(({ kept }) => kept !== undefined));
-@@ -69,3 +73,3 @@ const taking = $derived(recording.state !== 'idle');
+ // Why what is written was not sent when it was asked to be, while that is so: said on the card, for Enter has no
+@@ -68,5 +72,5 @@ onMount(() => {
+ const taking = $derived(recording.state !== 'idle');
  // Whether there is a button that records, beside the one that sends: whatever there is to send already.
 -const speaks = $derived(voice && !!onattach && able);
 +const speaks = $derived(voice && call === 'off' && !!onattach && able);
  // The note just taken goes as soon as it is kept: until then, whether it is to be queued.
-@@ -128,3 +132,3 @@ $effect(() => {
+ let going = $state();
+@@ -127,5 +131,5 @@ $effect(() => {
+         going = undefined;
          untrack(() => {
 -            presence?.sent();
 +            if (!(queueMode !== undefined && queue)) presence?.sent();
              onsend(queue);
-@@ -244,3 +248,6 @@ function fit() {
+         });
+@@ -243,10 +247,12 @@ function fit() {
+     // What records has its room beside what sends, at the end of the line. Beside the card it takes none: out of it, it goes over the one that sends.
      const spoken = speaks ? tool + 0.25 * rem : 0;
 -    const between = across - (onattach ? tool + inset + 0.25 * rem : rem) - (tool + 2 * inset + 0.125 * rem) - spoken;
 +    const within = card.closest('form');
@@ -336,27 +442,35 @@ index 8b83dc1..da9c410 100644
 +    const called = oncall && onattach && !beside ? tool + 0.25 * rem : 0;
 +    const between = across - (onattach ? tool + inset + 0.25 * rem : rem) - (tool + 2 * inset + 0.125 * rem) - spoken - called;
      // To the fraction of a pixel, as the field lays it out, and a little early rather than late: late, the line wraps before the buttons go, and comes back.
-@@ -248,4 +255,3 @@ function fit() {
+     const one = gauge.getBoundingClientRect().width - parseFloat(getComputedStyle(gauge).paddingLeft) - 0.125 * rem;
      grown = text.includes('\n') || one > between - 2;
 -    const within = card.closest('form');
 -    roomy = !!within && card.getBoundingClientRect().left - within.getBoundingClientRect().left >= tool + 2 * inset - 1;
 +    roomy = beside;
      const scroller = card.querySelector('.cm-scroller');
-@@ -305,2 +311,3 @@ function onkeydown(event) {
+     gutter = scroller ? Math.max(0, (scroller.offsetWidth - scroller.clientWidth) / 2) : 0;
+@@ -304,4 +310,5 @@ function onkeydown(event) {
+  */
  function send(queue) {
 +    queue = queue || queuing;
      if (taking)
-@@ -311,3 +318,3 @@ function send(queue) {
+         return void noted(true, queue);
+@@ -310,5 +317,5 @@ function send(queue) {
+         return;
      }
 -    if (ready)
 +    if (ready && !(queueMode !== undefined && queue))
          presence?.sent();
-@@ -363,3 +370,3 @@ $effect(() => {
+     onsend(queue);
+@@ -362,5 +369,5 @@ $effect(() => {
+ />
  
 -<div class="dock" class:attaches={!!onattach} class:speaks class:out class:wide class:rowed style:--gutter="{gutter}px">
 +<div class="dock" class:attaches={!!onattach} class:speaks class:calls={!!oncall} class:roomy class:out class:wide class:rowed style:--gutter="{gutter}px">
  	<SlashMenu bind:this={menu} orders={offered} acts={{ code: (from, to) => shown?.block(from, to) }} at={caret} bind:draft={text} onput={writing.plain ? undefined : (from, to, written, at) => shown?.put(from, to, written, at)} />
-@@ -483,2 +490,21 @@ $effect(() => {
+ 
+@@ -482,4 +489,23 @@ $effect(() => {
+ 	</div>
  
 +	{#if oncall}
 +		<div class="corner start call" transition:fade={{ duration: 180 }}>
@@ -378,24 +492,30 @@ index 8b83dc1..da9c410 100644
 +	{/if}
 +
  	{#if onattach}
-@@ -535,2 +561,5 @@ $effect(() => {
+ 		<div class="corner start" transition:fade={{ duration: 180 }}>
+@@ -534,4 +560,7 @@ $effect(() => {
+ 
  	<div class="corner">
 +		{#if queueHint && queuing && !unable}
 +			<span class="tip queue-hint" role="status"><span class="tip-detail">{queueHint}</span></span>
 +		{/if}
  		<!-- Disabled only in name: a real disabled button would take the focus, and the keyboard, with it. -->
-@@ -544,3 +573,4 @@ $effect(() => {
+ 		<!-- With a reason it cannot be sent, said on its card, which the button is described by. A reply being written can always be stopped. -->
+@@ -543,5 +572,6 @@ $effect(() => {
+ 						type="submit"
  						class="send"
 -						aria-label={taking ? 'Enviar la nota de voz' : busy ? 'Detener' : 'Enviar'}
 +						aria-label={taking ? 'Enviar la nota de voz' : busy ? 'Detener' : queuing ? 'Enviar a la cola' : 'Enviar'}
 +						title={queuing && !queueHint ? 'Enviar a la cola' : undefined}
  						aria-disabled={taking ? recording.state !== 'going' : !ready && !busy}
-@@ -552,3 +582,3 @@ $effect(() => {
+ 						aria-describedby={unable && !busy ? reason : undefined}
+@@ -551,8 +581,13 @@ $effect(() => {
+ 							if (taking) {
  								event.preventDefault();
 -								if (recording.state === 'going') void noted(true);
 +								if (recording.state === 'going') void noted(true, queuing || event.ctrlKey || event.metaKey);
  								return;
-@@ -556,2 +586,7 @@ $effect(() => {
+ 							}
  							if (busy) return;
 +							if (queuing || (queueMode !== undefined && (event.ctrlKey || event.metaKey))) {
 +								event.preventDefault();
@@ -403,12 +523,16 @@ index 8b83dc1..da9c410 100644
 +								return;
 +							}
  							// Only as if disabled, so the form would be sent all the same: it is not, and the card says why.
-@@ -566,3 +601,3 @@ $effect(() => {
+ 							if (something && !ready) {
+@@ -565,5 +600,5 @@ $effect(() => {
+ 					>
  						<!-- The icons share the button and trade places with a crossfade. -->
 -						<span class="icon" class:away={busy && !taking}><ArrowUp size={18} strokeWidth={1.75} /></span>
 +						<span class="icon" class:away={busy && !taking}>{#if queuing}<CircleFadingArrowUp size={18} strokeWidth={1.75} />{:else}<ArrowUp size={18} strokeWidth={1.75} />{/if}</span>
  						<span class="icon" class:away={!busy || taking}>
-@@ -638,2 +673,7 @@ $effect(() => {
+ 							<Square size={11} fill="currentColor" strokeWidth={3} />
+@@ -637,4 +672,9 @@ $effect(() => {
+ 	}
  
 +	/* With no room beside the card, what makes a call stands in it too, after what attaches, and what is written starts clear of both. */
 +	.dock.attaches.calls:not(.roomy, .rowed) {
@@ -416,7 +540,9 @@ index 8b83dc1..da9c410 100644
 +	}
 +
  	/* Where a voice note can be taken, what takes it stands beside what sends, and what is written ends clear of both. */
-@@ -643,3 +683,13 @@ $effect(() => {
+ 	.dock.speaks {
+@@ -642,5 +682,15 @@ $effect(() => {
+ 	}
  
 +	.queue-hint {
 +		position: absolute;
@@ -430,7 +556,9 @@ index 8b83dc1..da9c410 100644
  	.corner {
 +		position: relative;
  		z-index: 1;
-@@ -681,2 +731,34 @@ $effect(() => {
+ 		grid-area: 1 / 1;
+@@ -680,4 +730,36 @@ $effect(() => {
+ 	 * is empty at that end and tall enough for it.
  	 */
 +	.corner.start.call {
 +		translate: calc(var(--tool) + 0.25rem) 0;
@@ -465,11 +593,13 @@ index 8b83dc1..da9c410 100644
 +	}
 +
  	.corner.voice {
+ 		translate: calc(-1 * (var(--tool) + 0.25rem)) 0;
 diff --git a/input/Input.svelte.d.ts b/input/Input.svelte.d.ts
 index 016f865..bd43b1e 100644
 --- a/input/Input.svelte.d.ts
 +++ b/input/Input.svelte.d.ts
-@@ -26,4 +26,8 @@ type Props = {
+@@ -25,6 +25,10 @@ type Props = {
+     /** Whether a voice note can be taken here with the microphone, to be attached like any file: only where files are taken (`onattach`), and the browser records. */
      voice?: boolean;
 +    oncall?: () => void;
 +    call?: 'off' | 'connecting' | 'on';
@@ -478,17 +608,21 @@ index 016f865..bd43b1e 100644
 +    queueMode?: boolean;
 +    queueHint?: string;
      /** Sends what is written: on Enter, where that is not for something else; `queue` with Ctrl or ⌘ held down, to have it queued. */
+     onsend: (queue: boolean) => void;
 diff --git a/input/field.js b/input/field.js
 index 3bb4c15..7880493 100644
 --- a/input/field.js
 +++ b/input/field.js
-@@ -672,3 +672,4 @@ export async function write(parent, asked) {
+@@ -671,5 +671,6 @@ export async function write(parent, asked) {
+             const at = document.createElement('span');
              at.className = this.fresh ? 'field-ghost fresh' : 'field-ghost';
 -            at.append(this.rest);
 +            const preview = at.appendChild(document.createElement('span'));
 +            preview.textContent = this.rest.replace(/[\r\n]+/g, ' ');
              // The key that takes it; and, for who has no such key, what is pressed to. The words themselves are no button: a press on them is one on the field.
-@@ -723,6 +724,17 @@ export async function write(parent, asked) {
+             const key = at.appendChild(document.createElement('button'));
+@@ -722,8 +723,19 @@ export async function write(parent, asked) {
+         // that sends is drawn off what is written there. Were both to move, what no longer fits would wrap for as long as it takes, and come back.
          '.cm-line': { padding: `0 ${trail} 0 ${lead}`, transition: 'padding-left 380ms var(--ease-fluid)' },
 -        '.cm-placeholder': { color: 'var(--color-muted)', opacity: '0.8' },
 +        '.cm-placeholder': { color: 'var(--color-muted)', opacity: '0.8', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' },
@@ -508,37 +642,45 @@ index 3bb4c15..7880493 100644
 +        '.field-ghost > span': { whiteSpace: 'pre', overflow: 'hidden', textOverflow: 'ellipsis' },
 +        '@container (width < 5rem)': { '.field-ghost-key': { display: 'none' } },
          '.field-ghost.fresh': { animation: 'field-ghost-in 200ms ease both' },
-@@ -831,3 +843,4 @@ export async function write(parent, asked) {
+         '.field-ghost-key': {
+@@ -830,5 +842,6 @@ export async function write(parent, asked) {
+             Prec.high(keymap.of([
                  { key: 'Enter', run: (editor) => breaking(editor) || send(false)(editor), shift: (editor) => breaking(editor) || insertNewline(editor) },
 -                { key: 'Mod-Enter', run: send(true) },
 +                { key: 'Ctrl-Enter', run: send(true) },
 +                { key: 'Meta-Enter', run: send(true) },
                  { key: 'Tab', run: (editor) => take(editor) || setting(editor) },
+                 { key: 'ArrowRight', run: (editor) => take(editor) },
 diff --git a/side/Context.svelte b/side/Context.svelte
 index 424559f..3207ebb 100644
 --- a/side/Context.svelte
 +++ b/side/Context.svelte
-@@ -11,3 +11,3 @@ let { used, window, parts = [], lists = [], note, loading = false } = $props();
+@@ -10,5 +10,5 @@ let { used, window, parts = [], lists = [], note, loading = false } = $props();
+ // How tall what it shows stands, as it last stood: the room it takes follows it.
  let tall = $state();
 -const percent = new Intl.NumberFormat('es', { style: 'percent', maximumFractionDigits: 0 });
 +const percent = new Intl.NumberFormat('es', { style: 'percent', maximumFractionDigits: 0, roundingMode: 'ceil' });
  const short = new Intl.NumberFormat('es', { notation: 'compact', maximumFractionDigits: 1 });
+ // Nothing in use is none of any window, known or not.
 diff --git a/side/ContextRing.svelte b/side/ContextRing.svelte
 index 12a03c1..c04410f 100644
 --- a/side/ContextRing.svelte
 +++ b/side/ContextRing.svelte
-@@ -3,4 +3,4 @@ let { used, window, stale = false } = $props();
+@@ -2,6 +2,6 @@
+ let { used, window, stale = false } = $props();
  const share = $derived(used !== undefined && window ? Math.min(1, Math.max(0, used / window)) : undefined);
 -// Round, and never 0 while something is there: a conversation begun is not empty.
 -const figure = $derived(share === undefined ? '' : String(Math.max(used ? 1 : 0, Math.round(share * 100))));
 +// Multiply the token count first so exact integer percentages stay exact.
 +const figure = $derived(used === undefined || !window ? '' : String(Math.min(100, Math.max(0, Math.ceil(used * 100 / window)))));
  // The circle the share is drawn along, from the top and clockwise.
+ const radius = 10.5;
 diff --git a/thread/Markdown.svelte b/thread/Markdown.svelte
 index 8723c1c..afc1e58 100644
 --- a/thread/Markdown.svelte
 +++ b/thread/Markdown.svelte
-@@ -65,20 +65,2 @@ onDestroy(() => letBlocks(coded));
+@@ -64,22 +64,4 @@ onDestroy(() => letBlocks(coded));
+ 	}
  
 -	/* While it is written, each block that begins comes up into place. */
 -	.growing .block {
@@ -559,16 +701,19 @@ index 8723c1c..afc1e58 100644
 -	}
 -
  	.block + .block {
+ 		margin-top: 0.75rem;
 diff --git a/thread/Thread.svelte b/thread/Thread.svelte
 index d8e04b9..8ef1cd2 100644
 --- a/thread/Thread.svelte
 +++ b/thread/Thread.svelte
-@@ -21,3 +21,3 @@ import { piecesIn } from '../input/links.js';
+@@ -20,34 +20,11 @@ import Link from '../input/Link.svelte';
+ import { piecesIn } from '../input/links.js';
  import { viewOf } from '../input/attached.js';
 -let { messages, replying, presence, empty, face, onfork, onquote, actionsFor, messageTool, inline, decorate, activity, after } = $props();
 +let { messages, replying, presence, empty, face, onfork, onquote, actionsFor, messageTool, inline, decorate, activity, response, between, contextAt, replyFile, after } = $props();
  // What scrolls, and what is said within it.
-@@ -26,27 +26,4 @@ let thread = $state(null);
+ let log = $state(null);
+ let thread = $state(null);
  let list = $state(null);
 -// How much of the reply is on show. It comes in pieces of any size, a word or a paragraph at once: it is
 -// shown letter by letter instead, the faster the more there is still to show, so that it reads as written
@@ -598,17 +743,23 @@ index d8e04b9..8ef1cd2 100644
 +// Render the latest provider snapshot, including replacements after a steer.
 +const written = $derived(replying?.trimStart() ? replying : undefined);
  // Whether it is kept at its end: so it is until the person goes up, and again once they are back down.
-@@ -274,3 +251,3 @@ function messageAt(event) {
+ let pinned = true;
+@@ -273,5 +250,5 @@ function messageAt(event) {
+     const row = target.closest('[data-message-id]');
      if (!row)
 -        return;
 +        return contextAt?.(event);
      const message = messages.find(item => item.id === row.dataset.messageId);
-@@ -438,3 +415,3 @@ function tipOf() {
+     if (!message)
+@@ -437,5 +414,5 @@ function tipOf() {
+ {/snippet}
  
 -{#snippet filed(files: Filed[], of: string)}
 +{#snippet filed(files: Filed[], of: string, reply = false)}
  			<span class="filed">
-@@ -445,3 +422,10 @@ function tipOf() {
+ 				{#each files as file, nth (nth)}
+@@ -444,5 +421,12 @@ function tipOf() {
+ 					<!-- A picture shows as it is, large; anything else with a small picture of it, by that. -->
  					{@const shown = view === 'picture' && file.whole ? file.whole : file.preview}
 -					{#if file.whole && file.type.startsWith('audio/')}
 +					{#if reply && replyFile}
@@ -620,20 +771,28 @@ index d8e04b9..8ef1cd2 100644
 +						}, recording)}
 +					{:else if file.whole && file.type.startsWith('audio/')}
  						<!-- A recording is played where it is read, by what is made for one. -->
-@@ -477,2 +461,3 @@ function tipOf() {
+ 						<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions: a press on what plays it is not one on what was said. -->
+@@ -476,4 +460,5 @@ function tipOf() {
+ 	<div class="log" use:longPress class:holding={over !== undefined} bind:this={log} onscroll={watch} style:--over-left={over && `${over.left}px`} style:--over-right={over && `${over.right}px`} style:--over-top={over && `${over.top}px`} style:--over-round={over && `${over.round}px`}>
  		<div class="list" bind:this={list} role="log" aria-live="polite" aria-relevant="additions">
 +			{@render between?.('')}
  			{#each turns as turn, at (turn.said?.renderKey ?? turn.key)}
-@@ -498,3 +483,3 @@ function tipOf() {
+ 				{@const held = stuck === turn.key}
+@@ -497,5 +482,5 @@ function tipOf() {
+ 							<div class="said" class:bare={!turn.said.text} class:points={!!face} title={held ? 'Ir a donde se dijo' : undefined} onpointerenter={held ? () => ease(turn.key) : undefined} onpointerleave={held ? () => ease(turn.key) : undefined} onclick={held ? (event) => revisit(event, turn.key) : undefined}>
  								{#if turn.said.files?.length && !turn.said.text}{@render filed(turn.said.files, turn.key)}{/if}
 -								{#if turn.said.text}<span class="words" data-message={turn.said.id} class:long={held && (tall ?? 0) > 56} style:--tall={tall ? `${tall}px` : undefined}>{#each piecesIn(turn.said.text) as piece, nth (nth)}{#if piece.link}<Link link={piece.link} />{:else if inline}{@render inline(piece.text ?? '')}{:else}{piece.text}{/if}{/each}</span>{/if}
 +								{#if turn.said.text}<span class="words" data-message={turn.said.id} class:long={held && (tall ?? 0) > 56} style:--tall={tall ? `${tall}px` : undefined}>{#each piecesIn(turn.said.text) as piece, nth (nth)}{#if piece.link}<Link link={piece.link} />{:else if inline}{@render inline(piece.text ?? '', turn.said.id)}{:else}{piece.text}{/if}{/each}</span>{/if}
  								{#if face}{@render tip()}<span class="face" aria-hidden="true">{@render face(turn.said)}</span>{/if}
-@@ -507,2 +492,3 @@ function tipOf() {
+ 								{#if turn.said.acknowledgement !== undefined}
+@@ -506,4 +491,5 @@ function tipOf() {
+ 						</div>
  					{/if}
 +					{#if turn.said}{@render between?.(turn.said.id)}{/if}
  					{@render activity?.(turn.replies[0]?.id, turn.said?.id)}
-@@ -519,6 +505,6 @@ function tipOf() {
+ 					{#each turn.replies as message, index (message.id)}
+@@ -518,8 +504,8 @@ function tipOf() {
+ 								{#if message.text}
  									<!-- svelte-ignore a11y_no_static_element_interactions: what is pressed within is a picture that is a button of its own (markdown.ts). -->
 -									<div class="reply" data-message={message.id} onclick={(event) => openShown(event, message.id)} onkeydown={(event) => openShown(event, message.id)}><Markdown text={message.text} {decorate} /></div>
 +									<div class="reply" data-message={message.id} onclick={(event) => openShown(event, message.id)} onkeydown={(event) => openShown(event, message.id)}>{#if response}{@render response(message.text, message.id, turn.said?.id)}{:else}<Markdown text={message.text} {decorate} />{/if}</div>
@@ -642,7 +801,9 @@ index d8e04b9..8ef1cd2 100644
 -								{#if message.files?.length}<div class="given">{@render filed(message.files, message.id)}</div>{/if}
 +								{#if message.files?.length}<div class="given">{@render filed(message.files, message.id, true)}</div>{/if}
  								{#if message.pointed?.length}
-@@ -540,8 +526,9 @@ function tipOf() {
+ 									<div class="pointed">
+@@ -539,10 +525,11 @@ function tipOf() {
+ 							{@render messageTool?.(message.id)}
  						</div>
 +						{@render between?.(message.id)}
  					{/each}
@@ -654,28 +815,33 @@ index d8e04b9..8ef1cd2 100644
 -								<div class="reply" bind:this={tail}><Markdown text={written} growing {decorate} /></div>
 +								<div class="reply" bind:this={tail}>{#if response}{@render response(written, undefined, turn.said?.id)}{:else}<Markdown text={written} growing {decorate} />{/if}</div>
  							</div>
+ 						</div>
 diff --git a/thread/Thread.svelte.d.ts b/thread/Thread.svelte.d.ts
 index b51663e..8d26f84 100644
 --- a/thread/Thread.svelte.d.ts
 +++ b/thread/Thread.svelte.d.ts
-@@ -52,3 +52,3 @@ type Props = {
+@@ -51,8 +51,12 @@ type Props = {
+     onfork?: (id: string) => void;
      onquote?: (id: string) => void;
 -    inline?: Snippet<[string]>;
 +    inline?: Snippet<[string, string]>;
      decorate?: (node: HTMLElement) => void | (() => void);
-@@ -56,2 +56,6 @@ type Props = {
+     /** Inline activity preceding a reply. No reply id yet while the turn is live. */
      activity?: Snippet<[string | undefined, string | undefined]>;
 +    between?: Snippet<[string]>;
 +    replyFile?: Snippet<[string, number, import('../input/attached.js').View | undefined, (origin: HTMLElement) => void, Snippet]>;
 +    contextAt?: (event: MouseEvent) => { quote?: () => void; copy?: () => void; remove?: () => void; removeLabel?: string } | undefined;
 +    response?: Snippet<[string, string | undefined, string | undefined]>;
      after?: Snippet;
+ };
 diff --git a/thread/ThreadMenu.svelte b/thread/ThreadMenu.svelte
 index 738719c..6731ab6 100644
 --- a/thread/ThreadMenu.svelte
 +++ b/thread/ThreadMenu.svelte
-@@ -144,3 +144,3 @@ function owned(event) {
+@@ -143,5 +143,5 @@ function owned(event) {
+ 						</Menu.Item>
  					{/if}
 -					{#each ([['edit', 'Editar y reenviar', Pencil], ['select', 'Seleccionar mensajes', Select], ['remove', 'Eliminar mensaje', Trash]] as const) as [key, label, Icon]}
 +					{#each ([['edit', 'Editar y reenviar', Pencil], ['select', 'Seleccionar mensajes', Select], ['remove', actions.removeLabel ?? 'Eliminar mensaje', Trash]] as const) as [key, label, Icon]}
  						{#if actions[key]}
+ 							<Menu.Item class="menu-item" value={key} onSelect={actions[key]}>
