@@ -345,7 +345,10 @@ export const guide = [
 
 /** Si una línea de las reglas la puso el CRM, y no la persona. */
 export const marked = (line: string) => /^\[[^\]]{1,40}\] /.test(line);
-export const marks = { business: 'Negocio', catalog: 'Catálogo', planned: 'Programadas' } as const;
+export const marks = { business: 'Negocio', catalog: 'Catálogo', planned: 'Programadas', asks: 'Pendientes' } as const;
+/** Lo que se le dice a un bot para que una duda no lo pare: la deja escrita, y Plus la guarda hasta que se le conteste. */
+export const onAsking =
+	'No te pares a preguntarme. Si algo necesita mi decisión, déjalo sin hacer y sigue con los demás clientes y con todo lo que no dependa de ella; no uses ask ni wait para esperarme. Cuando no te quede nada más por atender, pon tus preguntas al final del mensaje con sus opciones: hasta tres, primero lo urgente, y el resto en el siguiente. Que cada una se entienda sola y diga de qué cliente es. Quedan guardadas en mis Pendientes de Vendebot Plus hasta que las conteste, así que no las repitas. Mientras tanto sigue atendiendo a quien te escriba; cuando te conteste, haz lo que quedó sin hacer.';
 
 const money = (much: number) => `$ ${Math.round(much).toLocaleString('es-CO')}`;
 const ended = (text: string) => (/[.!?…]$/.test(text) ? text : `${text}.`);

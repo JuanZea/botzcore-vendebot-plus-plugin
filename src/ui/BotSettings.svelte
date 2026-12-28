@@ -11,6 +11,7 @@
 	import Power from '@lucide/svelte/icons/power';
 	import ScrollText from '@lucide/svelte/icons/scroll-text';
 	import Smile from '@lucide/svelte/icons/smile';
+	import Inbox from '@lucide/svelte/icons/inbox';
 	import Trash from '@lucide/svelte/icons/trash-2';
 	import { crm } from '../crm/crm.svelte';
 	import { areaOf, areas, deedsOf, permits, nameLength, type Bot } from '../crm/types';
@@ -88,6 +89,9 @@
 						<ul class="settings-picks">
 							<ToggleRow name="Activo" bind:checked={() => !one.paused, (on) => (one.paused = !on)} aside={one.paused ? 'En pausa: no responde ni propone nada, y sus chats te esperan a ti.' : 'Responde en los chats que lleva y te propone lo siguiente.'}>
 								{#snippet face()}<Power size={16} strokeWidth={1.75} />{/snippet}
+							</ToggleRow>
+							<ToggleRow name="Sus dudas, a Pendientes" bind:checked={() => !one.waits, (on) => (one.waits = !on || undefined)} aside={one.waits ? 'Se para a preguntarte y espera tu respuesta.' : 'Las deja en Pendientes y sigue atendiendo.'}>
+								{#snippet face()}<Inbox size={16} strokeWidth={1.75} />{/snippet}
 							</ToggleRow>
 						</ul>
 					</div>

@@ -38,6 +38,10 @@ export type Sent = Extra & {
 
 const names = (files: { id: string }[] = []) => files.map((one) => one.id).join();
 export const same = (one: Sent, it: Pick<Word, 'text' | 'files'>) => it.text.trim() === one.text.trim() && names(it.files) === names(one.files);
+/** Solo las letras: una cita puede llegar con otras comas. */
+export const bare = (text: string) => text.normalize('NFD').replace(/[^\p{L}\p{N}]/gu, '').toLowerCase();
+/** Si un mensaje de los que Plus manda sobre sus pendientes habla de esa pregunta. Nada, si no es de esos. */
+export const about = (text: string, ask: string): boolean | undefined => (/^Sobre (?:«|lo que tenías pendiente:)/.test(text) ? bare(text).includes(bare(ask)) : undefined);
 /** Sin a qué contestaba: citándolo, se entiende diga lo que diga el bot entre medias. */
 export const loose = (one: Sent): Partial<Sent> => ({ after: undefined, guide: undefined, ask: undefined, text: one.ask ? `Sobre «${one.ask}»: ${one.text}` : one.text });
 
@@ -51,5 +55,5 @@ export function there(one: Sent, chat?: Chat): boolean {
 /** Si la persona ya le contestó algo después de esa pregunta, desde otro sitio. */
 export function answered(one: Sent, chat?: Chat): boolean {
 	const at = chat?.spoken.findIndex((it) => it.id === one.after) ?? -1;
-	return at >= 0 && chat!.spoken.slice(at + 1).some((it) => it.by === 'person' && it.who !== 'botzcore:desktop' && !it.sender);
+	return at >= 0 && chat!.spoken.slice(at + 1).some((it) => it.by === 'person' && it.who !== 'botzcore:desktop' && !it.sender && (!one.ask || about(it.text, one.ask) !== false));
 }

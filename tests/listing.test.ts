@@ -30,7 +30,7 @@ test('de lo último va lo más nuevo, y no se pasa', () => {
 
 test('las respuestas dicen a qué van', () => {
 	expect(answersOf([{ ask: '¿Agendo a Eva?', text: 'Sí, adelante.' }])).toBe('Sobre «¿Agendo a Eva?»: Sí, adelante.');
-	expect(answersOf([{ ask: '¿Agendo a Eva?', text: 'Sí, adelante.' }, { ask: '¿Y a Karo?', text: 'No, por ahora no.' }])).toBe('Sobre lo que tenías pendiente:\n- ¿Agendo a Eva? Sí, adelante.\n- ¿Y a Karo? No, por ahora no.');
+	expect(answersOf([{ ask: '¿Agendo a Eva?', text: 'Sí, adelante.' }, { ask: '¿Y a Sara?', text: 'No, por ahora no.' }])).toBe('Sobre lo que tenías pendiente:\n- ¿Agendo a Eva? Sí, adelante.\n- ¿Y a Sara? No, por ahora no.');
 });
 
 test('la misma pregunta se llama igual, aunque cambie una tilde', () => {
@@ -40,6 +40,6 @@ test('la misma pregunta se llama igual, aunque cambie una tilde', () => {
 
 test('lo que propone recordar no se repite: ya tiene su tarjeta', () => {
 	for (const one of ['¿Apruebas guardar que no hay entregas domingos?', '¿Me autorizas a recordar el plazo?', '¿Puedo guardar esto en mi memoria?']) expect([one, remembers(one)]).toEqual([one, true]);
-	for (const one of ['¿Apruebas el resumen de Mara?', '¿Le guardo una base a Eva?', '¿Le recuerdo a Karo la entrega?', '¿Apruebas el pedido de Eva?']) expect([one, remembers(one)]).toEqual([one, false]);
+	for (const one of ['¿Apruebas el resumen de Mara?', '¿Le guardo una base a Eva?', '¿Le recuerdo a Sara la entrega?', '¿Apruebas el pedido de Eva?']) expect([one, remembers(one)]).toEqual([one, false]);
 	expect(listingOf('')).toContain('guardar en tu memoria');
 });

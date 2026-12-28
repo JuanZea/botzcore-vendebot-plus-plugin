@@ -12,7 +12,7 @@ test('lo que llegó se reconoce después de lo último que se había dicho', () 
 	expect(there(sent(), chat(word('1', 'bot', '¿Confirmo?')))).toBe(false);
 });
 test('lo mismo dicho antes, o por el bot, no cuenta como llegado', () => {
-	expect(there(sent(), chat(word('0', 'person', 'Sí, adelante.'), word('1', 'bot', '¿Y a Karo?')))).toBe(false);
+	expect(there(sent(), chat(word('0', 'person', 'Sí, adelante.'), word('1', 'bot', '¿Y a Sara?')))).toBe(false);
 	expect(there(sent(), chat(word('1', 'bot', '¿Confirmo?'), word('2', 'bot', 'Sí, adelante.')))).toBe(false);
 });
 test('con lo último ya fuera de la página solo cuenta lo reciente', () => {

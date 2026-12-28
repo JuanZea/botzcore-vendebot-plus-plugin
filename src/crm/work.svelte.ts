@@ -13,7 +13,7 @@ import { faces } from './faces.svelte';
 import { pause } from './pace';
 import { lettersOf, quick, Refused, Shut, unsent, type Sent } from './quick.svelte';
 import { asRead, heardIn, isNumber, keyOf, late, renamed, same, seenIn, sorting, unopened, type Row } from './skim';
-import { aboutBusiness, aboutCatalog, answering, guide, lookingAds, marks, posting, report, spoken, tuning, type Report, given, wantsScreen } from './protocol';
+import { aboutBusiness, aboutCatalog, answering, guide, lookingAds, marks, onAsking, posting, report, spoken, tuning, type Report, given, wantsScreen } from './protocol';
 import { accountOf, carries, isWeb, ours, siteOf, webs, type Account, type Bot, type Chore, type Contact, type Link, type Said, type Skipped, type Web } from './types';
 import { Shift, type Kept } from './vault';
 
@@ -604,10 +604,11 @@ class Work {
 		try {
 			for (const bot of heart.bots) {
 				const lines = bot.rules.split('\n').filter((one) => one.trim());
-				const isOurs = (line: string) => line.startsWith(`[${marks.business}] `) || line.startsWith(`[${marks.planned}] `) || (catalogs[0].length > 0 && line.startsWith(`[${marks.catalog}] `));
+				const isOurs = (line: string) => line.startsWith(`[${marks.business}] `) || line.startsWith(`[${marks.planned}] `) || line.startsWith(`[${marks.asks}] `) || (catalogs[0].length > 0 && line.startsWith(`[${marks.catalog}] `));
 				const theirs = lines.filter((one) => !isOurs(one));
 				const scheduled = (crm.data.jobs ?? []).some((one) => one.bot === bot.id && one.version && !one.done) ? [`[${marks.planned}] ${onSchedule}`] : [];
-				const wanted = (catalog: string[]) => [...theirs, ...scheduled, ...business.map((one) => `[${marks.business}] ${one}`), ...catalog.map((one) => `[${marks.catalog}] ${one}`)].join('\n').replace(/\r/g, '');
+				const asks = crm.data.bots.find((one) => one.id === bot.id)?.waits ? [] : [`[${marks.asks}] ${onAsking}`];
+				const wanted = (catalog: string[]) => [...theirs, ...asks, ...scheduled, ...business.map((one) => `[${marks.business}] ${one}`), ...catalog.map((one) => `[${marks.catalog}] ${one}`)].join('\n').replace(/\r/g, '');
 				const rules = catalogs.map(wanted).find((one) => one.length < 19_500);
 				if (!rules || rules === lines.join('\n') || this.#taught.get(bot.id) === rules) continue;
 				this.#taught.set(bot.id, rules);

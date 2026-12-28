@@ -2,9 +2,9 @@ import { expect, test } from 'bun:test';
 import { factsIn, hintOf, plainOf, questionIn, sideOf, tight } from '../src/crm/asking';
 
 test('una pregunta que pide permiso se contesta con Sí o No, con lo de antes a mano', () => {
-	const got = questionIn('Escribió un cliente nuevo y ya le contesté. Falta el barrio.\n\nNo veo más mensajes nuevos de clientes.\n\nSigue pendiente tu respuesta sobre las entregas de mañana, lunes 28: **¿confirmo y agendo a Eva y a Karo, y a Mara cuando apruebe el resumen?**')!;
+	const got = questionIn('Escribió un cliente nuevo y ya le contesté. Falta el barrio.\n\nNo veo más mensajes nuevos de clientes.\n\nSigue pendiente tu respuesta sobre las entregas de mañana, lunes 28: **¿confirmo y agendo a Eva y a Sara, y a Mara cuando apruebe el resumen?**')!;
 	expect([got.kind, got.offer]).toEqual(['sino', false]);
-	expect(got.ask).toBe('¿confirmo y agendo a Eva y a Karo, y a Mara cuando apruebe el resumen?');
+	expect(got.ask).toBe('¿confirmo y agendo a Eva y a Sara, y a Mara cuando apruebe el resumen?');
 	expect(got.lead).toContain('Sigue pendiente tu respuesta');
 	expect(got.lead).not.toContain('**');
 });
@@ -68,7 +68,7 @@ test('una pregunta corta lleva delante lo que la explica', () => {
 	expect(hintOf('Ya lo llamé. El domiciliario pide $18.000.', '¿Le confirmo?')).toBe('El domiciliario pide $18.000');
 	expect(hintOf('Las 12 fotos quedaron listas en la carpeta.', '¿Quieres que también las suba al catálogo?')).toBe('Las 12 fotos quedaron listas en la carpeta');
 	expect(hintOf('Sale a las 3 p. m. con Mara.', '¿Le aviso?')).toBe('Sale a las 3 p. m. con Mara');
-	expect(hintOf('Algo de antes.', '¿Confirmo y agendo a Eva y a Karo, y a Mara cuando apruebe el resumen?')).toBe('');
+	expect(hintOf('Algo de antes.', '¿Confirmo y agendo a Eva y a Sara, y a Mara cuando apruebe el resumen?')).toBe('');
 	expect(hintOf('', '¿Sigo?')).toBe('');
 });
 

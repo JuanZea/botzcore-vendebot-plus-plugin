@@ -8,6 +8,7 @@
 	import { ago } from '@botzcore/ui';
 	import Arrow from '@lucide/svelte/icons/arrow-up-right';
 	import { crm } from '../crm/crm.svelte';
+	import { pending } from '../crm/pending.svelte';
 	import { placeOf } from '../crm/types';
 	import { at } from '../shell/route.svelte';
 	import Proposal from './Proposal.svelte';
@@ -19,7 +20,7 @@
 	const who = $derived(one.proposal ? crm.aboutOf(one.proposal) : crm.contact(deal?.contact));
 	/** Lo que ya se lee fuera no se dice otra vez. */
 	const lines = $derived(one.lead.split(/\n+/).filter((line) => line && (whole || !one.hint || line.replace(/[.:;,\s]+$/, '') !== one.hint)));
-	const session = $derived(one.place && 'session' in one.place ? one.place.session : undefined);
+	const session = $derived(!one.place ? undefined : 'session' in one.place ? one.place.session : 'due' in one.place ? (one.place.from ?? one.place.home)?.session : undefined);
 	const talk = $derived(one.bot && one.place ? `/equipo?con=${'room' in one.place ? `${one.place.room}&chat=plus` : `${one.bot}${session && session !== one.bot ? `&chat=${session}` : ''}`}` : undefined);
 </script>
 
@@ -28,6 +29,7 @@
 	{:else}{#each lines as line, nth (nth)}<p>{line}</p>{/each}{#if whole && one.hint && !one.lead}<p>{one.hint}</p>{/if}{#if whole}<p class="ask">{one.ask}</p>{/if}{/if}
 	<footer>
 		{#if talk}<a href={at(talk)}>Conversación<Arrow size={15} strokeWidth={2} /></a>{/if}
+		{#if one.place && 'due' in one.place && !one.place.from}<button type="button" title="Ya no hace falta contestarla" onclick={() => pending.drop(one)}>Quitar</button>{/if}
 		{#if who}<button type="button" onclick={() => shell.show(deal ? { venta: deal.id } : { contacto: who.id })}>{placeOf(who)}<Arrow size={15} strokeWidth={2} /></button>{/if}
 		{#if one.kind !== 'tarea' && !one.stopped}<time datetime={new Date(one.at).toISOString()}>{ago(one.at, crm.now)}</time>{/if}
 	</footer>
@@ -56,12 +58,14 @@
 	}
 	footer {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
-		gap: 1.25rem;
+		gap: 0 1.25rem;
 		margin-top: auto;
 		padding-top: 0.5rem;
 		font-size: 0.875rem;
 		font-weight: 500;
+		white-space: nowrap;
 
 		& > :is(a, button) {
 			display: flex;
