@@ -3,6 +3,8 @@
 	import ArrowDown from '@lucide/svelte/icons/arrow-down';
 	import Bell from '@lucide/svelte/icons/bell';
 	import Check from '@lucide/svelte/icons/check';
+	import CircleAlert from '@lucide/svelte/icons/circle-alert';
+	import Clock from '@lucide/svelte/icons/clock-3';
 	import Copy from '@lucide/svelte/icons/copy';
 	import EllipsisVertical from '@lucide/svelte/icons/ellipsis-vertical';
 	import RotateCw from '@lucide/svelte/icons/rotate-cw';
@@ -21,7 +23,8 @@
 	import type { Bot } from '../crm/types';
 	import { choicesIn } from '../shell/asked';
 	import { moodIn, stepOf } from '../shell/deeds';
-	import { heart, Moved, type Word } from '../shell/heart.svelte';
+	import { heart, type Attached, type Word } from '../shell/heart.svelte';
+	import { outbox } from '../shell/outbox.svelte';
 	import BotWords from './BotWords.svelte';
 	import Buddies from './Buddies.svelte';
 	import Deeds from './Deeds.svelte';
@@ -31,6 +34,7 @@
 	import type { Option } from './option';
 	import Options from './Options.svelte';
 	import { shell } from './shell.svelte';
+	import Ticks from './Ticks.svelte';
 	import { copy, menuHere, selected } from './talking';
 	import { paper } from './paper';
 
@@ -39,8 +43,14 @@
 	let { bot, session = bot.id, head, pc }: { bot: Bot; session?: string; head: Snippet; /** Su mini PC, donde va encima de lo que se dice. */ pc?: Snippet } = $props();
 	const chat = $derived(heart.chat(bot.id, session));
 	const room = $derived(crm.rooms.find((one) => one.id === bot.id));
-	const place = $derived(heart.writing(bot.id, session));
+	/** Cuándo se tecleó por última vez en el campo. */
+	let typed = 0;
+	const place = $derived(heart.writing(bot.id, session, () => Date.now() - typed < 8000));
 	const drafting = new Drafting(() => place);
+	$effect(() => {
+		void drafting.text;
+		if (field && field.contains(document.activeElement)) typed = Date.now();
+	});
 
 	let failed = $state(false);
 	function bring() {
@@ -58,7 +68,13 @@
 	const isNotice = (word?: Word) => word?.who === 'botzcore:desktop';
 	/** Si lo que lo despertó no le hizo falta: botzcore tampoco lo enseña. */
 	const silent = (word: Word) => isNotice(word) && chat?.activities?.[word.id]?.acknowledgement === '' && !chat.activities[word.id]?.failure;
-	const words = $derived([...(chat?.spoken ?? []), ...(chat?.sending ? [chat.sending] : [])].filter((one) => !silent(one)));
+	const words = $derived((chat?.spoken ?? []).filter((one) => !silent(one)));
+	/** Lo que la persona ya envió y aún no está en la conversación: lo que va de camino, y lo que espera en la cola a que acabe. */
+	const leaving = $derived(outbox.of(session));
+	const queued = $derived(chat?.queued ?? []);
+	const parked = $derived(outbox.parked(session, chat));
+	/** Hasta cuándo lo leyó el bot: si está contestando, todo. */
+	const heard = $derived(busy ? Infinity : (words.findLast((one) => one.by === 'bot')?.at ?? 0));
 	const members = $derived('members' in places.here ? places.here.members : []);
 	/** Quién lo dijo, si fue otra persona del negocio. */
 	const other = (word: Word) => (word.by === 'person' && word.who && word.who !== mine.email && !isNotice(word) ? word.who : undefined);
@@ -84,7 +100,7 @@
 	/** Lo último, si es de la persona y se quedó sin respuesta. */
 	const unanswered = $derived.by(() => {
 		const last = words.at(-1);
-		return !busy && last?.by === 'person' && !chat?.sending && (chat?.why || chat?.activities?.[last.id]?.failure) ? last : undefined;
+		return !busy && last?.by === 'person' && !leaving.length && !queued.length && (chat?.why || chat?.activities?.[last.id]?.failure) ? last : undefined;
 	});
 
 	// Se sigue por el final mientras no se suba a leer. Lo de antes se añade por arriba sin mover lo que se está leyendo.
@@ -124,7 +140,7 @@
 		loading = false;
 	}
 	$effect(() => {
-		void [words.length, chat?.replying, busy, asks?.id];
+		void [words.length, leaving.length, queued.length, chat?.replying, busy, asks?.id];
 		if (pinned) void tick().then(() => end());
 	});
 	// Lo que se añade la persona la lleva al final, esté donde esté leyendo.
@@ -171,26 +187,25 @@
 		drafting.attach([file]);
 		going = true;
 	}
-	// La nota de voz sale sola en cuanto está en botzcore. Si no llega, se queda en el campo.
+	// La nota de voz, y lo que se envió con archivos a medio subir, sale solo en cuanto están en botzcore. Si alguno no llega, se queda en el campo.
 	$effect(() => {
-		if (!going) return;
-		const [one] = drafting.files;
-		if (one && !one.kept) return;
+		if (!going || drafting.coming) return;
 		going = false;
-		if (one) untrack(send);
+		if (drafting.files.length) untrack(send);
 	});
-	const complain = (wrong: unknown) => shell.tell(wrong instanceof Moved || wrong instanceof Error ? wrong.message : 'No se pudo enviar');
+	const complain = (wrong: unknown) => shell.tell(wrong instanceof Error ? wrong.message : 'No se pudo hacer');
 	function send() {
 		const taken = drafting.take();
-		if (!taken) return;
+		if (!taken) {
+			if (drafting.coming) going = true;
+			else if (drafting.files.length) shell.tell('Quita el archivo que no subió, o vuelve a subirlo.');
+			return;
+		}
 		const { text, files } = taken;
 		presence.sent();
-		const stopped = asks?.stopped && !files.length ? asks : undefined;
-		const place = stopped?.place && 'question' in stopped.place ? stopped.place : undefined;
-		void (place ? heart.tellNow(bot.id, session, place.turn, place.question, text) : heart.say(bot.id, session, text, { files })).catch((wrong) => {
-			if (!drafting.text && !drafting.files.length) taken.back();
-			complain(wrong);
-		});
+		pinned = true;
+		const at = files.length || !asks?.stopped ? undefined : asks.place;
+		outbox.say(bot.id, session, text, { files, ...(at && 'question' in at && { guide: { turn: at.turn, question: at.question } }) });
 	}
 
 	/** El mensaje sobre el que se abre el menú. */
@@ -210,7 +225,20 @@
 	}
 </script>
 
-{#snippet hour(one: Word)}<span class="meta figures"><time datetime={new Date(one.at).toISOString()}>{hours.format(one.at)}</time></span>{/snippet}
+{#snippet hour(one: Word, own = false)}<span class="meta figures"><time datetime={new Date(one.at).toISOString()}>{hours.format(one.at)}</time>{#if own}<Ticks one={{ at: one.at, got: 'entregado' }} answered={heard} />{/if}</span>{/snippet}
+
+<!-- Lo enviado que aún no está en la conversación: con su reloj, y debajo, solo si hace falta, qué pasa y qué se puede hacer. -->
+{#snippet ahead(text: string, files: Attached[], at: number | undefined, trouble: boolean, under?: Snippet)}
+	<div class="run" in:fly={{ y: 8, ...eased(180) }}>
+		<div class="line ours">
+			<div class={['bubble tail', { framed: !text && !!files.length }]}>
+				{#if files.length}<Files {files} bot={bot.id} who="yo" />{/if}
+				<div class="words">{text}<span class="meta figures">{#if at}<time datetime={new Date(at).toISOString()}>{hours.format(at)}</time>{/if}{#if trouble}<span class="unsent" role="img" aria-label="Sin enviar"><CircleAlert size={14} strokeWidth={2} /></span>{:else}<span class="leaving" role="img" aria-label={at ? 'Enviando' : 'En cola'}><Clock size={13} strokeWidth={2} /></span>{/if}</span></div>
+			</div>
+			{@render under?.()}
+		</div>
+	</div>
+{/snippet}
 
 <section class={['talking home', { watching: !!pc }]} aria-label="Conversación con {bot.name}">
 	{@render head()}
@@ -219,7 +247,7 @@
 		<Options label="Opciones del mensaje" groups={over ? lineOptions : []} {onact}>
 			{#snippet area(props)}
 		<div {...props} class="thread" bind:this={log} onscroll={scrolled} oncontextmenucapture={point} onpointerdowncapture={point}>
-			<div class="lines" role="log" aria-label="Mensajes" {@attach follow}>
+			<div class={['lines', { under: busy && leaving.length + queued.length > 0 }]} role="log" aria-label="Mensajes" {@attach follow}>
 				{#if chat}
 					{#if shown < words.length || chat.older}{#key `${shown} ${chat.older}`}<div {@attach near(() => void earlier(), 600)}></div>{/key}{/if}
 					{#each days as { day, rows } (day)}
@@ -232,11 +260,11 @@
 								<div class="run">
 									{#each run as one, at (one.id)}
 										<div class={['line', { ours: from === 'yo' }]}>
-											<div class={['bubble', { tail: !at, sending: one === chat.sending, framed: !one.text && !!one.files?.length }]} data-said={one.id}>
+											<div class={['bubble', { tail: !at, framed: !one.text && !!one.files?.length }]} data-said={one.id}>
 												{#if !at && from !== 'yo' && from !== 'bot'}<p class="bot">{#if one.sender}{one.sender.name}{:else}<Me email={from} size={15} />{members.find((who) => who.email === from)?.name || from.split('@')[0]}{/if}</p>{/if}
 												{#if one.by === 'bot'}<Deeds deed={chat.activities?.[one.id]} />{/if}
 												{#if one.files?.length}<Files files={one.files} bot={bot.id} who={one.by === 'bot' ? bot.id : 'yo'} />{/if}
-												<div class="words">{#if one.by === 'bot'}<BotWords text={choicesIn(one.text).text} />{:else}{one.text}{/if}{@render hour(one)}</div>
+												<div class="words">{#if one.by === 'bot'}<BotWords text={choicesIn(one.text).text} />{:else}{one.text}{/if}{@render hour(one, from === 'yo')}</div>
 												<div class="acts"><ToolButton label="Opciones del mensaje" icon={EllipsisVertical} aria-haspopup="menu" onclick={menuHere} /></div>
 											</div>
 										</div>
@@ -258,10 +286,33 @@
 							</div>
 						</div>
 					{/if}
+					{#each leaving as one (one.id)}
+						{#snippet under()}
+							{#if one.state !== 'sending'}
+								<p class={['trouble', { calm: one.state === 'waiting' }]} role="status">
+									<span>{one.state === 'waiting' ? 'Sin conexión. Sale en cuanto vuelva.' : one.state === 'doubt' ? 'No se sabe si llegó.' : `No se envió. ${one.why ?? ''}`}</span>
+									{#if one.state !== 'waiting'}<button type="button" onclick={() => outbox.again(one.id)}>Enviar otra vez</button>{/if}
+									<button type="button" onclick={() => (outbox.drop(one.id), pending.reopen(one.pend))}>Quitar</button>
+								</p>
+							{/if}
+						{/snippet}
+						{@render ahead(one.text, one.files, one.at, one.state === 'doubt' || one.state === 'failed', under)}
+					{/each}
+					{#each queued as one (one.id)}
+						{#snippet under()}
+							<p class="trouble calm">
+								<span>{parked ? 'En pausa' : 'En cola'}</span>
+								{#if parked}<button type="button" onclick={() => void outbox.resume(bot.id, session).catch(complain)}>Enviar ahora</button>{/if}
+								<button type="button" onclick={() => pending.reopen(outbox.unqueue(bot.id, session, one.id))}>Quitar</button>
+							</p>
+						{/snippet}
+						{@render ahead(one.text, one.files ?? [], undefined, false, under)}
+					{/each}
 					{#if unanswered}
 						<p class="day retry"><span>No contestó.</span><button type="button" onclick={() => void heart.retry(bot.id, session, unanswered.id).catch(complain)}><RotateCw size={13} strokeWidth={2.25} />Volver a intentar</button></p>
 					{/if}
-					{#if asks && said}
+					{#if asks && said && !leaving.length && (parked || !queued.length)}
+						{#if asks.title}<p class="step"><b>{asks.title}</b> {asks.ask}</p>{/if}
 						<div class="picks" role="group" aria-label="Contestar a: {asks.ask}" in:fly={{ y: 10, delay: 60, ...eased(260) }}>
 							{#if asks.binary}
 								<button type="button" class="yes" onclick={() => pending.answer(asks, 'yes')}><Check size={17} strokeWidth={2.5} />Sí</button>
@@ -279,13 +330,13 @@
 		</Options>
 		<form onsubmit={(event) => (event.preventDefault(), send())}>
 			{#if away}<button type="button" class="down" aria-label="Ir a lo último" title="Ir a lo último" transition:fade={{ duration: 140 }} onclick={() => end(true)}><ArrowDown size={20} strokeWidth={2} /></button>{/if}
-			{#if busy}<button type="button" class="halt" transition:fade={{ duration: 140 }} onclick={() => void heart.quiet(bot.id, session)}><Square size={11} fill="currentColor" strokeWidth={0} />Detener</button>{/if}
+			{#if busy}<button type="button" class="halt" transition:fade={{ duration: 140 }} onclick={() => outbox.hush(bot.id, session)}><Square size={11} fill="currentColor" strokeWidth={0} />Detener</button>{/if}
 			<!-- El pie y su clase son lo que busca la pintura de los bots (toss/splashes.ts) para seguir las esquinas del campo. -->
 			<footer>
 				{#if !settled}<div class="soon" aria-hidden="true"></div>{:else}
 				{#if room}<Buddies {room} {presence} />{/if}
 				<div class="chat-entry">
-					<Input bind:this={input} {presence} bind:text={drafting.text} bind:field files={drafting.files} onattach={drafting.attach} ondetach={drafting.detach} onretry={drafting.retry} busy={false} suggestion={offered} onsend={send} placeholder={asks?.stopped ? `Contéstale a ${bot.name}…` : `Escríbele a ${bot.name}…`} unable={heart.chats ? undefined : 'Sin conexión con botzcore'} />
+					<Input bind:this={input} {presence} bind:text={drafting.text} bind:field files={drafting.files} onattach={drafting.attach} ondetach={drafting.detach} onretry={drafting.retry} busy={false} suggestion={offered} onsend={send} placeholder={asks?.stopped ? `Contéstale a ${bot.name}…` : `Escríbele a ${bot.name}…`} unable={heart.chats || chat ? undefined : 'Sin conexión con botzcore'} />
 					<HoldNote empty={!drafting.text.trim() && !drafting.files.length} hearer="bot" onfile={note} />
 				</div>
 				{/if}
@@ -314,8 +365,24 @@
 		font-weight: 600;
 		cursor: pointer;
 	}
-	.sending {
-		opacity: 0.6;
+	/* Con varias preguntas a la vez, a cuál van los botones. */
+	.step {
+		max-width: 32rem;
+		margin: 0.5rem 0 0;
+		color: var(--color-muted);
+		font-size: 0.8125rem;
+		line-height: 1.125rem;
+	}
+	.step b {
+		color: var(--color-ink);
+		font-weight: 600;
+	}
+	/* Que «Detener» no tape lo que se dice de lo enviado. */
+	.under {
+		padding-bottom: 3rem;
+	}
+	.calm {
+		color: var(--color-muted);
 	}
 	/* En qué está, mientras no escribe nada. */
 	.doing {

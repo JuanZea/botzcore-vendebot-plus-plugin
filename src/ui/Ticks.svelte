@@ -4,7 +4,7 @@
 	import type { Said } from '../crm/types';
 
 	/** Hasta dónde llegó algo propio, como en WhatsApp: una marca si salió, dos si le llegó, y dos azules si lo leyó. */
-	let { one, answered = 0 }: { one: Said; /** Cuándo contestó por última vez: quien contesta después, lo leyó. */ answered?: number } = $props();
+	let { one, answered = 0 }: { one: Pick<Said, 'at' | 'got'>; /** Cuándo contestó por última vez: quien contesta después, lo leyó. */ answered?: number } = $props();
 	const got = $derived(one.at < answered ? 'leido' : one.got);
 	const said = $derived(got === 'leido' ? 'Leído' : got === 'entregado' ? 'Entregado' : 'Enviado');
 </script>

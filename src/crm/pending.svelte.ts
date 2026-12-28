@@ -1,7 +1,9 @@
 import { untrack } from 'svelte';
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
-import { heart, Moved, owing, type Chat, type Note } from '../shell/heart.svelte';
-import { factsIn, hintOf, plainOf, questionIn, tight, type Fact } from './asking';
+import { heart, owing, type Chat, type Note } from '../shell/heart.svelte';
+import { stepsIn } from '../shell/asked';
+import { outbox } from '../shell/outbox.svelte';
+import { factsIn, hintOf, plainOf, questionIn, sideOf, tight, type Fact } from './asking';
 import { crm } from './crm.svelte';
 import { answersOf, listed, listingOf, nameOf, recentOf, remembers } from './listing';
 import { brief, daysTo, due, firstOf, moment, money } from './said';
@@ -20,6 +22,8 @@ export type Pend = {
 	/** Qué se decide, y lo de antes para entenderlo. */
 	ask: string;
 	lead: string;
+	/** De qué va, si se preguntó junto a otras. */
+	title?: string;
 	/** La frase que la explica, si sola no se entiende. */
 	hint?: string;
 	/** Lo que se va a decir o a cambiar, si se decide sobre un texto. */
@@ -39,16 +43,19 @@ export type Pend = {
 	/** Corre prisa, según el bot. */
 	urgent?: boolean;
 	/** Dónde lo preguntó, y tras qué mensaje. */
-	place?: { due: string } | { session: string; after: string } | { session: string; turn: string; question: string } | { room: string };
+	place?: { due: string; from?: From } | { session: string; after: string } | { session: string; turn: string; question: string } | { room: string };
 	proposal?: Proposal;
 	note?: Note;
 	task?: Task;
 };
+/** De qué mensaje sale una pregunta hecha junto a otras, y dónde se contesta. */
+type From = { session: string; message: string; guide?: { turn: string; question: string } };
 type Going = { pend: Pend; said: string; until: number; send: () => Promise<void> };
 
 /** Cuánto se espera antes de decírselo a un bot, y desde cuándo una pregunta ya no cuenta. */
 export const grace = 5000;
 const stale = 7 * 86_400_000;
+const written = 'vendebot-plus:respuestas';
 /** Las que Plus usa para lo suyo no son conversaciones de la persona. */
 const own = /^(Clientes|Programadas|Pendientes|Equipo\b.*|Grupo\b.*|Vendebot Plus\b.*)$/;
 
@@ -65,6 +72,18 @@ function asking(id: string, text: string) {
 function face(got: NonNullable<ReturnType<typeof questionIn>>): Pick<Pend, 'ask' | 'hint' | 'facts'> {
 	const hint = hintOf(got.lead, got.ask);
 	return { ask: tight(got.ask), hint, facts: factsIn(got.lead, `${hint} ${got.ask}`) };
+}
+/** Las de un mensaje que trae varias, cada una por su lado: con un Sí para todas no se sabría a cuál va. */
+function several(bot: string, text: string, from: From, more: Pick<Pend, 'at' | 'stopped'>): Pend[] | undefined {
+	return stepsIn(text)?.map(({ title, text, choices: { options, multiple } }) => {
+		const plain = plainOf(text);
+		const ask = /^.*?\?(?=\s|$)/s.exec(plain)?.[0] ?? plain;
+		const extra = plain.slice(ask.length).trim();
+		const labels = options.map((one) => one.label);
+		const [yes, no] = (['yes', 'no'] as const).map((side) => labels.filter((one) => sideOf(one) === side));
+		const id = nameOf(bot, `${title} ${ask}`);
+		return { id: `d:${id}`, kind: 'pregunta' as const, bot, ...more, title, ask: tight(ask), hint: title, lead: extra, facts: factsIn(extra, ask), binary: !multiple && labels.length === 2 && yes!.length === 1 && no!.length === 1, yes: yes![0] ?? '', no: no![0] ?? '', options: labels, offer: false, place: { due: id, from } };
+	});
 }
 /** Lo que pide un bot hacer aquí, en dos o tres palabras, y lo que hay que ver antes de decir que sí. */
 function gist(one: Proposal): Pick<Pend, 'ask' | 'quote' | 'facts'> {
@@ -124,27 +143,33 @@ class Pending {
 		const out: Pend[] = [];
 		for (const session of this.placesOf(bot)) {
 			const chat = heart.chat(bot, session);
-			const one = chat && this.#asked(bot, session, chat);
-			if (one) out.push(one);
+			if (chat) out.push(...this.#asked(bot, session, chat));
 		}
 		return out;
 	}
-	#asked(bot: string, session: string, chat: Chat): Pend | undefined {
+	#asked(bot: string, session: string, chat: Chat): Pend[] {
 		const base = { kind: 'pregunta' as const, bot };
 		const working = this.#working.includes(session);
 		const now = working ? chat.report?.dialogue : undefined;
 		const open = now && !now.closed ? now.entries.find((one) => one.prompt && one.answer === null) : undefined;
 		if (open) {
+			const guide = { turn: now!.turn, question: open.id };
+			const all = several(bot, open.prompt!, { session, message: open.id, guide }, { at: Date.now(), stopped: true });
+			if (all) return all;
 			const got = asking(open.id, open.prompt!);
-			return { ...base, id: `q:${open.id}`, at: Date.now(), ...(got ? face(got) : { ask: plainOf(open.prompt!), facts: [] }), lead: got?.lead ?? '', binary: got?.kind === 'sino', yes: got?.yes ?? '', no: got?.no ?? '', options: got?.options ?? [], offer: false, stopped: true, place: { session, turn: now!.turn, question: open.id } };
+			return [{ ...base, id: `q:${open.id}`, at: Date.now(), ...(got ? face(got) : { ask: plainOf(open.prompt!), facts: [] }), lead: got?.lead ?? '', binary: got?.kind === 'sino', yes: got?.yes ?? '', no: got?.no ?? '', options: got?.options ?? [], offer: false, stopped: true, place: { session, ...guide } }];
 		}
 		const last = chat.spoken.at(-1);
 		// Con la lista hecha después de ese mensaje, lo que pregunta ya está en ella.
-		if (session === bot && last && crm.data.duesAt?.[bot]?.after === last.id) return;
-		if (working || chat.sending || last?.by !== 'bot' || Date.now() - last.at > stale) return;
+		if (session === bot && last && crm.data.duesAt?.[bot]?.after === last.id) return [];
+		// Con algo de camino ya no es lo último que se dijo.
+		const leaving = outbox.of(session).length || (chat.queued?.length && !outbox.parked(session, chat));
+		if (working || leaving || last?.by !== 'bot' || Date.now() - last.at > stale) return [];
+		const all = several(bot, last.text, { session, message: last.id }, { at: last.at, stopped: false });
+		if (all) return all;
 		const got = asking(last.id, last.text);
-		if (!got) return;
-		return { ...base, id: `m:${last.id}`, at: last.at, ...face(got), lead: got.lead, binary: got.kind === 'sino', yes: got.yes, no: got.no, options: got.options, offer: got.offer, stopped: false, place: { session, after: last.id } };
+		if (!got) return [];
+		return [{ ...base, id: `m:${last.id}`, at: last.at, ...face(got), lead: got.lead, binary: got.kind === 'sino', yes: got.yes, no: got.no, options: got.options, offer: got.offer, stopped: false, place: { session, after: last.id } }];
 	}
 
 	readonly all: Pend[] = $derived.by(() => {
@@ -153,8 +178,9 @@ class Pending {
 		const out: Pend[] = [];
 		for (const { id } of crm.data.bots) {
 			if (heart.chats) out.push(...this.#questions(id));
+			const shown = new Set(out.map((one) => one.id));
 			for (const due of crm.data.dues ?? [])
-				if (due.bot === id && !(remembers(due.ask) && this.#notes.get(id)?.length)) out.push({ id: `d:${due.id}`, kind: 'pregunta', bot: id, at: due.at, ask: due.ask, hint: due.hint, lead: '', facts: [], binary: !due.options.length, yes: 'Sí, adelante.', no: 'No, por ahora no.', options: due.options, offer: false, stopped: false, urgent: due.urgent, place: { due: due.id } });
+				if (due.bot === id && !shown.has(`d:${due.id}`) && !(remembers(due.ask) && this.#notes.get(id)?.length)) out.push({ id: `d:${due.id}`, kind: 'pregunta', bot: id, at: due.at, title: due.title, ask: due.ask, hint: due.hint, lead: '', facts: [], binary: !due.options.length, yes: 'Sí, adelante.', no: 'No, por ahora no.', options: due.options, offer: false, stopped: false, urgent: due.urgent, place: { due: due.id } });
 			for (const note of this.#notes.get(id) ?? [])
 				out.push({ id: `r:${note.key}:${note.revision}`, kind: 'memoria', bot: id, at: note.at, facts: [], ask: plainOf(note.text), lead: note.replacement ? `Cambia lo que recordaba: ${plainOf(note.replacement.before)}` : plainOf(note.reason), binary: true, yes: 'Que lo recuerde', no: 'Descartar', options: [], offer: false, stopped: false, note });
 		}
@@ -171,15 +197,42 @@ class Pending {
 	});
 	/** Por dónde empezar: quien está parado, lo que preguntan, lo que piden hacer, lo de hoy, lo que quieren recordar y lo que ofrecen. */
 	#rank = (one: Pend) => (one.stopped || one.urgent ? 0 : one.offer ? 5 : { pregunta: 1, visto: 2, tarea: 3, memoria: 4 }[one.kind]);
-	readonly items: Pend[] = $derived.by(() => {
+	readonly #ranked: Pend[] = $derived.by(() => {
 		const later = new Map((crm.data.aside ?? []).map((one) => [one.id, one.until]));
 		const waits = (id: string) => later.has(id) && (!later.get(id) || later.get(id)! > crm.now);
 		return this.all.filter((one) => !this.#gone.has(one.id) && !waits(one.id)).sort((a, b) => this.#rank(a) - this.#rank(b) || (a.kind === 'tarea' ? a.at - b.at : b.at - a.at));
 	});
+	/** En el que se está escribiendo, y cómo estaban puestos: mientras tanto ninguno cambia de sitio, y ese no se va aunque el bot siga con lo suyo. */
+	#held = $state.raw<{ pend: Pend; order: string[] }>();
+	hold(pend?: Pend) {
+		if (pend?.id === this.#held?.pend.id) return;
+		this.#held = pend && { pend, order: this.items.map((one) => one.id) };
+	}
+	readonly items: Pend[] = $derived.by(() => {
+		const held = this.#held;
+		if (!held || this.#gone.has(held.pend.id)) return this.#ranked;
+		const all = this.#ranked.some((one) => one.id === held.pend.id) ? this.#ranked : [...this.#ranked, held.pend];
+		const at = new Map(held.order.map((id, nth) => [id, nth]));
+		return [...all].sort((a, b) => (at.get(a.id) ?? Infinity) - (at.get(b.id) ?? Infinity) || 0);
+	});
+	/** Lo que se está escribiendo en cada uno. Se guarda en el equipo hasta que sale: cerrar la página o cambiar de tarjeta no lo borra. */
+	readonly #written = new SvelteMap<string, string>(JSON.parse(localStorage.getItem(written) ?? '[]') as [string, string][]);
+	draft = (id: string): string => this.#written.get(id) ?? '';
+	jot(id: string, text: string) {
+		if (text === this.draft(id)) return;
+		if (text) this.#written.set(id, text);
+		else this.#written.delete(id);
+		try {
+			localStorage.setItem(written, JSON.stringify([...this.#written].slice(-30)));
+		} catch {
+			// No cabe: sigue en la página.
+		}
+	}
 	/** Lo que de verdad espera: un ofrecimiento no cuenta. */
 	readonly many: number = $derived(this.items.filter((one) => !one.offer).length);
 	/** Lo que pregunta un bot en una conversación, si algo. */
-	in = (bot: string, session: string): Pend | undefined => this.items.find((one) => one.bot === bot && one.place && 'session' in one.place && one.place.session === session);
+	in = (bot: string, session: string): Pend | undefined => this.items.find((one) => one.bot === bot && this.#where(one) === session);
+	#where = (one: Pend) => (!one.place ? undefined : 'session' in one.place ? one.place.session : 'from' in one.place ? one.place.from?.session : undefined);
 	of = (bot: string): number => this.items.filter((one) => one.bot === bot && !one.offer).length;
 
 	/** Lo que se dice a un lado y a otro, siempre lo mismo o lo que propuso el bot, para no decir nada que no se haya leído; y lo demás que cabría contestar. */
@@ -229,14 +282,15 @@ class Pending {
 		if (one.note) return this.#go(one, side === 'yes' ? 'Lo recordará' : 'Descartado', () => heart.judge(one.bot!, one.note!, side === 'yes').then(() => this.recall(one.bot!)));
 		const place = one.place!;
 		this.#go(one, text, async () => {
-			if ('due' in place) return this.#collect(one, place.due, text);
+			if ('due' in place) return this.#collect(one, place, text);
 			if ('room' in place) return crm.ask(place.room, text);
-			if ('question' in place) return heart.tellNow(one.bot!, place.session, place.turn, place.question, text);
-			return heart.say(one.bot!, place.session, text, { after: place.after });
+			const { session } = place;
+			outbox.say(one.bot!, session, text, { ask: one.ask, spare: true, pend: one.id, ...('question' in place ? { guide: { turn: place.turn, question: place.question } } : { after: place.after }) });
 		});
 	}
 	#go(pend: Pend, said: string, send: () => Promise<void> | void) {
 		this.flush();
+		this.hold();
 		this.#gone.add(pend.id);
 		this.going = { pend, said, until: Date.now() + grace, send: async () => send() };
 		this.#timer = setTimeout(this.flush, grace);
@@ -245,32 +299,34 @@ class Pending {
 	 * Lo contestado de la lista, a la espera de lo siguiente: varias respuestas seguidas le llegan en un solo mensaje, y no lo interrumpen una
 	 * por una.
 	 */
-	readonly #basket = new Map<string, { pend: Pend; due: string; text: string }[]>();
+	readonly #basket = new Map<string, { pend: Pend; due: string; text: string; from?: From }[]>();
 	#handing?: ReturnType<typeof setTimeout>;
-	#collect(pend: Pend, due: string, text: string) {
-		this.#basket.set(pend.bot!, [...(this.#basket.get(pend.bot!) ?? []), { pend, due, text }]);
+	#collect(pend: Pend, { due, from }: { due: string; from?: From }, text: string) {
+		const session = from?.session ?? pend.bot!;
+		this.#basket.set(session, [...(this.#basket.get(session) ?? []), { pend, due, text, from }]);
 		clearTimeout(this.#handing);
 		// Si no queda ninguna más suya, no hay a qué esperar.
 		if (this.#leaving || !this.items.some((one) => one.bot === pend.bot && one.place && 'due' in one.place)) return this.#hand();
-		this.#handing = setTimeout(() => void this.#hand(), 12_000);
+		this.#handing = setTimeout(() => this.#hand(), 12_000);
 	}
 	#leaving = false;
-	async #hand(): Promise<void> {
+	#hand(): void {
 		clearTimeout(this.#handing);
 		const all = [...this.#basket];
 		this.#basket.clear();
-		await Promise.all(
-			all.map(async ([bot, its]) => {
-				try {
-					await heart.say(bot, bot, answersOf(its.map(({ pend, text }) => ({ ask: pend.ask, text }))));
-					const done = new Set(its.map((one) => one.due));
-					crm.data.dues = (crm.data.dues ?? []).filter((one) => !done.has(one.id));
-				} catch (wrong) {
-					this.tell(wrong instanceof Error ? wrong.message : 'No se pudo decir. Inténtalo otra vez.');
-				}
-				for (const { pend } of its) this.#gone.delete(pend.id);
-			})
-		);
+		for (const [session, its] of all) {
+			const bot = its[0]!.pend.bot!;
+			const done = new Set(its.map((one) => one.due));
+			// De las que preguntó juntas, las que quedan sin contestar siguen en la lista: al contestarle algo ya no son lo último que dijo.
+			const asked = new Set(its.flatMap((one) => one.from?.message ?? []));
+			const rest = this.all.flatMap(({ place, bot, at, title, ask, hint, options, yes, no }) => (place && 'from' in place && place.from && asked.has(place.from.message) && !done.has(place.due) ? [{ id: place.due, bot: bot!, at, title, ask, hint: hint ?? '', options: options.length ? options : [yes, no], urgent: false }] : []));
+			const last = its.findLast((one) => one.from?.guide)?.from?.guide;
+			const pend = its.flatMap((one) => (one.from ? one.pend.id : [])).join(' ');
+			outbox.say(bot, session, answersOf(its.map(({ pend: { title, ask }, text }) => ({ ask: title ? `${title} — ${ask}` : ask, text }))), { spare: true, ...(last && { guide: last }), ...(pend && { pend }) });
+			crm.data.dues = [...(crm.data.dues ?? []).filter((one) => !done.has(one.id) && !rest.some((it) => it.id === one.id)), ...rest];
+			// Las de un mensaje no vuelven aunque siga siendo el último hasta que llegue la respuesta.
+			for (const { pend, from } of its) if (!from) this.#gone.delete(pend.id);
+		}
 	}
 
 	/** Los bots que están haciendo su lista. */
@@ -320,11 +376,18 @@ class Pending {
 		if (!now) return;
 		clearTimeout(this.#timer);
 		this.going = undefined;
-		void now.send().catch((wrong) => {
-			this.#gone.delete(now.pend.id);
-			this.tell(wrong instanceof Moved || wrong instanceof Error ? wrong.message : 'No se pudo decir. Inténtalo otra vez.');
-		});
+		void now
+			.send()
+			.then(() => this.jot(now.pend.id, ''))
+			.catch((wrong) => {
+				this.#gone.delete(now.pend.id);
+				this.tell(wrong instanceof Error ? wrong.message : 'No se pudo decir. Inténtalo otra vez.');
+			});
 	};
+	/** Vuelve a esperar, si se quitó la respuesta antes de que llegara. */
+	reopen(id?: string) {
+		for (const one of id?.split(' ') ?? []) this.#gone.delete(one);
+	}
 	undo() {
 		if (!this.going) return;
 		clearTimeout(this.#timer);
@@ -340,6 +403,7 @@ class Pending {
 		this.#put(one.id, 0);
 	}
 	#put(id: string, until: number) {
+		this.hold();
 		const now = Date.now();
 		crm.data.aside = [...(crm.data.aside ?? []).filter((one) => one.id !== id && (!one.until || one.until > now)).slice(-200), { id, until }];
 	}
@@ -354,6 +418,7 @@ class Pending {
 	}
 	/** Trae el Home de cada bot, y lo mantiene mientras se esté aquí. */
 	begin(): () => void {
+		const sent = outbox.begin();
 		const wait = new Set<ReturnType<typeof setTimeout>>();
 		const seen = new Map<string, string>();
 		const stop = $effect.root(() => {
@@ -394,7 +459,7 @@ class Pending {
 		const away = () => {
 			this.#leaving = true;
 			this.flush();
-			void this.#hand();
+			this.#hand();
 			this.#leaving = false;
 		};
 		const leave = () => document.visibilityState === 'hidden' && away();
@@ -406,6 +471,7 @@ class Pending {
 			document.removeEventListener('visibilitychange', leave);
 			removeEventListener('pagehide', away);
 			away();
+			sent();
 		};
 	}
 }

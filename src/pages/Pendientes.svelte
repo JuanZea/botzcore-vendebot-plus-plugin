@@ -26,6 +26,7 @@
 	import { near } from '../ui/near';
 	import PendBack, { hasBack } from '../ui/PendBack.svelte';
 	import PendSay from '../ui/PendSay.svelte';
+	import Unsent from '../ui/Unsent.svelte';
 
 	// Todo lo que espera a la persona, de todos sus bots, en un solo sitio. En tarjetas se resuelve de una en una, con un gesto; en lista se
 	// ve todo a la vez y se elige por dónde empezar.
@@ -77,6 +78,7 @@
 		{#if pending.items.length}<ToolButton label={view === 'lista' ? 'Ver en tarjetas' : 'Ver en lista'} icon={view === 'lista' ? Cards : List} onclick={() => (view = view === 'lista' ? 'tarjetas' : 'lista')} />{/if}
 	</header>
 
+	<Unsent />
 	{#if !items.length}
 		<div class="none">
 			<div class="faces">{#each crm.data.bots.slice(0, 5) as bot (bot.id)}<Face who={bot.id} size={56} />{/each}</div>

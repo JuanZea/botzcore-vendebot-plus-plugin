@@ -4,7 +4,7 @@ import { plainOf, tight } from './asking';
 // preguntado antes, o preguntó junto con otra cosa, solo lo sabe él: se le pide la lista, en una conversación aparte, y cada cosa es una
 // tarjeta. De lo que conteste no se da nada por bueno sin mirarlo.
 
-export type Due = { ask: string; hint: string; options: string[]; urgent: boolean };
+export type Due = { /** De qué va, si se preguntó junto a otras. */ title?: string; ask: string; hint: string; options: string[]; urgent: boolean };
 
 /** Lo último del Home, para que no tenga que buscarlo: lo más nuevo entero, y lo de antes hasta donde quepa. */
 export function recentOf(said: { by: 'person' | 'bot'; text: string }[], most = 14_000): string {

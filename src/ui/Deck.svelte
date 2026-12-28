@@ -29,8 +29,9 @@
 	/** De cuál se pintó ya el reverso: se deja listo al poco de llegar delante, y girarla no espera. */
 	let primed = $state('');
 	$effect.pre(() => {
-		void now;
-		untrack(() => (turned = writing = false));
+		const id = now;
+		// Con una respuesta a medias, se vuelve a ella.
+		untrack(() => ([turned, writing] = [false, !!id && !!pending.draft(id)]));
 	});
 	$effect(() => {
 		const id = now;

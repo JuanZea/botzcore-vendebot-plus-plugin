@@ -44,6 +44,24 @@ export function choicesIn(text: string): { text: string; choices?: Choices } {
 	return { text: source.slice(0, at).trim(), choices: { multiple: format[1] === 'multi', recommended: Number(format[2]) - 1, options } };
 }
 
+/** Varias preguntas de una vez, cada una con su nombre y entre qué se elige: así las pone botzcore, dos o tres. */
+export type Step = { title: string; text: string; choices: Choices };
+/** Las de un mensaje que trae varias. Si alguna no está entera no vale ninguna: se queda como texto. */
+export function stepsIn(text: string): Step[] | undefined {
+	const source = text.replace(/\r\n?/g, '\n').trimEnd();
+	const tag = '\n<!--botz:group-->\n';
+	const at = source.indexOf(tag);
+	if (at < 1 || source.indexOf('<!--botz:') !== at + 1) return;
+	const parts = source.slice(at + tag.length).trim().split(/\n[ \t]*\n+/);
+	if (parts.length < 2 || parts.length > 3) return;
+	const steps = parts.flatMap((part): Step[] => {
+		const { text, choices } = choicesIn(part);
+		const [title, ...more] = text.split(' — ');
+		return choices && more.length && title!.trim() && !text.includes('\n') ? [{ title: title!.trim(), text: more.join(' — ').trim(), choices }] : [];
+	});
+	return steps.length === parts.length && new Set(steps.map((one) => one.title)).size === steps.length ? steps : undefined;
+}
+
 /** La pregunta, para decirla en una llamada: con lo que da a elegir. */
 export const aloud = (text: string, choices?: Choices) => (choices ? `${text} ${new Intl.ListFormat('es', { type: 'disjunction' }).format(choices.options.map((one) => one.label))}.` : text);
 /** Lo que se le dice cuando pregunta y no hay nadie delante. */

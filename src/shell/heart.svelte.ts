@@ -76,12 +76,10 @@ export type Step = { kind: string; ms: number; count: number; failed: boolean; s
 export type Deed = Report & { steps?: Step[]; elapsed?: number; proposals?: number; acknowledgement?: string };
 /** Algo dicho en una conversación de botzcore. `who`, si no lo dijo la persona de esta página: otra, o el aviso de su escritorio. */
 export type Word = { id: string; by: 'person' | 'bot'; who?: string; sender?: { name: string; reply_to?: string }; text: string; at: number; files?: Attached[] };
-export type Chat = { spoken: Word[]; replying?: string; older?: string; why?: string; activities?: Record<string, Deed>; report?: Deed; during?: { turn: string; question: string }; queued?: { id: string; text: string }[]; sending?: Word };
+export type Chat = { spoken: Word[]; replying?: string; older?: string; why?: string; activities?: Record<string, Deed>; report?: Deed; during?: { turn: string; question: string }; /** Lo que espera a que acabe de contestar, y si está parado: entonces no sale solo. */ queued?: { id: string; text: string; files?: Attached[] }[]; queuePaused?: boolean; sending?: Word };
 export type Place = { id: string; name: string | null; created: number; focus?: string; parent?: string; responding?: boolean };
 /** Lo que un bot propone recordar, o ya recuerda. `replacement`, si cambia algo que recordaba. */
 export type Note = { key: string; revision: string; kind: 'core' | 'reference' | 'proposal' | 'profile'; text: string; details?: string; reason: string; at: number; replacement?: { key: string; revision: string; before: string } };
-/** Dijo algo más mientras se le contestaba: antes hay que verlo. */
-export class Moved extends Error {}
 type Installed = { id: string; own?: boolean; line?: boolean };
 interface Engines {
 	readonly own: Engine;
@@ -659,31 +657,48 @@ class Heart {
 		await this.engine?.earlier?.(bot, session === bot ? undefined : session);
 	}
 	/**
-	 * Le dice algo. Si está contestando, entra en lo que está haciendo; si no se puede, espera su turno. Con `after`, solo vale si eso sigue
-	 * siendo lo último que se dijo.
+	 * Un intento de decirle algo; lo repite, si hace falta, y lo enseña la bandeja de salida (outbox.svelte.ts). Si está contestando, entra en lo
+	 * que está haciendo; si no se puede, o con archivos, espera en la cola de botzcore. Con `after`, solo vale si eso sigue siendo lo último que
+	 * se dijo. Dice por qué no se hizo, si no: `closed`, si no llegó a salir de aquí.
 	 */
-	async say(bot: string, session: string, text: string, { files = [], after }: { files?: Attached[]; after?: string } = {}): Promise<void> {
+	async hand(bot: string, session: string, text: string, files: Attached[], { after, guide, spare, line, leaves }: { after?: string; /** Lo que preguntó a mitad de lo que hace, que está esperando. */ guide?: { turn: string; question: string }; /** Si no sale del campo de su chat. */ spare?: boolean; /** Directo a la cola. */ line?: boolean; /** Justo antes de que salga. */ leaves?: () => void } = {}): Promise<{ why?: string; queued?: boolean }> {
 		const engine = this.engine;
-		if (!engine?.say || engine.link !== 'open') throw new Error(words('away'));
+		if (!engine?.say || engine.link !== 'open') return { why: 'closed' };
+		if (guide) {
+			leaves?.();
+			return { why: await engine.ask({ ask: 'chat.guide', bot, session, ...guide, text }) };
+		}
 		const talk = this.chat(bot, session);
-		const last = talk?.spoken.at(-1)?.id ?? '';
-		let refused: string | undefined;
-		if (talk?.replying !== undefined && !files.length && after === undefined) {
-			refused = talk.during ? await engine.ask({ ask: 'chat.follow', bot, session, turn: talk.during.turn, text }) : 'busy';
-			if (refused) refused = await engine.ask({ ask: 'chat.queue', bot, session, after: last, text });
-		} else refused = await engine.say(bot, text, files, session === bot ? undefined : session, after);
-		if (refused === 'stale') throw new Moved('Dijo algo más mientras le contestabas. Míralo antes.');
-		if (refused) throw new Error(words(refused));
+		const its = session === bot ? undefined : session;
+		if (after === undefined && !line && talk?.replying !== undefined) {
+			if (!files.length && text.length <= 4000 && talk.during && talk.during.question === talk.spoken.at(-1)?.id) {
+				leaves?.();
+				const why = await engine.ask({ ask: 'chat.follow', bot, session, turn: talk.during.turn, text });
+				// Lo que no se sabe si entró no se repite por otro camino.
+				if (!why || !['stale', 'busy', 'unsaid', 'denied'].includes(why)) return { why };
+			}
+			line = this.chat(bot, session)?.replying !== undefined;
+		}
+		// Decírselo borra lo que haya a medias en su campo, aquí y en los demás equipos; por la cola se respeta.
+		if (spare && !line) {
+			const draft = await engine.drafted?.(bot, its).catch(() => undefined);
+			line = !!draft && (!!draft.text.trim() || !!draft.files.length);
+		}
+		leaves?.();
+		if (line) return { why: await this.queue(bot, session, { text, ...(files.length && { files }) }, after), queued: true };
+		return { why: await engine.say(bot, text, files, its, after) };
+	}
+	/** Lo que se hace con la cola de una conversación: añadir algo, quitarlo, o pararla y ponerla en marcha. */
+	async queue(bot: string, session: string, change: { text: string; files?: Attached[] } | { message: string } | { paused: boolean }, after = this.chat(bot, session)?.spoken.at(-1)?.id ?? ''): Promise<string | undefined> {
+		const engine = this.engine;
+		if (engine?.link !== 'open') return 'closed';
+		if ('message' in change) return engine.ask({ ask: 'chat.unqueue', bot, session, ...change });
+		return engine.ask({ ask: 'paused' in change ? 'chat.pause' : 'chat.queue', bot, session, after, ...change });
 	}
 	/** Le vuelve a pedir que conteste a algo que se quedó sin respuesta, sin decírselo otra vez. */
 	async retry(bot: string, session: string, question: string): Promise<void> {
 		const refused = await this.engine?.ask({ ask: 'chat.retry', bot, session, question });
 		if (refused) throw new Error(refused === 'stale' ? 'Ya se dijo algo después.' : words(refused));
-	}
-	/** Le contesta a lo que preguntó a mitad de lo que hace, que está esperando. */
-	async tellNow(bot: string, session: string, turn: string, question: string, text: string): Promise<void> {
-		const refused = await this.engine?.ask({ ask: 'chat.guide', bot, session, turn, question, text });
-		if (refused) throw refused === 'busy' || refused === 'stale' ? new Moved('Esa pregunta ya se respondió, o ya no la espera.') : new Error(words(refused));
 	}
 	/** Lo que la persona diría ahora, según botzcore. Nada, si no se sabe o se quitó en sus Ajustes. */
 	async foresee(bot: string, session = bot): Promise<string[]> {
@@ -696,7 +711,7 @@ class Heart {
 		return this.#begun!.id;
 	}
 	/** Dónde se guarda lo que se escribe en una conversación, con sus archivos: en botzcore, así que sigue ahí al volver, también allí. */
-	writing(bot: string, session: string): DraftPlace | undefined {
+	writing(bot: string, session: string, typing: () => boolean = () => false): DraftPlace | undefined {
 		const at = this.engine;
 		if (at?.link !== 'open' || !at.drafted || !at.draft) return;
 		const engine = () => this.engine ?? at;
@@ -710,7 +725,8 @@ class Heart {
 				whole: (id) => engine().wholes?.[id],
 				drafted: () => engine().drafted!(bot, its),
 				draft: (text, files) => engine().draft!(bot, text, files, its),
-				written: (heard) => at.written?.(bot, heard, its) ?? (() => undefined)
+				// Lo que se envíe desde otro sitio vacía el campo en todos: a quien está escribiendo no se le quita de las manos.
+				written: (heard) => at.written?.(bot, (now) => (now.text || now.files.length || !typing()) && heard(now), its) ?? (() => undefined)
 			}
 		};
 	}
@@ -734,7 +750,7 @@ class Heart {
 			got = await this.engine?.mind?.(bot, aside);
 		}
 		if (!got) throw new Error(words('away'));
-		if ('refused' in got) throw got.refused === 'stale' ? new Moved('Esa propuesta cambió. Mírala otra vez.') : new Error(got.refused === 'unfit' ? 'La memoria de ese bot está llena: quítale algo en botzcore.' : words(got.refused));
+		if ('refused' in got) throw got.refused === 'stale' ? new Error('Esa propuesta cambió. Mírala otra vez.') : new Error(got.refused === 'unfit' ? 'La memoria de ese bot está llena: quítale algo en botzcore.' : words(got.refused));
 	}
 
 	// Los negocios: cada uno es un entorno de botzcore. Pasar a otro cambia de bots, de datos y de permisos, así que la página
